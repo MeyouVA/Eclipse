@@ -11,10 +11,12 @@
 #include <QGuiApplication>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QHash>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
 #include <QScreen>
+#include <QTextLayout>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -67,11 +69,41 @@ private:
     }
 };
 
-// The nodes only a graph wired by hand has, offered by name.
-QStringList graphKinds()
+struct PickerKind {
+    QString name;
+    QString about;
+};
+
+// Keep the picker names and the meaning of the commands together.
+QVector<PickerKind> graphKinds()
 {
-    return {NodeView::tr("Composite"), NodeView::tr("Group"), NodeView::tr("Display"), NodeView::tr("Note"), NodeView::tr("Waypoint"),
-            NodeView::tr("Backdrop")};
+    return {
+        {NodeView::tr("Composite"), NodeView::tr("Combines several image inputs into one.")},
+        {NodeView::tr("Group"), NodeView::tr("Keeps related nodes in their own nested graph.")},
+        {NodeView::tr("Display"), NodeView::tr("Shows the connected image in Camera. Add it at the top level.")},
+        {NodeView::tr("Note"), NodeView::tr("Adds a text note to the graph.")},
+        {NodeView::tr("Waypoint"), NodeView::tr("Adds a point for routing cables.")},
+        {NodeView::tr("Backdrop"), NodeView::tr("Places a labelled area behind related nodes.")},
+    };
+}
+
+QString pickerDetailLines(QString const& text, QFont const& font, int width)
+{
+    width = std::max(1, width);
+    QTextLayout wrapped(text, font);
+    QTextOption option;
+    option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+    wrapped.setTextOption(option);
+    wrapped.beginLayout();
+    QTextLine first = wrapped.createLine();
+    if (first.isValid())
+        first.setLineWidth(width);
+    wrapped.endLayout();
+    if (!first.isValid() || first.textLength() >= text.size())
+        return text;
+    auto const split = first.textLength();
+    return text.left(split).trimmed() + QLatin1Char('\n')
+        + QFontMetrics(font).elidedText(text.mid(split).trimmed(), Qt::ElideRight, width);
 }
 
 }  // namespace
@@ -81,9 +113,9 @@ QStringList NodeView::insertableNames() const
     QStringList names;
     for (NodeLibraryView::Item const& item : NodeLibraryView::items())
         names << item.name;
-    for (QString const& kind : graphKinds())
-        if (graphMode() || kind == tr("Backdrop"))
-            names << kind;
+    for (PickerKind const& kind : graphKinds())
+        if (graphMode() || kind.name == tr("Backdrop"))
+            names << kind.name;
     names.removeDuplicates();
     return names;
 }
@@ -97,10 +129,10 @@ bool NodeView::insertByName(QString const& name, QPointF graphPos)
         return true;
     }
     if (graphMode()) {
-        QStringList const kinds = graphKinds();
+        auto const kinds = graphKinds();
         GraphNode::Kind const made[] = {GraphNode::Composite, GraphNode::Group, GraphNode::Display, GraphNode::Note, GraphNode::Waypoint};
         for (int k = 0; k < 5; ++k)
-            if (wanted.compare(kinds[k], Qt::CaseInsensitive) == 0) {
+            if (wanted.compare(kinds[k].name, Qt::CaseInsensitive) == 0) {
                 if (made[k] == GraphNode::Waypoint) {
                     addWaypoint(graphPos);
                 } else if (made[k] == GraphNode::Display && m_graphGroup) {
@@ -237,18 +269,54 @@ void NodeView::showAddPicker(QPointF at)
     auto* const list = new QListWidget(&popup);
     list->setObjectName(QStringLiteral("NodeFindInsertList"));
     list->setAccessibleName(tr("Node types"));
-    list->addItems(insertableNames());
-    auto* const empty = new QLabel(tr("No matching node types."), &popup);
-    empty->setWordWrap(true);
+    QHash<QString, QString> descriptions;
+    for (NodeLibraryView::Item const& item : NodeLibraryView::items())
+        if (!descriptions.contains(item.name))
+            descriptions.insert(item.name, item.about);
+    for (PickerKind const& kind : graphKinds())
+        if (graphMode() || kind.name == tr("Backdrop"))
+            descriptions.insert(kind.name, kind.about);
+    for (QString const& name : insertableNames()) {
+        auto* const row = new QListWidgetItem(name, list);
+        QString const about = descriptions.value(name);
+        row->setData(Qt::AccessibleDescriptionRole, about);
+        if (!about.isEmpty())
+            row->setToolTip(QStringLiteral("<qt>%1</qt>").arg(about.toHtmlEscaped()));
+    }
+    auto* const detail = new QLabel(&popup);
+    detail->setObjectName(QStringLiteral("NodePickerDescription"));
+    detail->setTextFormat(Qt::PlainText);
+    detail->setMargin(3);
+    detail->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    detail->setFixedHeight(2 * detail->fontMetrics().lineSpacing() + 6);
+    QString const keyHelp = tr("Use Up and Down to choose a node. Enter adds it. Escape cancels.");
+    typed->setToolTip(keyHelp);
     auto* const actions = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &popup);
     auto* const add = actions->button(QDialogButtonBox::Ok);
     add->setText(tr("Add Node"));
     add->setAutoDefault(false);
     layout->addWidget(typed);
     layout->addWidget(list, 1);
-    layout->addWidget(empty);
+    layout->addWidget(detail);
     layout->addWidget(actions);
-    auto filter = [list, empty, add](QString const& text) {
+    auto describe = [this, typed, list, detail, keyHelp](bool announce) {
+        auto* const row = list->currentItem();
+        QString const about = row && !row->isHidden() ? row->data(Qt::AccessibleDescriptionRole).toString() : QString();
+        QString const text = row && !row->isHidden() ? (about.isEmpty() ? row->text() : tr("%1: %2").arg(row->text(), about))
+                                                     : tr("No matching node types.");
+        detail->setText(pickerDetailLines(text, detail->font(), detail->contentsRect().width() - 2 * detail->margin()));
+        if (detail->accessibleName() == text)
+            return;
+        detail->setAccessibleName(text);
+        detail->setToolTip(QStringLiteral("<qt>%1</qt>").arg(text.toHtmlEscaped()));
+        typed->setAccessibleDescription(text + QLatin1Char(' ') + keyHelp);
+        if (announce && typed->hasFocus() && QAccessible::isActive()) {
+            QAccessibleAnnouncementEvent event(typed, text);
+            QAccessible::updateAccessibility(&event);
+        }
+    };
+    connect(list, &QListWidget::currentItemChanged, &popup, [describe] { describe(true); });
+    auto filter = [list, add, describe](QString const& text) {
         int first = -1;
         for (int i = 0; i < list->count(); ++i) {
             bool const shown = list->item(i)->text().contains(text.trimmed(), Qt::CaseInsensitive);
@@ -257,8 +325,8 @@ void NodeView::showAddPicker(QPointF at)
                 first = i;
         }
         list->setCurrentRow(first);
-        empty->setVisible(first < 0);
         add->setEnabled(first >= 0);
+        describe(true);
     };
     filter(QString());
     connect(typed, &QLineEdit::textChanged, &popup, filter);
@@ -302,6 +370,8 @@ void NodeView::showAddPicker(QPointF at)
     }
     popup.setFixedSize(size);
     popup.setGeometry(QRect(pos, size));
+    layout->activate();
+    describe(false);
     typed->setFocus(Qt::PopupFocusReason);
     popup.exec();
     if (!chosen.isEmpty())
