@@ -1,6 +1,8 @@
 // Eclipse - the Node View's searches: Find and Insert Node (a list to add from, typed into), and Search For Nodes.
 #include "animation/ui/views/NodeView.h"
+#include "animation/ui/window/ElidedLabel.h"
 
+#include <QAccessible>
 #include <QApplication>
 #include <QCheckBox>
 #include <QCursor>
@@ -13,9 +15,11 @@
 #include <QListWidget>
 #include <QPushButton>
 #include <QScreen>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <memory>
 
 #include "model/document/Commands.h"
 #include "render/effects/Effects.h"
@@ -127,28 +131,77 @@ bool NodeView::insertByName(QString const& name, QPointF graphPos)
     return false;
 }
 
-QLineEdit* NodeView::createFindField(QWidget* parent)
+QLineEdit* NodeView::createFindField(QWidget* parent, ElidedLabel* feedback)
 {
     auto* const typed = new NodeFilterEdit(parent);
     typed->setObjectName(QStringLiteral("NodeSearch"));
     typed->setPlaceholderText(tr("Find existing nodes…"));
     typed->setAccessibleName(tr("Find existing nodes"));
-    typed->setToolTip(tr("Type part of a node’s name. Enter brings it into view, then moves to the next match. Escape returns to the graph."));
+    QString const help = tr("Type part of a node’s name. Enter brings it into view, then moves to the next match. Escape returns to the graph.");
+    typed->setToolTip(help);
     typed->setClearButtonEnabled(true);
     typed->cancel = [this] { setFocus(Qt::ShortcutFocusReason); };
-    connect(typed, &QLineEdit::returnPressed, this, [this, typed] {
+
+    auto report = [typed, feedback, help](QString const& text, QString const& detail, bool announce) {
+        if (feedback->fullText() != text || feedback->accessibleName() != detail) {
+            feedback->setFullText(text, detail.isEmpty() ? QString() : QStringLiteral("<qt>%1</qt>").arg(detail.toHtmlEscaped()));
+            feedback->setAccessibleName(detail);
+            feedback->setVisible(!text.isEmpty());
+            typed->setAccessibleDescription(detail.isEmpty() ? QString() : help + QLatin1Char(' ') + detail);
+        }
+        if (announce && QAccessible::isActive()) {
+            QAccessibleAnnouncementEvent event(typed, detail);
+            QAccessible::updateAccessibility(&event);
+        }
+    };
+    auto reportMatches = [this, typed, report](QVector<FindMatch> const& matches, int found, bool announce) {
+        int const total = int(matches.size());
+        if (total == 0)
+            report(tr("0 hits"), tr("No matching nodes for “%1”.").arg(typed->text().trimmed()), announce);
+        else if (found < 0) {
+            QString const count = total == 1 ? tr("1 match") : tr("%1 matches").arg(total);
+            QString const shortCount = total == 1 ? tr("1 hit") : tr("%1 hits").arg(total);
+            report(shortCount, count, announce);
+        } else
+            report(tr("%1 / %2").arg(found + 1).arg(total),
+                   tr("Match %1 of %2: %3.").arg(found + 1).arg(total).arg(matches[found].name), announce);
+    };
+
+    struct LastFind { bool submitted = false; bool wired = false; int key = -1; };
+    auto const last = std::make_shared<LastFind>();
+    auto* const refresh = new QTimer(typed);
+    refresh->setSingleShot(true);
+    refresh->setInterval(90);
+    connect(typed, &QLineEdit::textChanged, typed, [last, refresh, report] {
+        *last = {};
+        refresh->stop();
+        report({}, {}, false);
+    });
+    connect(m_document, &Document::changed, typed, [last, refresh] {
+        if (last->submitted)
+            refresh->start();
+    });
+    connect(refresh, &QTimer::timeout, typed, [this, typed, last, reportMatches] {
+        // Refresh counts without selecting or framing a result when the scene changes.
+        auto const matches = findMatches(typed->text());
+        auto const found = last->wired == graphMode() ? std::find_if(matches.cbegin(), matches.cend(),
+                                [last](FindMatch const& match) { return match.key == last->key; }) : matches.cend();
+        reportMatches(matches, found == matches.cend() ? -1 : int(found - matches.cbegin()), false);
+    });
+    connect(typed, &QLineEdit::returnPressed, typed, [this, typed, last, refresh, reportMatches] {
         QString const wanted = typed->text().trimmed();
         if (wanted.isEmpty())
             return;
-        int const found = find(wanted);
-        if (found < 0) {
+        auto const matches = findMatches(wanted);
+        bool const wired = graphMode();
+        int const found = revealNextMatch(matches);
+        *last = {true, wired, found < 0 ? -1 : matches[found].key};
+        refresh->stop();
+        reportMatches(matches, found, true);
+        if (found < 0)
             emit statusMessage(tr("No node matches “%1”.").arg(wanted));
-            return;
-        }
-        Scene const& scene = m_document->scene();
-        GraphNode const* const node = graphMode() ? scene.graph.node(found) : nullptr;
-        QString const name = node ? graphNodeName(*node) : scene.layers.value(found).name;
-        emit statusMessage(tr("Found %1. Press Enter for the next match.").arg(name));
+        else
+            emit statusMessage(tr("Found %1. Press Enter for the next match.").arg(matches[found].name));
     });
     return typed;
 }

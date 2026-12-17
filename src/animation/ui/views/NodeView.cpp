@@ -47,46 +47,69 @@ NodeView::NodeView(Document* document, QWidget* parent) : QWidget(parent), m_doc
 
 int NodeView::find(QString const& text)
 {
+    bool const wired = graphMode();
+    auto const matches = findMatches(text);
+    int const found = revealNextMatch(matches);
+    if (found < 0)
+        return -1;
+    return wired ? matches[found].key : matches[found].row;
+}
+
+QVector<NodeView::FindMatch> NodeView::findMatches(QString const& text) const
+{
+    QVector<FindMatch> matches;
+    QString const wanted = text.trimmed();
+    if (wanted.isEmpty())
+        return matches;
     Scene const& scene = m_document->scene();
     if (graphMode()) {
-        QString const wanted = text.trimmed();
-        if (wanted.isEmpty())
-            return -1;
-        int const count = int(scene.graph.nodes.size());
-        int const start = scene.graph.nodeIndex(m_graphNode);
-        for (int offset = 1; offset <= count; ++offset) {
-            GraphNode const& node = scene.graph.nodes[(std::max(-1, start) + offset) % count];
-            if (!graphNodeName(node).contains(wanted, Qt::CaseInsensitive))
-                continue;
-            int const id = node.id, group = node.group;
-            if (group != m_graphGroup)
-                enterGraphGroup(group);
-            pickGraphNode(id);
-            frameSearchResult(graphNodeRect(id));
-            return id;
+        for (int row = 0; row < scene.graph.nodes.size(); ++row) {
+            GraphNode const& node = scene.graph.nodes[row];
+            QString const name = graphNodeName(node);
+            if (name.contains(wanted, Qt::CaseInsensitive))
+                matches.push_back({row, node.id, name});
         }
-        return -1;
+    } else {
+        for (int row = 0; row < scene.layers.size(); ++row) {
+            Layer const& layer = scene.layers[row];
+            if (layer.name.contains(wanted, Qt::CaseInsensitive))
+                matches.push_back({row, layer.id, layer.name});
+        }
     }
-    int const n = int(scene.layers.size());
-    QString const wanted = text.trimmed();
-    if (wanted.isEmpty() || n == 0)
+    return matches;
+}
+
+int NodeView::revealNextMatch(QVector<FindMatch> const& matches)
+{
+    if (matches.isEmpty())
         return -1;
-    for (int k = 1; k <= n; ++k) {
-        int const i = ((m_layer < 0 ? -1 : m_layer) + k) % n;
-        if (!scene.layers[i].name.contains(wanted, Qt::CaseInsensitive))
-            continue;
-        m_layer = i;
+    Scene const& scene = m_document->scene();
+    bool const wired = graphMode();
+    int const current = wired ? scene.graph.nodeIndex(m_graphNode) : (m_layer < 0 ? -1 : m_layer % int(scene.layers.size()));
+    // Search still starts after the current node and wraps in document order across groups.
+    auto const next = std::upper_bound(matches.cbegin(), matches.cend(), current,
+                                      [](int row, FindMatch const& match) { return row < match.row; });
+    int const found = next == matches.cend() ? 0 : int(next - matches.cbegin());
+    FindMatch const& match = matches[found];
+    if (wired) {
+        int const group = scene.graph.nodes[match.row].group;
+        if (group != m_graphGroup)
+            enterGraphGroup(group);
+        pickGraphNode(match.key);
+        frameSearchResult(graphNodeRect(match.key));
+    } else {
+        int const layer = match.row;
+        m_layer = layer;
         int group = -1;
-        for (int up = scene.parentIndex(i), guard = 0; up >= 0 && guard < 256 && group < 0; up = scene.parentIndex(up), ++guard)
+        for (int up = scene.parentIndex(layer), guard = 0; up >= 0 && guard < 256 && group < 0; up = scene.parentIndex(up))
             if (scene.layers[up].kind == Layer::Group)
                 group = up;
         m_groupId = group < 0 ? 0 : scene.layers[group].id;
-        m_layerPicked = {scene.layers[i].id};
-        frameSearchResult(nodeRect(i));
-        emit layerPicked(i);
-        return i;
+        m_layerPicked = {match.key};
+        frameSearchResult(nodeRect(layer));
+        emit layerPicked(layer);
     }
-    return -1;
+    return found;
 }
 
 static char const* const kNodeMime = "application/x-eclipse-node";

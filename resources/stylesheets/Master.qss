@@ -251,6 +251,13 @@ QLineEdit, QComboBox, QKeySequenceEdit {
     selection-background-color: $[accent];
     selection-color: $[onAccent];
 }
+#NodeFindStatus {
+    background-color: $[accentSoft];
+    color: $[textStrong];
+    border: 1px solid $[border];
+    border-radius: 2px;
+    padding: 0 4px;
+}
 QLineEdit:focus, QComboBox:focus {
     border: 1px solid $[accent];
 }

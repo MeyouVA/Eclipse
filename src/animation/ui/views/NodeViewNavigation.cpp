@@ -1,6 +1,7 @@
 // Eclipse - the Node View controls and viewport geometry.
 #include "animation/ui/views/NodeView.h"
 #include "actions/theme/InterfaceColours.h"
+#include "animation/ui/window/ElidedLabel.h"
 #include "model/document/Commands.h"
 
 #include <QHBoxLayout>
@@ -35,8 +36,17 @@ void NodeView::createNavigation()
         row->addWidget(item);
         return item;
     };
-    m_search = createFindField(m_navigation);
+    auto* const feedback = new ElidedLabel(m_navigation);
+    feedback->setObjectName(QStringLiteral("NodeFindStatus"));
+    feedback->setAlignment(Qt::AlignCenter);
+    feedback->setTextFormat(Qt::PlainText);
+    feedback->setIndent(0);
+    feedback->setWidthMode(ElidedLabel::WidthMode::Readout);
+    feedback->setMaximumWidth(72);
+    feedback->hide();
+    m_search = createFindField(m_navigation, feedback);
     findRow->addWidget(m_search, 1);
+    findRow->addWidget(feedback);
     auto* const add = button(findRow, "NodeAddButton", tr("Add Node…"), tr("Add node"),
                              tr("Choose a new node to add. Press Enter while the graph has focus to add near the pointer."));
     connect(add, &QToolButton::clicked, this, [this] {
