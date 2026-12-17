@@ -1,6 +1,9 @@
 // Eclipse - the Colour view: the commands of its Palettes menu - new, link, remove, clone, merge, order, overrides.
 #include "animation/ui/panels/PalettePanel.h"
 
+#include <algorithm>
+#include <cmath>
+#include <QApplication>
 #include <QDialog>
 #include <QDir>
 #include <QDialogButtonBox>
@@ -13,6 +16,7 @@
 #include <QListWidget>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPalette>
 #include <QPushButton>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -71,9 +75,60 @@ void PalettePanel::setElementPalettesShown(bool on)
     rebuild();
 }
 
+namespace {
+
+double luminance(QColor const& colour)
+{
+    auto linear = [](double v) { return v <= 0.04045 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * linear(colour.redF()) + 0.7152 * linear(colour.greenF()) + 0.0722 * linear(colour.blueF());
+}
+
+void styleSwatchWell(QListWidget& list, QColor const& background, QString rules)
+{
+    // Match ordinary labels to the actual well; selection and alternate rows have their own surfaces.
+    QPalette const theme = QApplication::palette();
+    double const well = luminance(background) + 0.05;
+    auto contrast = [well](QColor const& ink) {
+        double const value = luminance(ink) + 0.05;
+        return std::max(well, value) / std::min(well, value);
+    };
+    for (QPalette::ColorGroup group : {QPalette::Active, QPalette::Disabled}) {
+        bool const enabled = group == QPalette::Active;
+        double const minimum = enabled ? 4.5 : 3.0;
+        QColor const usual = theme.color(group, QPalette::Text);
+        if (contrast(usual) >= minimum)
+            continue;
+        QColor ink = theme.color(group, QPalette::HighlightedText);
+        if (contrast(ink) < minimum)
+            ink = contrast(Qt::black) > contrast(Qt::white) ? Qt::black : Qt::white;
+        if (!enabled) {
+            for (int step = 1; step < 8; ++step) {
+                auto mix = [step](double a, double b) { return a + (b - a) * (step / 8.0); };
+                QColor const dim = QColor::fromRgbF(float(mix(usual.redF(), ink.redF())), float(mix(usual.greenF(), ink.greenF())),
+                                                   float(mix(usual.blueF(), ink.blueF())));
+                if (contrast(dim) >= minimum) {
+                    ink = dim;
+                    break;
+                }
+            }
+        }
+        rules += QStringLiteral(" QListWidget::item:!selected:!alternate:%1 { color: %2; }")
+                     .arg(enabled ? QStringLiteral("enabled") : QStringLiteral("disabled"), ink.name());
+    }
+    if (list.styleSheet() != rules)
+        list.setStyleSheet(rules);
+}
+
+}  // namespace
+
 void PalettePanel::setListBackground(QColor const& colour)
 {
-    m_list->setStyleSheet(colour.isValid() ? QStringLiteral("QListWidget#ColourList { background-color: %1; }").arg(colour.name()) : QString());
+    m_palettes->ensurePolished();
+    QColor const well = m_palettes->palette().base().color();
+    styleSwatchWell(*m_palettes, well, {});
+    QString const custom = colour.isValid() ? colour.name() : QString();
+    styleSwatchWell(*m_list, custom.isEmpty() ? well : QColor(custom),
+                    custom.isEmpty() ? QString() : QStringLiteral("QListWidget#ColourList { background-color: %1; }").arg(custom));
 }
 
 void PalettePanel::onActionNewElementPalette()
