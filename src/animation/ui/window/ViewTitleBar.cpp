@@ -154,7 +154,7 @@ void ViewTitleBar::refresh()
     if (m_dock) {
         auto const together = m_dock->isFloating() ? QList<QDockWidget*>() : m_window->tabifiedDockWidgets(m_dock);
         for (auto* d : *m_all)
-            if (d == m_dock || together.contains(d))
+            if (d == m_dock || (together.contains(d) && !d->isHidden()))
                 tab(d->windowTitle(), d == m_dock, d);
     } else {
         for (int i = 0; i < m_titles.size(); ++i)
