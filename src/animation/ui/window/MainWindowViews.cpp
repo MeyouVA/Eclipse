@@ -4,6 +4,7 @@
 #include "colour/spaces/ColourConfig.h"
 #include <QMessageBox>
 #include <QScrollArea>
+#include <QScrollBar>
 #include "model/geometry/Deform.h"
 
 #include <QApplication>
@@ -342,6 +343,8 @@ void MainWindow::createViews()
 void MainWindow::createCameraView()
 {
     m_canvas = new Canvas(m_document, this);
+    // Keep a compact Camera preview usable when the bottom dock is pulled up for more Timeline rows.
+    m_canvas->setMinimumHeight(112);
     // The Camera view stays in the middle; it has the same strip of tabs as the rest.
     QWidget* const camera = new QWidget(this);
     QVBoxLayout* const layout = new QVBoxLayout(camera);
@@ -386,10 +389,27 @@ void MainWindow::createCameraView()
     layout->addWidget(bar);
     QWidget* const viewAndStrip = new QWidget(this);
     {
-        QWidget* const strip = new QWidget(viewAndStrip);
+        // Keep all the art buttons reachable without making their height a limit on the dock splitter.
+        constexpr int artWidth = 30;
+        QScrollArea* const room = new QScrollArea(viewAndStrip);
+        room->setObjectName(QStringLiteral("CameraArtScroll"));
+        // Keep the scroll track on the inside edge, away from the panel collapse arrows.
+        Qt::LayoutDirection const stripDirection = viewAndStrip->layoutDirection();
+        room->setLayoutDirection(stripDirection == Qt::LeftToRight ? Qt::RightToLeft : Qt::LeftToRight);
+        room->setFrameShape(QFrame::NoFrame);
+        room->setWidgetResizable(true);
+        room->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        room->setFocusPolicy(Qt::NoFocus);
+        room->setFixedWidth(artWidth);
+        QScrollBar* const scroll = room->verticalScrollBar();
+        connect(scroll, &QScrollBar::rangeChanged, room, [room, scroll](int minimum, int maximum) {
+            room->setFixedWidth(artWidth + (maximum > minimum ? scroll->sizeHint().width() : 0));
+        });
+        QWidget* const strip = new QWidget(room);
+        strip->setLayoutDirection(stripDirection);
         strip->setObjectName(QStringLiteral("ArtStrip"));
         strip->setAttribute(Qt::WA_StyledBackground, true);
-        strip->setFixedWidth(30);
+        strip->setFixedWidth(artWidth);
         QVBoxLayout* const column = new QVBoxLayout(strip);
         column->setContentsMargins(2, 4, 2, 4);
         column->setSpacing(2);
@@ -408,7 +428,8 @@ void MainWindow::createCameraView()
         across->setContentsMargins(0, 0, 0, 0);
         across->setSpacing(0);
         across->addWidget(m_canvas, 1);
-        across->addWidget(strip);
+        room->setWidget(strip);
+        across->addWidget(room);
     }
     connect(m_canvas, &Canvas::showGuidesChanged, this, [this](bool on) { m_actions->setChecked(QStringLiteral("ShowGuides"), on); });
     connect(m_canvas, &Canvas::artChanged, this, [this](int art) {

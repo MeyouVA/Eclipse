@@ -258,7 +258,7 @@ QListWidget, QTreeWidget, QAbstractScrollArea {
     border: 1px solid $[border];
 }
 /* A view of settings that scrolls when its panel is too small: it looks like any other panel. */
-QScrollArea#ViewScroll, QScrollArea#ViewScroll > QWidget {
+QScrollArea#ViewScroll, QScrollArea#ViewScroll > QWidget, QScrollArea#CameraArtScroll {
     background-color: $[window];
     border: none;
 }
