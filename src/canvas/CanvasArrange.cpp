@@ -9,6 +9,10 @@
 #include "model/document/Commands.h"
 #include "render/effects/Effects.h"
 
+namespace canvas_text {
+QVector<Fill> shapedPieces(Fill const& fill);
+}
+
 int Canvas::pointThickness() const
 {
     if (m_tool != ContourEditor || !contourValid() || m_ceFill >= 0)
@@ -308,6 +312,15 @@ void Canvas::onActionBreakApartText()
             edited.fills.push_back(fill);
             continue;
         }
+        auto shaped = canvas_text::shapedPieces(fill);
+        if (!shaped.isEmpty()) {
+            for (Fill& piece : shaped) {
+                picked.push_back(int(edited.fills.size()));
+                edited.fills.push_back(std::move(piece));
+            }
+            continue;
+        }
+        // Older outlines and fonts unavailable on this computer still use the original split.
         // How many outlines each letter has, in the order they were made: an i has two.
         QVector<int> counts;
         QVector<QChar> letters;
