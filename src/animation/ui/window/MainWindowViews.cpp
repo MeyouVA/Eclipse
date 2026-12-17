@@ -351,12 +351,37 @@ void MainWindow::createCameraView()
     bar->setObjectName(QStringLiteral("CameraTitleBar"));
     bar->setViewMenu([this] { return m_actions->createMenu(QStringLiteral("menu.cameraView"), this); });
     bar->setFixedHeight(26);
+    auto* const scope = new ElidedLabel(bar);
+    scope->setObjectName(QStringLiteral("DrawingViewScope"));
+    scope->setTextFormat(Qt::PlainText);
+    scope->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    bar->setContextWidget(scope);
+    scope->hide();
+    QAction* const lightTable = m_actions->action(QStringLiteral("LightTable"));
+    auto updateDrawingScope = [scope, lightTable](bool drawing) {
+        if (!drawing) {
+            scope->hide();
+            return;
+        }
+        bool const lit = lightTable && lightTable->isChecked();
+        QString const message = lit ? tr("Light Table on. Choose Camera for the scene.")
+                                    : tr("Current layer only. Choose Camera for the scene.");
+        QString const help = lit ? tr("Light Table shows other visible drawing layers as reference. Choose Camera for the scene.")
+                                 : tr("Drawing shows the current layer only. Turn on Light Table to see other visible drawings as reference, or choose Camera for the scene.");
+        scope->setFullText(message, help);
+        scope->setAccessibleName(message);
+        scope->setAccessibleDescription(help);
+        scope->show();
+    };
+    if (lightTable)
+        connect(lightTable, &QAction::toggled, scope, [canvas = m_canvas, updateDrawingScope] { updateDrawingScope(canvas->drawingView()); });
     // The view is the Camera view or the Drawing view: a tab for each.
     bar->setTitles({tr("Camera"), tr("Drawing")}, 0);
     connect(bar, &ViewTitleBar::titleChosen, m_canvas, [this](int which) { m_canvas->setDrawingView(which == 1); });
-    connect(m_canvas, &Canvas::drawingViewChanged, bar, [bar, this](bool on) {
+    connect(m_canvas, &Canvas::drawingViewChanged, bar, [this, bar, updateDrawingScope](bool on) {
         bar->setTitles({tr("Camera"), tr("Drawing")}, on ? 1 : 0);
-        statusBar()->showMessage(on ? tr("Drawing view: the drawing alone, flat. Turn on the light table to see the other layers.") : tr("Camera view"), 4000);
+        updateDrawingScope(on);
+        statusBar()->showMessage(on ? tr("Drawing view") : tr("Camera view"), 4000);
     });
     layout->addWidget(bar);
     QWidget* const viewAndStrip = new QWidget(this);

@@ -85,6 +85,22 @@ void ViewTitleBar::build()
     layout->addWidget(m_close);
 }
 
+void ViewTitleBar::setContextWidget(QWidget* widget)
+{
+    auto* row = static_cast<QHBoxLayout*>(layout());
+    int const index = row->indexOf(m_menu) + 1;
+    auto* const space = row->itemAt(index);
+    if (!space || !space->spacerItem())
+        return;
+    delete row->takeAt(index);
+    auto* region = new QWidget(this);
+    auto* contents = new QHBoxLayout(region);
+    contents->setContentsMargins(5, 0, 4, 0);
+    contents->addWidget(widget);
+    // The region still fills the gap when its context is hidden, so the tabs don't move.
+    row->insertWidget(index, region, 1);
+}
+
 QToolButton* ViewTitleBar::makeTab()
 {
     auto* const b = new ViewTabButton(this);

@@ -10,10 +10,11 @@
 class ElidedLabel : public QLabel {
 public:
     using QLabel::QLabel;
-    // The whole text: shown cut to the label's width, whole in the tooltip when it does not fit.
-    void setFullText(QString const& text)
+    // Show as much as fits, with optional explanatory help in place of the automatic tooltip.
+    void setFullText(QString const& text, QString const& help = {})
     {
         m_full = text;
+        m_help = help;
         updateGeometry();
         refit();
     }
@@ -42,7 +43,8 @@ private:
         QString const shown = fontMetrics().elidedText(m_full, Qt::ElideRight, std::max(0, width() - 4));
         if (text() != shown)
             QLabel::setText(shown);
-        setToolTip(shown == m_full ? QString() : m_full);
+        setToolTip(m_help.isEmpty() ? (shown == m_full ? QString() : m_full) : m_help);
     }
     QString m_full;
+    QString m_help;
 };

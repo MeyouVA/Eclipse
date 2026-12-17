@@ -24,6 +24,8 @@ public:
     // For the view in the middle of the window, which stays where it is.
     explicit ViewTitleBar(QString const& title, QWidget* parent = nullptr);
 
+    // Fill the existing space beside the tabs without taking room from them.
+    void setContextWidget(QWidget* widget);
     void setTitles(QStringList const& titles, int current);
     int currentTitle() const { return m_current; }
 
