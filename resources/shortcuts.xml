@@ -3,6 +3,7 @@
      itself is only written here (and in the user's own changes, kept in the settings). -->
 <shortcuts>
  <category id="General" text="General">
+  <shortcut id="shortcut.findToolsAndViews" text="Find Tools and Views" value=""/>
   <shortcut id="shortcut.lookAtSelected" text="Look at Selected" value=""/>
   <shortcut id="shortcut.faceSelectedToDraw" text="Face Selected to Draw" value=""/>
   <shortcut id="shortcut.moveViewForward" text="Move Forward" value=""/>

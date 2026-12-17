@@ -776,6 +776,7 @@
   <menu id="Scripts" text="Scri&amp;pts" responder="window" aboutToShowSlot="onShowScripts(QMenu*)"/>
 
   <menu id="Windows" text="&amp;Windows">
+   <item id="FindToolsAndViews" icon="view/find" text="&amp;Find Tools and Views..." shortcut="shortcut.findToolsAndViews" responder="window" slot="onActionFindToolsAndViews()"/>
    <item id="OpenPlayback"/>
    <item id="RestoreDefaultWorkspace" icon="view/workspace" text="&amp;Restore Default Workspace" responder="window" slot="onActionRestoreDefaultWorkspace()"/>
    <separator/>

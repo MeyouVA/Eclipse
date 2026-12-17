@@ -332,6 +332,7 @@ public slots:
     void onActionWorkspaceManager();
     void onShowToolbars(QMenu* menu);
     void onShowWindows(QMenu* menu);
+    void onActionFindToolsAndViews();
     void onShowCameras(QMenu* menu);
     // Timeline: Link Layer (a layer that follows nothing put under the current one) and Unlink Layer (one of those under it let go).
     void onShowLinkLayer(QMenu* menu);

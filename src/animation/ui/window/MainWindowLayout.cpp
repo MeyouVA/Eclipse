@@ -301,10 +301,20 @@ void MainWindow::createToolbars()
     QToolBar* const workspace = new QToolBar(tr("Workspace"), this);
     workspace->setObjectName(QStringLiteral("WorkspaceToolbar"));
     m_workspaceBox = new QComboBox(this);
+    m_workspaceBox->setAccessibleName(tr("Workspace"));
     m_workspaceBox->setMinimumWidth(130);
     m_workspaceBox->setToolTip(tr("Workspace: the arrangement of the views"));
     connect(m_workspaceBox, &QComboBox::currentTextChanged, this, [this](QString const& name) { switchWorkspace(name); });
     workspace->addWidget(m_workspaceBox);
+    if (QAction* const find = m_actions->action(QStringLiteral("FindToolsAndViews"))) {
+        find->setIconText(tr("Find"));
+        workspace->addAction(find);
+        if (auto* const button = qobject_cast<QToolButton*>(workspace->widgetForAction(find))) {
+            button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+            button->setFocusPolicy(Qt::StrongFocus);
+            button->setAccessibleName(tr("Find Tools and Views"));
+        }
+    }
     addToolBar(Qt::TopToolBarArea, workspace);
     m_toolbars << workspace;
     createFlipToolbar();
