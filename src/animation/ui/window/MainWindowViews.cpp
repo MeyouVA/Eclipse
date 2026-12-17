@@ -22,8 +22,11 @@
 #include <QSlider>
 #include <QSpinBox>
 #include <QStatusBar>
+#include <QStyleOptionToolButton>
+#include <QStylePainter>
 #include <QToolBar>
 #include <QVBoxLayout>
+#include <algorithm>
 
 #include "actions/manager/ActionManager.h"
 #include "actions/dialogs/ShortcutsDialog.h"
@@ -60,6 +63,28 @@ bool gViewBorder = true;
 QColor gViewBorderColour(0xc8, 0x28, 0x1e);
 // While a template is edited: the Camera view's border in its own colour (Preferences > Templates), whether in use or not.
 QColor gTemplateEditBorder;
+
+class CameraSoloButton final : public QToolButton {
+public:
+    using QToolButton::QToolButton;
+
+protected:
+    void paintEvent(QPaintEvent* event) override
+    {
+        if (width() >= sizeHint().width() || icon().isNull()) {
+            QToolButton::paintEvent(event);
+            return;
+        }
+        // In a narrow title strip keep the same control and show the Solo glyph instead of clipped text.
+        QStyleOptionToolButton option;
+        initStyleOption(&option);
+        option.toolButtonStyle = Qt::ToolButtonIconOnly;
+        option.iconSize = QSize(14, 14);
+        option.text.clear();
+        QStylePainter painter(this);
+        painter.drawComplexControl(QStyle::CC_ToolButton, option);
+    }
+};
 
 class ViewFrame : public QFrame {
 public:
@@ -354,12 +379,66 @@ void MainWindow::createCameraView()
     bar->setObjectName(QStringLiteral("CameraTitleBar"));
     bar->setViewMenu([this] { return m_actions->createMenu(QStringLiteral("menu.cameraView"), this); });
     bar->setFixedHeight(26);
-    auto* const scope = new ElidedLabel(bar);
+    auto* const context = new QWidget(bar);
+    context->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    auto* const contextRow = new QHBoxLayout(context);
+    contextRow->setContentsMargins(0, 0, 0, 0);
+    contextRow->setSpacing(0);
+    auto* const scope = new ElidedLabel(context);
     scope->setObjectName(QStringLiteral("DrawingViewScope"));
     scope->setTextFormat(Qt::PlainText);
     scope->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    bar->setContextWidget(scope);
+    contextRow->addWidget(scope, 1);
     scope->hide();
+
+    auto* const clearSolo = new CameraSoloButton(context);
+    clearSolo->setObjectName(QStringLiteral("CameraClearSolo"));
+    clearSolo->setText(tr("Clear Solo"));
+    if (QAction* const solo = m_actions->action(QStringLiteral("ToggleSolo")))
+        clearSolo->setIcon(solo->icon());
+    clearSolo->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    clearSolo->setAccessibleName(clearSolo->text());
+    QString const soloHelp = tr("Solo is active. Clear the Solo marks without enabling hidden layers.");
+    clearSolo->setToolTip(soloHelp);
+    clearSolo->setAccessibleDescription(soloHelp);
+    clearSolo->setFocusPolicy(Qt::TabFocus);
+    clearSolo->setFixedHeight(20);
+    clearSolo->setEnabled(false);
+    clearSolo->hide();
+    contextRow->addWidget(clearSolo, 0, Qt::AlignLeft | Qt::AlignVCenter);
+    bar->setContextWidget(context);
+    connect(clearSolo, &QToolButton::clicked, m_document, &Document::clearSolo);
+
+    QAction* const play = m_actions->action(QStringLiteral("PlayToggle"));
+    auto updateClearSolo = [this, bar, clearSolo, play] {
+        Scene const& scene = m_document->scene();
+        bool const show = !m_canvas->drawingView() && m_canvas->viewMode() == Canvas::ViewNormal && !m_canvas->showsSnapshot()
+                          && !(play ? play->isChecked() : m_playTimer.isActive()) && scene.soloMode
+                          && std::any_of(scene.layers.cbegin(), scene.layers.cend(), [](Layer const& layer) { return layer.solo; });
+        if (show == !clearSolo->isHidden())
+            return;
+        bool const heldFocus = clearSolo->hasFocus();
+        clearSolo->setEnabled(show);
+        clearSolo->setVisible(show);
+        for (QToolButton* const tab : bar->findChildren<QToolButton*>(QStringLiteral("ViewTab"))) {
+            if (!tab->isChecked())
+                continue;
+            if (show) {
+                if (auto* const menu = bar->findChild<QToolButton*>(QStringLiteral("ViewMenuButton")))
+                    QWidget::setTabOrder(menu, clearSolo);
+                QWidget::setTabOrder(clearSolo, tab);
+            } else if (heldFocus) {
+                tab->setFocus(Qt::TabFocusReason);
+            }
+            break;
+        }
+    };
+    connect(m_document, &Document::changed, clearSolo, updateClearSolo);
+    connect(m_canvas, &Canvas::snapshotChanged, clearSolo, updateClearSolo);
+    connect(m_canvas, &Canvas::zoomChanged, clearSolo, updateClearSolo);
+    if (play)
+        connect(play, &QAction::toggled, clearSolo, updateClearSolo);
+
     QAction* const lightTable = m_actions->action(QStringLiteral("LightTable"));
     auto updateDrawingScope = [scope, lightTable](bool drawing) {
         if (!drawing) {
@@ -381,11 +460,13 @@ void MainWindow::createCameraView()
     // The view is the Camera view or the Drawing view: a tab for each.
     bar->setTitles({tr("Camera"), tr("Drawing")}, 0);
     connect(bar, &ViewTitleBar::titleChosen, m_canvas, [this](int which) { m_canvas->setDrawingView(which == 1); });
-    connect(m_canvas, &Canvas::drawingViewChanged, bar, [this, bar, updateDrawingScope](bool on) {
+    connect(m_canvas, &Canvas::drawingViewChanged, bar, [this, bar, updateDrawingScope, updateClearSolo](bool on) {
         bar->setTitles({tr("Camera"), tr("Drawing")}, on ? 1 : 0);
         updateDrawingScope(on);
+        updateClearSolo();
         statusBar()->showMessage(on ? tr("Drawing view") : tr("Camera view"), 4000);
     });
+    updateClearSolo();
     layout->addWidget(bar);
     QWidget* const viewAndStrip = new QWidget(this);
     {
@@ -545,12 +626,13 @@ void MainWindow::createCameraView()
         connect(resolution, &QComboBox::currentIndexChanged, m_canvas, [this, resolution](int) { m_canvas->setPreviewReduction(resolution->currentData().toInt()); });
         renderRow->addWidget(resolution);
         renderControls->setVisible(false);
-        connect(mode, &QComboBox::currentIndexChanged, m_canvas, [this, renderControls](int index) {
+        connect(mode, &QComboBox::currentIndexChanged, m_canvas, [this, renderControls, updateClearSolo](int index) {
             m_canvas->setViewMode(Canvas::ViewMode(index));
             m_actions->setChecked(QStringLiteral("MatteView"), index == int(Canvas::ViewMatte));
             m_actions->setChecked(QStringLiteral("ViewNormalMode"), index == int(Canvas::ViewNormal));
             m_actions->setChecked(QStringLiteral("ViewRenderMode"), index == int(Canvas::ViewRender));
             renderControls->setVisible(index == int(Canvas::ViewRender));
+            updateClearSolo();
         });
         connect(m_canvas, &Canvas::frameRendered, this, &MainWindow::writeRenderedFrame);
         row->addSpacing(6);
