@@ -1,5 +1,6 @@
 // Eclipse - the main window: title and status, which commands are on, undo and redo, choosing a tool.
 #include "animation/ui/window/MainWindow.h"
+#include "animation/ui/window/ElidedLabel.h"
 
 #include <QDataStream>
 #include <QUndoStack>
@@ -161,16 +162,17 @@ void MainWindow::updateStatus()
     // The drawing under the playhead, by the layer's name and its own: "Drawing-1".
     Layer const& current = scene.layers[layer()];
     int const drawing = current.holdsDrawings() ? current.drawingAt(frame()) : Layer::kNoDrawing;
-    m_drawingLabel->setText(!current.holdsDrawings() ? current.name
+    m_drawingLabel->setFullText(!current.holdsDrawings() ? current.name
                             : drawing == Layer::kNoDrawing ? tr("%1 Empty Cell").arg(current.name)
                             : current.drawings[drawing].set.isEmpty() ? tr("%1-%2").arg(current.name, current.drawingLabel(drawing))
                                                                       : tr("%1-%2 (%3)").arg(current.name, current.drawingLabel(drawing), current.drawings[drawing].set));
     // The frame, and where the pointer is.
-    m_statusLabel->setText(m_pointerKnown ? tr("Fr %1      %2:%3").arg(frame() + 1).arg(m_pointer.x(), 0, 'f', 2).arg(m_pointer.y(), 0, 'f', 2)
-                                          : tr("Fr %1").arg(frame() + 1));
+    QString const frameText = tr("Fr %1").arg(frame() + 1);
+    m_statusLabel->setFullText(m_pointerKnown ? tr("Fr %1      %2:%3").arg(frame() + 1).arg(m_pointer.x(), 0, 'f', 2).arg(m_pointer.y(), 0, 'f', 2)
+                                               : frameText, QString(), frameText);
     // The colour in hand.
     Swatch const* const swatch = m_palette ? scene.findSwatch(m_palette->currentSwatch()) : nullptr;
-    m_colourLabel->setText(swatch ? swatch->name : QString());
+    m_colourLabel->setFullText(swatch ? swatch->name : QString());
     m_colourPatch->setStyleSheet(swatch ? QStringLiteral("background: %1; border: 1px solid #101010;").arg(swatch->color.name()) : QString());
 }
 

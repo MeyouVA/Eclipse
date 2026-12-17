@@ -484,12 +484,17 @@ void MainWindow::createCameraView()
     m_messageLabel = new ElidedLabel(status);
     m_messageLabel->setObjectName(QStringLiteral("MessageLabel"));
     m_messageLabel->setAlignment(Qt::AlignCenter);
-    m_statusLabel = new QLabel(status);
-    m_statusLabel->setObjectName(QStringLiteral("StatusLabel"));
-    m_drawingLabel = new QLabel(status);
-    m_drawingLabel->setObjectName(QStringLiteral("DrawingLabel"));
-    m_colourLabel = new QLabel(status);
-    m_colourLabel->setObjectName(QStringLiteral("ColourLabel"));
+    m_messageLabel->setWidthMode(ElidedLabel::WidthMode::CompactMessage);
+    auto readout = [status](char const* name) {
+        auto* const label = new ElidedLabel(status);
+        label->setObjectName(QLatin1String(name));
+        label->setTextFormat(Qt::PlainText);
+        label->setWidthMode(ElidedLabel::WidthMode::Readout);
+        return label;
+    };
+    m_statusLabel = readout("StatusLabel");
+    m_drawingLabel = readout("DrawingLabel");
+    m_colourLabel = readout("ColourLabel");
     m_colourPatch = new QLabel(status);
     m_colourPatch->setObjectName(QStringLiteral("ColourPatch"));
     m_colourPatch->setFixedSize(12, 12);

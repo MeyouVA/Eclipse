@@ -1312,9 +1312,9 @@ private:     // while a template is being edited: the scene put aside
     int m_playSpeed = 100;
     int m_loopPause = 0;        // ms the last frame is held before a loop plays again (Preferences)
     int m_playStop = -1;   // -1: the end of the scene, however long it gets
-    QLabel* m_statusLabel = nullptr;   // the frame, and where the pointer is in fields
-    QLabel* m_drawingLabel = nullptr;  // the drawing under the playhead: "Drawing-1", or "Drawing Empty Cell"
-    QLabel* m_colourLabel = nullptr;   // the colour in hand, by name ...
+    class ElidedLabel* m_statusLabel = nullptr;   // the frame, and where the pointer is in fields
+    class ElidedLabel* m_drawingLabel = nullptr;  // the drawing under the playhead: "Drawing-1", or "Drawing Empty Cell"
+    class ElidedLabel* m_colourLabel = nullptr;   // the colour in hand, by name ...
     QLabel* m_colourPatch = nullptr;   // ... and a patch of it
     QPointF m_pointer;                 // where the pointer is over the Camera view, in fields
     bool m_pointerKnown = false;
