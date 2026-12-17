@@ -297,10 +297,10 @@ void MainWindow::pressSide(int side, bool second)
     }
 }
 
-void MainWindow::setMiddleCollapsed(bool collapsed)
+void MainWindow::setMiddleCollapsed(bool collapsed, bool cameraStaysOut)
 {
     QWidget* const middle = centralWidget();
-    if (!middle || collapsed == m_middleCollapsed || (!collapsed && (m_cameraWindow || m_cameraDock)))
+    if (!middle || collapsed == m_middleCollapsed || (!collapsed && !cameraStaysOut && (m_cameraWindow || m_cameraDock)))
         return;     // (nothing to show in the middle while its view is out in a window, or among the panels)
     m_middleCollapsed = collapsed;
     m_collapsing = true;
@@ -420,6 +420,11 @@ void MainWindow::expandAllSides()
     setCameraFloating(false);
     setCameraDocked(Qt::NoDockWidgetArea);
     setMiddleCollapsed(false);
+    expandFoldedSides();
+}
+
+void MainWindow::expandFoldedSides()
+{
     for (int side = 0; side < SideCount; ++side)
         if (!m_collapsed[side].isEmpty())
             toggleSide(side);

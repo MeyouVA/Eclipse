@@ -409,7 +409,7 @@ public slots:
     bool mapLipSyncFor(int sound);
     void setDrawingWindowShown(bool on);
     // What a workspace keeps besides the panels: whether the Camera view floats, and the Drawing window, and where they are.
-    void saveWorkspaceExtras(QString const& name);
+    void saveWorkspaceExtras(QString const& name, bool withCameraPlacement = true);
     int renderWrites(QString* error, QProgressDialog* progress = nullptr);
     // Where a write output's images or movie go: its folder or file (`path`), from the scene file's folder when not written in full.
     QString writeFolder(QString const& path) const;
@@ -1043,6 +1043,7 @@ private:
     void restoreProjectLayoutNavigation(QJsonObject const& state);
     // (`force`: even when workspaces are not saved by themselves - Save Workspace.)
     void saveCurrentWorkspace(bool force = false, QByteArray const& settledLayout = {});
+    QByteArray expandedWorkspaceSnapshot();
     // The arrangement as it was opened or last saved, to tell whether it has changed since.
     void markWorkspaceClean();
     QByteArray m_cleanWorkspace;
@@ -1064,7 +1065,8 @@ private:
     void pressSide(int side, bool second);
     void pressBetween(int spot, bool second);
     void toggleSide(int side);
-    void setMiddleCollapsed(bool collapsed);
+    void setMiddleCollapsed(bool collapsed, bool cameraStaysOut = false);
+    void expandFoldedSides();
     void expandAllSides();
     class CollapseHandle* m_collapse[SideCount] = {nullptr, nullptr, nullptr, nullptr};
     QList<QDockWidget*> m_collapsed[SideCount];        // the panels a press hid, to bring back

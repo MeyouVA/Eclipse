@@ -7,6 +7,7 @@
 #include <QDockWidget>
 #include <QShowEvent>
 
+#include <array>
 #include <utility>
 #include <QInputDialog>
 #include <QMenu>
@@ -194,9 +195,16 @@ void MainWindow::markWorkspaceClean()
 
 void MainWindow::onActionSaveWorkspace()
 {
-    if (m_workspacePreview)
+    if (m_workspacePreview || !m_persistWorkspaces)
         return;
-    saveCurrentWorkspace(true);
+    QByteArray const layout = expandedWorkspaceSnapshot();
+    if (layout.isEmpty()) {
+        statusBar()->showMessage(tr("Could not save the workspace layout."), 5500);
+        return;
+    }
+    settings().setValue(QStringLiteral("workspaces/") + m_workspace, layout);
+    saveWorkspaceExtras(m_workspace, false);
+    markWorkspaceClean();
     statusBar()->showMessage(tr("Workspace %1 saved.").arg(m_workspace), 4000);
 }
 
@@ -446,13 +454,13 @@ void MainWindow::loadWorkspace(QString const& name)
         QTimer::singleShot(0, this, [this] { markWorkspaceClean(); });
 }
 
-void MainWindow::saveWorkspaceExtras(QString const& name)
+void MainWindow::saveWorkspaceExtras(QString const& name, bool withCameraPlacement)
 {
     QSettings s = settings();
     QString const at = QStringLiteral("workspaceExtras/") + name + QLatin1Char('/');
-    s.setValue(at + QStringLiteral("cameraFloating"), cameraFloating());
-    s.setValue(at + QStringLiteral("cameraDock"), int(cameraDockArea()));
-    if (m_cameraWindow)
+    s.setValue(at + QStringLiteral("cameraFloating"), withCameraPlacement && cameraFloating());
+    s.setValue(at + QStringLiteral("cameraDock"), int(withCameraPlacement ? cameraDockArea() : Qt::NoDockWidgetArea));
+    if (withCameraPlacement && m_cameraWindow)
         s.setValue(at + QStringLiteral("cameraGeometry"), m_cameraWindow->saveGeometry());
     QWidget* const drawing = findChild<QWidget*>(QStringLiteral("DrawingWindow"), Qt::FindDirectChildrenOnly);
     s.setValue(at + QStringLiteral("drawingWindow"), drawing && drawing->isVisible());
@@ -476,6 +484,122 @@ void MainWindow::loadWorkspaceExtras(QString const& name)
     if (QWidget* const window = findChild<QWidget*>(QStringLiteral("DrawingWindow"), Qt::FindDirectChildrenOnly); drawing && window
         && s.contains(at + QStringLiteral("drawingGeometry")))
         window->restoreGeometry(s.value(at + QStringLiteral("drawingGeometry")).toByteArray());
+}
+
+QByteArray MainWindow::expandedWorkspaceSnapshot()
+{
+    QByteArray const live = saveState(kLayoutVersion);
+    bool needExpansion = m_middleCollapsed || m_cameraDock || !m_folds.isEmpty();
+    for (auto const& side : m_collapsed)
+        needExpansion = needExpansion || !side.isEmpty();
+    if (!needExpansion)
+        return live;
+
+    // Workspace files have always kept a central Camera and opened folded sides.
+    // Work out those same dock bytes without moving the live Camera or its editor.
+    bool const middleCollapsed = m_middleCollapsed;
+    auto const sizes = m_sizesBeforeMiddle;
+    auto const folds = m_folds;
+    std::array<QList<QDockWidget*>, SideCount> sides, fronts;
+    for (int side = 0; side < SideCount; ++side) {
+        sides[side] = m_collapsed[side];
+        fronts[side] = m_collapsedFront[side];
+    }
+    QJsonObject const navigation = projectUiState();
+    QPointer<QWidget> const focus = QApplication::focusWidget();
+    QList<QDockWidget*> unplaced, quiet;
+    for (QDockWidget* const dock : std::as_const(m_docks)) {
+        if (!dock->isFloating() && dockWidgetArea(dock) == Qt::NoDockWidgetArea)
+            unplaced << dock;
+        if (dock->isFloating() && !dock->testAttribute(Qt::WA_ShowWithoutActivating)) {
+            dock->setAttribute(Qt::WA_ShowWithoutActivating);
+            quiet << dock;
+        }
+    }
+    bool const paint = updatesEnabled();
+    if (paint)
+        setUpdatesEnabled(false);
+    auto const reset = qScopeGuard([&] {
+        for (QDockWidget* const dock : std::as_const(quiet))
+            dock->setAttribute(Qt::WA_ShowWithoutActivating, false);
+        if (paint)
+            setUpdatesEnabled(true);
+    });
+
+    // Use the Camera's footprint in the temporarily expanded middle. Leave its
+    // actual view, including fitted zoom and any draft, in its original container.
+    class CameraFootprint final : public QWidget {
+    public:
+        explicit CameraFootprint(QWidget const& view)
+            : m_hint(view.sizeHint()), m_minimumHint(view.minimumSizeHint())
+        {
+            setSizePolicy(view.sizePolicy());
+            setMinimumSize(view.minimumSize());
+            setMaximumSize(view.maximumSize());
+        }
+        QSize sizeHint() const override { return m_hint; }
+        QSize minimumSizeHint() const override { return m_minimumHint; }
+    private:
+        QSize m_hint, m_minimumHint;
+    };
+    CameraFootprint footprint(*m_cameraPanel);
+    bool const cameraHeld = middleCollapsed && !m_cameraWindow && !m_cameraDock && !m_cameraPanel->isHidden();
+    if (middleCollapsed) {
+        if (cameraHeld)
+            m_cameraPanel->hide();
+        centralWidget()->layout()->addWidget(&footprint);
+        footprint.show();
+    }
+    if (m_cameraDock)
+        removeDockWidget(m_cameraDock);
+    setMiddleCollapsed(false, true);
+    expandFoldedSides();
+    QByteArray const expanded = saveState(kLayoutVersion);
+
+    m_collapsing = true;
+    m_middleCollapsed = middleCollapsed;
+    centralWidget()->setVisible(!middleCollapsed);
+    if (middleCollapsed) {
+        centralWidget()->layout()->removeWidget(&footprint);
+        if (cameraHeld)
+            m_cameraPanel->show();
+    }
+    bool const animate = isAnimated();
+    setAnimated(false);
+    bool const restored = restoreState(live, kLayoutVersion);
+    // Qt also gives previously unplaced docks back their remembered areas.
+    for (QDockWidget* const dock : std::as_const(unplaced))
+        if (dockWidgetArea(dock) != Qt::NoDockWidgetArea)
+            removeDockWidget(dock);
+    layout()->activate();
+    setAnimated(animate);
+    m_sizesBeforeMiddle = sizes;
+    m_folds = folds;
+    for (int side = 0; side < SideCount; ++side) {
+        m_collapsed[side] = sides[side];
+        m_collapsedFront[side] = fronts[side];
+    }
+    m_collapsing = false;
+    restoreProjectLayoutNavigation(navigation);
+    if (focus)
+        QTimer::singleShot(0, this, [this, focus] {
+            if (!focus || !focus->isVisible() || m_workspacePreview || QApplication::activePopupWidget() || QApplication::activeModalWidget())
+                return;
+            QWidget* const active = QApplication::activeWindow();
+            QWidget* const target = focus->window();
+            if (active != target) {
+                // Qt may activate a restored floating dock after the layout is put back.
+                // Do not activate Eclipse if focus has instead gone to another window.
+                if (!active || !m_docks.contains(qobject_cast<QDockWidget*>(active)))
+                    return;
+                target->activateWindow();
+            }
+            // Queue the original window after any pending activation of a restored dock.
+            if (auto* const handle = target->windowHandle())
+                handle->requestActivate();
+            focus->setFocus(Qt::OtherFocusReason);
+        });
+    return restored ? expanded : QByteArray();
 }
 
 void MainWindow::saveCurrentWorkspace(bool force, QByteArray const& settledLayout)
