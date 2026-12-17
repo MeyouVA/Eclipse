@@ -14,6 +14,7 @@
 #include <QStatusBar>
 #include <QTimer>
 #include <QToolBar>
+#include <QWindow>
 #include <QActionGroup>
 
 BoardWindow::BoardWindow(QWidget* parent) : QMainWindow(parent), m_actions(new ActionManager(this))
@@ -142,6 +143,19 @@ void BoardWindow::closeEvent(QCloseEvent* event)
 
 void BoardWindow::showEvent(QShowEvent* event)
 {
+    if (m_fitInitialWindow) {
+        m_fitInitialWindow = false;
+        if (isWindow() && !(windowState() & (Qt::WindowMaximized | Qt::WindowMinimized | Qt::WindowFullScreen))) {
+            if (auto const* handle = windowHandle(); handle && handle->screen()) {
+                // The first show knows the display and native frame margins. Leave
+                // a restored window alone and let Qt honor the existing dock minimums.
+                QRect const work = handle->screen()->availableGeometry().marginsRemoved(handle->frameMargins());
+                QSize const fitted = size().boundedTo(work.size());
+                if (work.isValid() && fitted != size())
+                    resize(fitted);
+            }
+        }
+    }
     QMainWindow::showEvent(event);
     sizeDefaultLayoutSoon();
 }

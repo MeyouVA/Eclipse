@@ -176,6 +176,7 @@ private:
     bool m_customPanelNames = false;
     bool m_exporting = false;
     bool m_sizeDefaultOnMaximize = false;
+    bool m_fitInitialWindow = false;
     QString m_workspace = QStringLiteral("horizontal");
     QPair<int, int> m_selected{-1, -1};
 };
