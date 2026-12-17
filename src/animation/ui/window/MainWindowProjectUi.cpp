@@ -156,7 +156,7 @@ void MainWindow::restoreProjectUi(QJsonObject const& state)
     if (QWidget* drawing = findChild<QWidget*>(QStringLiteral("DrawingWindow"), Qt::FindDirectChildrenOnly))
         drawing->restoreGeometry(QByteArray::fromBase64(state["drawingGeometry"].toString().toLatin1()));
     if (state["layoutVersion"].toInt() == kLayoutVersion)
-        restoreState(QByteArray::fromBase64(state["layout"].toString().toLatin1()), kLayoutVersion);
+        restoreSavedDockLayout(QByteArray::fromBase64(state["layout"].toString().toLatin1()));
     QJsonObject const splitters = state["splitters"].toObject(), tabs = state["tabs"].toObject();
     for (QSplitter* splitter : findChildren<QSplitter*>())
         if (QString const stateBytes = splitters[widgetKey(splitter, this)].toString(); !stateBytes.isEmpty())

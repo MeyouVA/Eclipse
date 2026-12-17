@@ -1033,6 +1033,7 @@ private:
     static QStringList builtinWorkspaces();
     // Arranges the views the way a workspace that comes with the program has them.
     void applyBuiltinWorkspace(QString const& name);
+    bool restoreSavedDockLayout(QByteArray const& state);
     void loadWorkspace(QString const& name);
     // (`force`: even when workspaces are not saved by themselves - Save Workspace.)
     void saveCurrentWorkspace(bool force = false);

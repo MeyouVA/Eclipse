@@ -308,6 +308,7 @@ void MainWindow::applyBuiltinWorkspace(QString const& name)
     QDockWidget* const layerProps = dockOf("LayerPropertiesDock");
     QDockWidget* const colour = dockOf("ColourDock");
     QDockWidget* const xsheet = dockOf("XsheetDock");
+    QDockWidget* const objects = dockOf("ObjectsDock");
     // Start from nothing: a dock keeps its old place otherwise.
     for (QDockWidget* d : std::as_const(m_docks)) {
         d->hide();
@@ -362,17 +363,17 @@ void MainWindow::applyBuiltinWorkspace(QString const& name)
         resizeDocks({layerProps}, {270}, Qt::Horizontal);
         resizeDocks({timeline}, {300}, Qt::Vertical);
     } else {
-        place(tool, Qt::RightDockWidgetArea);
+        place(objects, Qt::RightDockWidgetArea);
         place(colour, Qt::RightDockWidgetArea);
         place(timeline, Qt::BottomDockWidgetArea);
-        tab(tool, dockOf("LibraryDock"));
+        tab(objects, tool);
+        tab(objects, dockOf("LibraryDock"));
         tab(timeline, dockOf("NodeLibraryDock"));
-        tool->raise();
         colour->raise();
         timeline->raise();
         QSize const size = isVisible() && !isMinimized() ? this->size() : screen()->availableGeometry().size();
-        resizeDocks({tool}, {std::max(360, size.width() * 520 / 1920)}, Qt::Horizontal);
-        resizeDocks({tool, colour}, {359, 376}, Qt::Vertical);
+        resizeDocks({objects}, {std::max(360, size.width() * 520 / 1920)}, Qt::Horizontal);
+        resizeDocks({objects, colour}, {359, 376}, Qt::Vertical);
         resizeDocks({timeline}, {std::max(190, size.height() * 243 / 1080)}, Qt::Vertical);
     }
     // The drawings of the layer sit behind its properties, where those are shown.
@@ -381,7 +382,8 @@ void MainWindow::applyBuiltinWorkspace(QString const& name)
         tabifyDockWidget(layerProps, substitution);
         substitution->show();
     }
-    (name == QLatin1String("Animating") ? layerProps : tool)->raise();
+    if (name != QLatin1String("Default"))
+        (name == QLatin1String("Animating") ? layerProps : tool)->raise();
     // And the graph of the scene behind the colours (where it is not out on its own).
     if (name != QLatin1String("Compositing")) {
         QDockWidget* const nodes = dockOf("NodeViewDock");
@@ -392,12 +394,33 @@ void MainWindow::applyBuiltinWorkspace(QString const& name)
         place(colour, Qt::LeftDockWidgetArea);
         colour->hide();
     }
+    if (name == QLatin1String("Default")) {
+        layout()->activate();
+        tool->raise();
+        objects->raise();
+    }
+}
+
+bool MainWindow::restoreSavedDockLayout(QByteArray const& state)
+{
+    if (state.isEmpty())
+        return false;
+    // Qt otherwise keeps Objects in a restored layout that did not contain it.
+    QByteArray const before = saveState(kLayoutVersion);
+    QDockWidget* const objects = dockOf("ObjectsDock");
+    objects->hide();
+    objects->setFloating(false);
+    removeDockWidget(objects);
+    if (restoreState(state, kLayoutVersion))
+        return true;
+    restoreState(before, kLayoutVersion);
+    return false;
 }
 
 void MainWindow::loadWorkspace(QString const& name)
 {
     QByteArray const saved = m_persistWorkspaces ? settings().value(QStringLiteral("workspaces/") + name).toByteArray() : QByteArray();
-    if (saved.isEmpty() || !restoreState(saved, kLayoutVersion)) {
+    if (!restoreSavedDockLayout(saved)) {
         // A copy of a built-in one that has not been changed yet is made as that one is.
         QString const base = settings().value(QStringLiteral("workspaceBase/") + name, name).toString();
         applyBuiltinWorkspace(builtinWorkspaces().contains(base) ? base : QStringLiteral("Default"));
