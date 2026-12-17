@@ -21,6 +21,7 @@ public:
     explicit BoardCaptions(BoardDocument* document, QWidget* parent = nullptr);
     void showPanel(int shot, int panel);
     void setCustomPanelNames(bool enabled);
+    bool compactHeader() const;
     void setCompactHeader(bool compact);
     void setFindAction(QAction* action);
     void setSoundtrackActions(QList<QAction*> const& actions);

@@ -113,6 +113,9 @@ private:
     void clearCollapsed();
     void sizeReferenceLayout();
     void sizeDefaultLayoutSoon();
+    QRect availableClientArea() const;
+    void updateCaptionHeaderForWorkArea();
+    void setCaptionHeaderCompact(bool compact);
     void loadWorkspaceSettings();
     bool saveWorkspaceSettings();
     bool restoreWorkspacePreview(bool restoreStageView = true);
@@ -177,6 +180,7 @@ private:
     bool m_exporting = false;
     bool m_sizeDefaultOnMaximize = false;
     bool m_fitInitialWindow = false;
+    bool m_compactHorizontalHeader = false;
     QString m_workspace = QStringLiteral("horizontal");
     QPair<int, int> m_selected{-1, -1};
 };

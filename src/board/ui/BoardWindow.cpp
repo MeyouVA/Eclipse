@@ -141,19 +141,26 @@ void BoardWindow::closeEvent(QCloseEvent* event)
     QMainWindow::closeEvent(event);
 }
 
+QRect BoardWindow::availableClientArea() const
+{
+    auto const* handle = windowHandle();
+    auto const* target = handle ? handle->screen() : nullptr;
+    return target && isWindow() ? target->availableGeometry().marginsRemoved(handle->frameMargins()) : QRect();
+}
+
 void BoardWindow::showEvent(QShowEvent* event)
 {
+    if (auto* handle = windowHandle())
+        connect(handle, &QWindow::screenChanged, this, &BoardWindow::updateCaptionHeaderForWorkArea, Qt::UniqueConnection);
+    updateCaptionHeaderForWorkArea();
     if (m_fitInitialWindow) {
         m_fitInitialWindow = false;
         if (isWindow() && !(windowState() & (Qt::WindowMaximized | Qt::WindowMinimized | Qt::WindowFullScreen))) {
-            if (auto const* handle = windowHandle(); handle && handle->screen()) {
-                // The first show knows the display and native frame margins. Leave
-                // a restored window alone and let Qt honor the existing dock minimums.
-                QRect const work = handle->screen()->availableGeometry().marginsRemoved(handle->frameMargins());
-                QSize const fitted = size().boundedTo(work.size());
-                if (work.isValid() && fitted != size())
-                    resize(fitted);
-            }
+            // Use real frame margins on first show. Never resize a restored window.
+            QRect const work = availableClientArea();
+            QSize const fitted = size().boundedTo(work.size());
+            if (work.isValid() && fitted != size())
+                resize(fitted);
         }
     }
     QMainWindow::showEvent(event);

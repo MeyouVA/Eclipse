@@ -176,9 +176,19 @@ void BoardCaptions::setCustomPanelNames(bool enabled)
     updatePanelLabel();
 }
 
+bool BoardCaptions::compactHeader() const
+{
+    return m_metadata->rowWrapPolicy() == QFormLayout::WrapLongRows;
+}
+
 void BoardCaptions::setCompactHeader(bool compact)
 {
-    m_metadata->setRowWrapPolicy(compact ? QFormLayout::WrapLongRows : QFormLayout::WrapAllRows);
+    auto const policy = compact ? QFormLayout::WrapLongRows : QFormLayout::WrapAllRows;
+    if (m_metadata->rowWrapPolicy() == policy)
+        return;
+    m_metadata->setRowWrapPolicy(policy);
+    layout()->invalidate();
+    updateGeometry();
 }
 
 void BoardCaptions::setFindAction(QAction* action) { m_findAction = action; }

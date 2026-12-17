@@ -9,10 +9,12 @@
 #include <QAction>
 #include <QDockWidget>
 #include <QLayout>
+#include <QScreen>
 #include <QStatusBar>
 #include <QStyle>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QTimer>
 
 namespace {
 constexpr int layoutVersion = 1;
@@ -242,12 +244,18 @@ void BoardWindow::syncWorkspacePreviewAction()
 void BoardWindow::applyWorkspacePreset(bool resetDockLayout)
 {
     bool const overview = m_workspace == QLatin1String("overview");
+    bool const horizontal = m_workspace == QLatin1String("horizontal");
+    bool const timeline = m_workspace == QLatin1String("timeline");
+    bool const compactHeader = timeline || (horizontal && m_compactHorizontalHeader);
+    // Apply a smaller header before the dock restore can expand the window to
+    // fit the temporarily stacked labels.
+    if (compactHeader)
+        setCaptionHeaderCompact(true);
     clearCollapsed();
     if (resetDockLayout)
         restoreState(m_defaultLayout, layoutVersion);
     m_thumbnails->setOverview(overview);
     m_timeline->setOverviewRail(false);
-    m_captions->setCompactHeader(m_workspace == QLatin1String("timeline"));
     m_stage->show();
     revealView(QStringLiteral("captions"), false);
     revealView(QStringLiteral("thumbnails"), false);
@@ -264,14 +272,54 @@ void BoardWindow::applyWorkspacePreset(bool resetDockLayout)
         addDockWidget(Qt::LeftDockWidgetArea, m_thumbnailDock);
     } else if (m_workspace == QLatin1String("drawing")) {
         m_captionDock->hide();
-    } else if (m_workspace == QLatin1String("timeline")) {
+    } else if (timeline) {
         revealView(QStringLiteral("timeline"), false);
     }
+    if (!horizontal && !timeline)
+        setCaptionHeaderCompact(false);
     sizeReferenceLayout();
+    // A preset may still install saved docks after this call. Measure the
+    // settled Horizontal arrangement, keeping a known compact header until then.
+    if (horizontal && isVisible())
+        QTimer::singleShot(0, this, &BoardWindow::updateCaptionHeaderForWorkArea);
     m_sizeDefaultOnMaximize = !isMaximized();
     for (auto const& id : workspaceIds)
         m_actions->setChecked(QStringLiteral("workspace.") + id, id == m_workspace);
     syncViewActions();
+}
+
+void BoardWindow::setCaptionHeaderCompact(bool compact)
+{
+    if (m_captions->compactHeader() == compact)
+        return;
+    m_captions->setCompactHeader(compact);
+    m_inspectorTabs->updateGeometry();
+    m_captionDock->layout()->invalidate();
+    m_captionDock->updateGeometry();
+    layout()->invalidate();
+}
+
+void BoardWindow::updateCaptionHeaderForWorkArea()
+{
+    if (m_workspace != QLatin1String("horizontal") || m_captionDock->isHidden() || m_captionDock->isFloating())
+        return;
+    QRect const work = availableClientArea();
+    if (!work.isValid())
+        return;
+    connect(screen(), &QScreen::availableGeometryChanged, this, &BoardWindow::updateCaptionHeaderForWorkArea, Qt::UniqueConnection);
+
+    // Measure the usual stacked fields without applying their larger layout.
+    // Reuse Timeline's side-by-side fields only if that usual layout cannot fit.
+    bool const wasCompact = m_captions->compactHeader();
+    setCaptionHeaderCompact(false);
+    bool const compact = minimumSizeHint().height() > work.height();
+    m_compactHorizontalHeader = compact;
+    if (compact)
+        setCaptionHeaderCompact(true);
+    if (compact != wasCompact) {
+        m_captions->layout()->activate();
+        layout()->activate();
+    }
 }
 
 void BoardWindow::sizeReferenceLayout()
