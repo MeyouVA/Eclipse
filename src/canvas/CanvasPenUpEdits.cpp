@@ -390,7 +390,7 @@ bool Canvas::penUpSelection(Drag drag)
         bool const all = m_tool == Reposition && !m_repositionCurrent;
         if (everywhere || all || otherLayers)
             m_document->beginMacro(text);
-        commitDrawing(edited, text);
+        commitDrawing(edited, text, done, drag == DragScale && !m_scaleThickness);
         if (otherLayers)
             alsoInOtherLayers(region, &done, text);
         if (all) {

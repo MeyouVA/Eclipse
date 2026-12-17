@@ -64,7 +64,7 @@ void Canvas::transformSelection(QTransform const& about, QString const& text)
     bool const all = m_tool == Reposition;
     if (all)
         m_document->beginMacro(text);
-    commitDrawing(edited, text);
+    commitDrawing(edited, text, t);
     if (all) {
         repositionOthers(t, text);
         m_document->endMacro();
@@ -90,7 +90,7 @@ void Canvas::setSelectionRect(QRectF const& box)
         edited.strokes[i].transform(t);
     for (int i : std::as_const(m_selFills))
         edited.fills[i].transform(t);
-    commitDrawing(edited, tr("Transform Selection"));
+    commitDrawing(edited, tr("Transform Selection"), t);
     update();
 }
 

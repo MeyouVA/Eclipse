@@ -5,6 +5,7 @@
 #include <cmath>
 #include <limits>
 #include <numeric>
+#include <QSet>
 
 #include "model/document/Commands.h"
 #include "render/effects/Effects.h"
@@ -174,6 +175,8 @@ QVector<QPointF> polyline(Stroke const& line)
     QVector<QPointF> points;
     for (StrokePoint const& p : line.path())
         points.push_back(p.pos);
+    if (line.closed && points.size() > 2 && points.first() != points.last())
+        points.push_back(points.first());
     return points;
 }
 
@@ -189,6 +192,13 @@ QVector<QPointF> edgeOf(Fill const& fill)
     for (int i = 0; i < all.size(); i += step)
         some.push_back(all[i]);
     return some;
+}
+
+bool samePaintBounds(Stroke const& line, Fill const& fill)
+{
+    QRectF const a = QPolygonF(polyline(line)).boundingRect(), b = fill.bounds();
+    return std::abs(a.left() - b.left()) < 3.0 && std::abs(a.top() - b.top()) < 3.0
+        && std::abs(a.right() - b.right()) < 3.0 && std::abs(a.bottom() - b.bottom()) < 3.0;
 }
 
 bool paintInLines(Fill const& fill)
@@ -215,11 +225,12 @@ QVector<int> Canvas::paintHeldBy(Drawing const& d, QVector<int> const& lines) co
         Fill const& fill = d.fills[f];
         if (!paintInLines(fill) || fill.hidden || fill.locked)
             continue;
-        bool linked = false;
-        for (int i : lines)
-            linked = linked || (i >= 0 && i < d.strokes.size() && fill.link != 0 && d.strokes[i].link == fill.link);
-        if (linked) {
-            held.push_back(f);
+        if (fill.link != 0) {
+            for (int i : lines)
+                if (i >= 0 && i < d.strokes.size() && d.strokes[i].link == fill.link && samePaintBounds(d.strokes[i], fill)) {
+                    held.push_back(f);
+                    break;
+                }
             continue;
         }
         QVector<QPointF> const edge = edgeOf(fill);
@@ -248,8 +259,9 @@ QVector<int> Canvas::linesRound(Drawing const& d, QVector<int> const& fills) con
             Stroke const& line = d.strokes[i];
             if (round.contains(i) || line.hidden || line.locked)
                 continue;
-            if (fill.link != 0 && line.link == fill.link) {
-                round.push_back(i);
+            if (fill.link != 0) {
+                if (line.link == fill.link && samePaintBounds(line, fill))
+                    round.push_back(i);
                 continue;
             }
             QVector<QPointF> const wall = polyline(line);
@@ -284,6 +296,191 @@ void Canvas::bringShapesAlong()
             fills.push_back(f);
     setSelection(strokes, fills, m_selPictures);
     m_dragBounds = selectionBounds();
+}
+
+DrawingObjects::Ref Canvas::paintLine(Drawing const& drawing, int sheet, Fill const& fill) const
+{
+    using Ref = DrawingObjects::Ref;
+    auto matching = [&](int first, int last, bool foreign) {
+        QVector<Ref> refs;
+        for (int s = first; s < last; ++s) {
+            if (foreign && s == sheet)
+                continue;
+            auto const& strokes = drawing.strokesOf(s);
+            for (int i = 0; i < strokes.size(); ++i)
+                if (strokes[i].link == fill.link && samePaintBounds(strokes[i], fill))
+                    refs.push_back({s, Ref::StrokeKind, i});
+        }
+        if (refs.size() > 1) {
+            auto withWidth = refs;
+            withWidth.removeIf([&](Ref const& ref) { return drawing.strokesOf(ref.sheet)[ref.index].width == 0.0f; });
+            if (withWidth.size() == 1)
+                return withWidth;
+        }
+        return refs;
+    };
+    if (fill.link == 0)
+        return {};
+    auto const local = matching(sheet, sheet + 1, false);
+    if (!local.isEmpty())
+        return local.size() == 1 ? local.front() : Ref{};
+    auto const foreign = matching(0, Drawing::SheetCount, true);
+    return foreign.size() == 1 ? foreign.front() : Ref{};
+}
+
+Drawing Canvas::followedSelection(Drawing const& art, QTransform const& transform, bool keepWidth, bool quick) const
+{
+    Drawing whole = withArt(art);
+    Drawing const* const before = realDrawing();
+    if (!before || m_tool != Select || transform.isIdentity() || !canEditDrawing())
+        return followLines(std::move(whole), before, quick);
+    using Ref = DrawingObjects::Ref;
+    Layer const& layer = m_document->scene().layers[m_layer];
+    QSet<int> fixedJoints[Drawing::SheetCount];
+    for (int sheet = 0; sheet < Drawing::SheetCount; ++sheet)
+        for (Stroke const& stroke : before->strokesOf(sheet))
+            if (stroke.locked || stroke.hidden)
+                for (StrokePoint const& point : stroke.points)
+                    if (point.joint != 0)
+                        fixedJoints[sheet].insert(point.joint);
+    auto movable = [&](Ref const& ref) {
+        if (!layer.sheetShown(ref.sheet) || !DrawingObjects::pickable(*before, ref))
+            return false;
+        if (ref.kind == Ref::StrokeKind)
+            for (StrokePoint const& point : before->strokesOf(ref.sheet)[ref.index].points)
+                if (fixedJoints[ref.sheet].contains(point.joint))
+                    return false;
+        return true;
+    };
+    auto add = [](QVector<Ref>& refs, Ref const& ref) {
+        if (!refs.contains(ref))
+            refs.push_back(ref);
+    };
+    QVector<Ref> const selected = selectedObjects();
+    QVector<Ref> lines, carried;
+    for (Ref const& ref : selected)
+        if (ref.kind == Ref::StrokeKind)
+            lines.push_back(ref);
+
+    struct Wall { Ref ref; QVector<QPointF> path; QRectF reach; double slack; };
+    QVector<Wall> walls;
+    auto wallsFor = [&](int sheet, QRectF const& bounds) {
+        QVector<int> result;
+        for (int s : {sheet, int(Drawing::LineSheet)}) {
+            for (int i = 0; i < before->strokesOf(s).size(); ++i) {
+                Stroke const& line = before->strokesOf(s)[i];
+                double const slack = line.width / 2.0 + gapNow() + 2.0;
+                QRectF const reach = line.bounds().adjusted(-slack, -slack, slack, slack);
+                if (!reach.intersects(bounds))
+                    continue;
+                Ref const ref{s, Ref::StrokeKind, i};
+                auto const cached = std::find_if(walls.cbegin(), walls.cend(), [&](Wall const& w) { return w.ref == ref; });
+                int const index = int(cached - walls.cbegin());
+                if (cached == walls.cend())
+                    walls.push_back({ref, polyline(line), reach, slack});
+                if (!result.contains(index))
+                    result.push_back(index);
+            }
+            if (sheet == Drawing::LineSheet)
+                break;
+        }
+        return result;
+    };
+    auto samples = [](Fill const& fill) {
+        QVector<QPointF> points;
+        double total = 0.0;
+        for (QPolygonF const& edge : fill.outlines)
+            for (int n = 0; n < edge.size(); ++n)
+                total += QLineF(edge[n], edge[(n + 1) % edge.size()]).length();
+        double const step = std::max(2.0, total / 160.0);
+        for (QPolygonF const& edge : fill.outlines)
+            for (int n = 0; n < edge.size(); ++n) {
+                QPointF const a = edge[n], b = edge[(n + 1) % edge.size()];
+                int const count = int(std::ceil(QLineF(a, b).length() / step));
+                for (int k = 0; k < count; ++k)
+                    points.push_back(a + (b - a) * ((k + 0.5) / count));
+            }
+        return points;
+    };
+    auto covering = [&](int sheet, Fill const& fill) {
+        QVector<int> const options = wallsFor(sheet, fill.bounds());
+        QVector<QPointF> const edge = samples(fill);
+        QVector<int> hits(options.size(), 0);
+        int covered = 0, local = 0;
+        for (QPointF const& at : edge) {
+            bool here = false, onSheet = false;
+            for (int j = 0; j < options.size(); ++j) {
+                Wall const& w = walls[options[j]];
+                if (!w.reach.contains(at) || distanceToLine(w.path, at) > w.slack)
+                    continue;
+                ++hits[j];
+                here = true;
+                onSheet = onSheet || w.ref.sheet == sheet;
+            }
+            covered += here;
+            local += onSheet;
+        }
+        QVector<Ref> result;
+        if (!edge.isEmpty() && covered >= edge.size() * 0.8)
+            for (int j = 0; j < options.size(); ++j) {
+                Ref const& ref = walls[options[j]].ref;
+                if (hits[j] >= std::max(2.0, edge.size() * 0.1) && (local < edge.size() * 0.8 || ref.sheet == sheet))
+                    result.push_back(ref);
+            }
+        return result;
+    };
+
+    for (Ref const& ref : selected) {
+        if (ref.kind != Ref::FillKind)
+            continue;
+        Fill const& fill = before->fillsOf(ref.sheet)[ref.index];
+        if (!paintInLines(fill))
+            continue;
+        QVector<Ref> const owners = fill.link != 0 ? QVector<Ref>{paintLine(*before, ref.sheet, fill)} : covering(ref.sheet, fill);
+        if (std::any_of(owners.cbegin(), owners.cend(), [&](Ref const& owner) { return owner.index < 0 || !movable(owner); }))
+            continue;
+        if (std::any_of(owners.cbegin(), owners.cend(), [&](Ref const& owner) { return owner.sheet != ref.sheet; })) {
+            for (Ref const& owner : owners)
+                add(lines, owner);
+            add(carried, ref);
+        }
+    }
+
+    for (int sheet = 0; sheet < Drawing::SheetCount && !lines.isEmpty(); ++sheet) {
+        if (!layer.sheetShown(sheet))
+            continue;
+        auto const& fills = before->fillsOf(sheet);
+        for (int i = 0; i < fills.size(); ++i) {
+            Ref const ref{sheet, Ref::FillKind, i};
+            Fill const& fill = fills[i];
+            if (!paintInLines(fill) || !movable(ref) || carried.contains(ref))
+                continue;
+            if (fill.link != 0) {
+                Ref const owner = paintLine(*before, sheet, fill);
+                if (owner.index >= 0 && (owner.sheet != sheet || selected.contains(ref)) && movable(owner) && lines.contains(owner))
+                    add(carried, ref);
+                continue;
+            }
+            bool const foreign = std::any_of(lines.cbegin(), lines.cend(), [sheet](Ref const& ref) { return ref.sheet == Drawing::LineSheet && sheet != ref.sheet; });
+            if (foreign) {
+                auto const owners = covering(sheet, fill);
+                if (!owners.isEmpty() && std::all_of(owners.cbegin(), owners.cend(), [&](Ref const& owner) { return lines.contains(owner) && movable(owner); }))
+                    add(carried, ref);
+            }
+        }
+    }
+    for (Ref const& ref : lines)
+        if (!selected.contains(ref)) {
+            Stroke& stroke = whole.strokesOf(ref.sheet)[ref.index];
+            float const width = stroke.width;
+            stroke.transform(transform);
+            if (keepWidth)
+                stroke.width = width;
+        }
+    for (Ref const& ref : carried)
+        if (!selected.contains(ref))
+            whole.fillsOf(ref.sheet)[ref.index].transform(transform);
+    return followLines(std::move(whole), before, quick, carried);
 }
 
 // What a moved or scaled selection snaps to: the other shown art, and the layer's centre.

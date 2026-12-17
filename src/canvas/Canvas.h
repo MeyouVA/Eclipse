@@ -1074,7 +1074,7 @@ private:
     void eraseArtAt(QPointF p, double radius);
     // The current drawing with the transform being dragged applied to the selection.
     Drawing previewDrawing() const;
-    void commitDrawing(Drawing const& drawing, QString const& text);
+    void commitDrawing(Drawing const& drawing, QString const& text, QTransform const& selection = {}, bool keepWidth = false);
 
     void paintAt(QPointF scenePos);
     bool fillBitmapAt(QPointF p, bool clear);
@@ -1227,7 +1227,9 @@ public:
 private:
     QPointF endMagnet(QPointF p) const;
     bool keepJoined(Stroke const& line);
-    Drawing followLines(Drawing whole, Drawing const* before, bool quick = false) const;
+    Drawing followLines(Drawing whole, Drawing const* before, bool quick = false, QVector<DrawingObjects::Ref> const& carried = {}) const;
+    Drawing followedSelection(Drawing const& art, QTransform const& transform, bool keepWidth, bool quick = false) const;
+    DrawingObjects::Ref paintLine(Drawing const& drawing, int sheet, Fill const& fill) const;
     bool startBend(Stroke const& line, QPointF p, Qt::KeyboardModifiers modifiers);     // a press on a curve: bent if dragged
     // Auto-Create Colour Art for a line kept by a shape tool or the Polyline: its twin, with no thickness, in the colour art.
     void colourArtTwin(Stroke const& line);

@@ -354,7 +354,7 @@ void Canvas::cutWithEraser()
     emit selectionChanged();
 }
 
-void Canvas::commitDrawing(Drawing const& drawing, QString const& text)
+void Canvas::commitDrawing(Drawing const& drawing, QString const& text, QTransform const& selection, bool keepWidth)
 {
     if (!canEditDrawing())
         return;
@@ -363,6 +363,6 @@ void Canvas::commitDrawing(Drawing const& drawing, QString const& text)
         return;
     }
     m_committing = true;
-    keepWholeDrawing(followLines(withArt(drawing), realDrawing()), text);
+    keepWholeDrawing(followedSelection(drawing, selection, keepWidth), text);
     m_committing = false;
 }

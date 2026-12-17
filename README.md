@@ -68,7 +68,7 @@ Drag left or right on a number box in Tool Properties or Layer Properties to cha
 
 ## Lines and their paint
 
-Paint made inside lines (with the Paint tool or Auto Fill) goes with them. Clicking a line selects its paint too, so they move, scale and turn together. Click the paint on its own to recolour or delete just the paint. Dragging the paint takes its lines along.
+Paint made inside lines (with the Paint tool or Auto Fill) goes with them. Moving, scaling or turning a line can also carry its paint on another art layer of the same drawing. Click the paint on its own to recolour or delete just the paint. Dragging the paint takes its lines along. Locked and hidden objects stay in place.
 
 ---
 

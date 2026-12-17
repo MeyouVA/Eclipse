@@ -109,8 +109,11 @@ void Canvas::onActionResetPoints()
 
 Drawing Canvas::followedPreview() const
 {
-    if (!pointAnimating())
-        return followLines(withArt(previewDrawing()), realDrawing(), true);
+    if (!pointAnimating()) {
+        bool const moving = m_drag == DragMove || m_drag == DragScale || m_drag == DragRotate;
+        return followedSelection(previewDrawing(), moving ? m_dragTransform : QTransform(),
+                                 m_drag == DragScale && !m_scaleThickness, true);
+    }
     Layer const& l = m_document->scene().layers[m_layer];
     int const index = l.drawingAt(m_frame);
     Drawing const whole = withArt(previewDrawing());

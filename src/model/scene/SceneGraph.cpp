@@ -306,7 +306,7 @@ void Drawing::keepJoints(Drawing const& before)
     for (int sheet = 0; sheet < SheetCount; ++sheet) {
         QVector<Stroke>& lines = strokesOf(sheet);
         // Where each joint was; where it went (the first of its points that moved), and how many points it has now.
-        QHash<int, QPointF> was, went;
+        QHash<int, QPointF> was, went, fixed;
         QHash<int, int> count;
         for (Stroke const& line : before.strokesOf(sheet))
             for (StrokePoint const& point : line.points)
@@ -317,15 +317,19 @@ void Drawing::keepJoints(Drawing const& before)
                 if (point.joint == 0)
                     continue;
                 ++count[point.joint];
+                if (line.locked || line.hidden)
+                    fixed.insert(point.joint, point.pos);
                 if (!went.contains(point.joint) && (!was.contains(point.joint) || point.pos != was.value(point.joint)))
                     went.insert(point.joint, point.pos);
             }
         for (Stroke& line : lines)
             for (StrokePoint& point : line.points) {
-                if (point.joint == 0)
+                if (point.joint == 0 || line.locked || line.hidden)
                     continue;
                 if (count.value(point.joint) < 2)
                     point.joint = 0;
+                else if (fixed.contains(point.joint))
+                    point.pos = fixed.value(point.joint);
                 else if (went.contains(point.joint))
                     point.pos = went.value(point.joint);
             }

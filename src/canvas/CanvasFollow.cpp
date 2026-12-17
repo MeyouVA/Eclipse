@@ -160,7 +160,7 @@ double areaOf(QVector<QPolygonF> const& outlines)
 
 } // namespace
 
-Drawing Canvas::followLines(Drawing whole, Drawing const* before, bool quick) const
+Drawing Canvas::followLines(Drawing whole, Drawing const* before, bool quick, QVector<DrawingObjects::Ref> const& carried) const
 {
     for (int sheet = 0; sheet < Drawing::SheetCount; ++sheet) {
         QVector<Fill>& fills = whole.fillsOf(sheet);
@@ -208,25 +208,46 @@ Drawing Canvas::followLines(Drawing whole, Drawing const* before, bool quick) co
         QVector<int> gone;      // paint whose lines went with it
         for (int f = 0; f < fills.size(); ++f) {
             Fill& fill = fills[f];
-            if (fill.locked || !fill.follows || !fill.contours.isEmpty())
+            if (fill.locked || fill.hidden || !fill.follows || !fill.contours.isEmpty()
+                || carried.contains({sheet, DrawingObjects::Ref::FillKind, f}))
                 continue;
             // Paint inside a line of its own (Auto Fill): that line alone says where it is - while it is still there.
             if (fill.link != 0) {
-                auto linked = [&](Drawing const& d) -> Stroke const* {
-                    for (Stroke const& line : d.strokesOf(sheet))
-                        if (line.link == fill.link)
-                            return &line;
-                    return nullptr;
-                };
+                if (!before)
+                    continue;
                 auto inside = [](Stroke const& line) {
                     QPolygonF outline;
                     for (StrokePoint const& p : line.path())
                         outline << p.pos;
                     return outline;
                 };
-                Stroke const* const then = before ? linked(*before) : nullptr;
-                Stroke const* const line = linked(whole);
-                if (!before || (then && line && sameShape(*then, *line)))
+                Fill const& old = f < before->fillsOf(sheet).size() && before->fillsOf(sheet)[f].link == fill.link
+                    ? before->fillsOf(sheet)[f] : fill;
+                DrawingObjects::Ref owner = paintLine(*before, sheet, old);
+                if (owner.index < 0) {
+                    // Paint moved away on its own detaches when its original local line changes.
+                    auto const& prior = before->strokesOf(sheet);
+                    for (int i = 0; i < prior.size(); ++i) {
+                        if (prior[i].link != fill.link)
+                            continue;
+                        if (owner.index >= 0) {
+                            owner.index = -1;
+                            break;
+                        }
+                        owner = {sheet, DrawingObjects::Ref::StrokeKind, i};
+                    }
+                }
+                if (owner.index < 0)
+                    continue;       // no unambiguous matching outline
+                Stroke const* const then = &before->strokesOf(owner.sheet)[owner.index];
+                auto const& after = whole.strokesOf(owner.sheet);
+                Stroke const* line = nullptr;
+                DrawingObjects::Ref const same = paintLine(whole, sheet, old);
+                if (same.index >= 0 && same.sheet == owner.sheet)
+                    line = &after[same.index];
+                else if (after.size() == before->strokesOf(owner.sheet).size() && after[owner.index].link == fill.link)
+                    line = &after[owner.index];
+                if (line && sameShape(*then, *line))
                     continue;       // its line as it was
                 // Still where its line went round (not moved away from it on its own)?
                 bool together = false;
