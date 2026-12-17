@@ -57,6 +57,7 @@ void Canvas::penMove(QPointF widgetPos, float pressure, Qt::KeyboardModifiers mo
         widgetPos = guided(widgetPos);
     else if (m_drag == DragShape && m_tool == Line)
         widgetPos = guidedFrom(layerViewTransform().map(m_dragStart), widgetPos);
+    m_snapDragging = moveSnapNow(modifiers);
     QPointF const p = posing() || m_drag == DragPivot || m_drag == DragPan || m_drag == DragJoint || m_drag == DragWeights || m_drag == DragWarpRest || m_drag == DragHandleRest || m_drag == DragQuad || m_drag == DragRotateView ? QPointF() : toLayer(widgetPos);
     switch (m_drag) {
     case DragPoseMove: {
@@ -130,6 +131,10 @@ void Canvas::penMove(QPointF widgetPos, float pressure, Qt::KeyboardModifiers mo
                 }
             }
         }
+        if (moveSnapNow(modifiers)) {
+            m_dragPose.x = onMoveGrid(m_dragPose.x);
+            m_dragPose.y = onMoveGrid(m_dragPose.y);
+        }
         update();
         break;
     }
@@ -152,7 +157,7 @@ void Canvas::penMove(QPointF widgetPos, float pressure, Qt::KeyboardModifiers mo
         if (modifiers & Qt::ShiftModifier)
             degrees = std::round(degrees / 15.0) * 15.0;
         m_dragPose = m_poseStart;
-        m_dragPose.rotation = m_document->scene().layers[m_layer].limitedAngle(m_poseStart.rotation + degrees);
+        m_dragPose.rotation = m_document->scene().layers[m_layer].limitedAngle(onAngleStep(m_poseStart.rotation + degrees, modifiers));
         update();
         break;
     }
@@ -188,7 +193,7 @@ void Canvas::penMove(QPointF widgetPos, float pressure, Qt::KeyboardModifiers mo
         break;
     }
     case DragPivot:
-        m_dragPivot = m_world0.inverted().map(toScene(widgetPos));
+        m_dragPivot = onMoveGrid(m_world0.inverted().map(toScene(widgetPos)), modifiers);
         update();
         break;
     case DragQuad: {
@@ -196,7 +201,7 @@ void Canvas::penMove(QPointF widgetPos, float pressure, Qt::KeyboardModifiers mo
         Layer const& layer = scene.layers[m_layer];
         QTransform const after = Layer::matrix(layer.poseAt(m_frame), layer.pivot) * parentSeen();
         if (m_quadCorner >= 0 && m_quadCorner < m_dragQuad.size())
-            m_dragQuad[m_quadCorner] = after.inverted().map(toScene(widgetPos));
+            m_dragQuad[m_quadCorner] = onMoveGrid(after.inverted().map(toScene(widgetPos)), modifiers);
         update();
         break;
     }
@@ -214,7 +219,7 @@ void Canvas::penMove(QPointF widgetPos, float pressure, Qt::KeyboardModifiers mo
     case DragJoint:
     case DragWarpRest:
     case DragHandleRest:
-        m_dragNow = toLayer(widgetPos);
+        m_dragNow = onMoveGrid(toLayer(widgetPos), modifiers);
         update();
         break;
     case DragHandlePose: {
@@ -223,7 +228,7 @@ void Canvas::penMove(QPointF widgetPos, float pressure, Qt::KeyboardModifiers mo
             break;
         if (m_dragPose.handles.size() < layer.pointDeformer.points.size())
             m_dragPose.handles.resize(layer.pointDeformer.points.size());
-        m_dragPose.handles[m_handleIndex] = m_world0.inverted().map(toScene(widgetPos)) - layer.pointDeformer.points[m_handleIndex];
+        m_dragPose.handles[m_handleIndex] = onMoveGrid(m_world0.inverted().map(toScene(widgetPos)), modifiers) - layer.pointDeformer.points[m_handleIndex];
         update();
         break;
     }
@@ -232,7 +237,7 @@ void Canvas::penMove(QPointF widgetPos, float pressure, Qt::KeyboardModifiers mo
         Layer const& layer = m_document->scene().layers[m_layer];
         if (m_warpIndex < 0 || m_warpIndex >= layer.warp.size())
             break;
-        QPointF const target = m_world0.inverted().map(toScene(widgetPos));
+        QPointF const target = onMoveGrid(m_world0.inverted().map(toScene(widgetPos)), modifiers);
         if (m_dragPose.warp.size() < layer.warp.size())
             m_dragPose.warp.resize(layer.warp.size());
         int const point = m_warpIndex / 3 * 3;
@@ -312,7 +317,7 @@ void Canvas::penMove(QPointF widgetPos, float pressure, Qt::KeyboardModifiers mo
         if (m_bending)
             bendLine(p);
         else
-            updateShape(snapped(p), modifiers);
+            updateShape(onMoveGrid(snapped(p), modifiers), modifiers);
         update();
         break;
     case DragCeBox:
@@ -321,7 +326,7 @@ void Canvas::penMove(QPointF widgetPos, float pressure, Qt::KeyboardModifiers mo
         update();
         break;
     case DragPoint:
-        m_dragNow = pointMagnet(snapped(p));
+        m_dragNow = pointMagnet(onMoveGrid(snapped(p), modifiers));
         update();
         break;
     case DragPolyHandle:
@@ -344,7 +349,7 @@ void Canvas::penMove(QPointF widgetPos, float pressure, Qt::KeyboardModifiers mo
         }
         break;
     case DragHandle:
-        m_dragNow = p;
+        m_dragNow = onMoveGrid(p, modifiers);
         m_ceBreak = m_ceBreak || (modifiers & Qt::AltModifier);
         update();
         break;
@@ -503,11 +508,11 @@ void Canvas::penMove(QPointF widgetPos, float pressure, Qt::KeyboardModifiers mo
         update();
         break;
     case DragMove: {
-        // With Shift it keeps level or upright: only the greater of across and down counts.
+        // With Shift it keeps level or upright: only the greater of across and down counts. Snapping (or Ctrl) puts it on the move grid.
         QPointF pulled = p - m_dragStart;
         if (modifiers & Qt::ShiftModifier)
             pulled = std::abs(pulled.x()) >= std::abs(pulled.y()) ? QPointF(pulled.x(), 0.0) : QPointF(0.0, pulled.y());
-        QPointF const by = aligned(pulled);
+        QPointF const by = aligned(pulled, moveSnapNow(modifiers));
         m_dragTransform = QTransform::fromTranslate(by.x(), by.y());
         update();
         break;
@@ -528,7 +533,7 @@ void Canvas::penMove(QPointF widgetPos, float pressure, Qt::KeyboardModifiers mo
         Handle const opposite = Handle((int(m_dragHandle) - TopLeft + 2) % 4 + TopLeft);
         QPointF const anchor = handlePos(opposite, m_dragBounds);
         QPointF const corner = handlePos(m_dragHandle, m_dragBounds);
-        QPointF const to = alignedCorner(p);        // Snap and Align: onto the edges of the other artwork
+        QPointF const to = alignedCorner(p, moveSnapNow(modifiers));        // Snap and Align (or Ctrl): onto the edges of the other artwork
         double sx = std::abs(corner.x() - anchor.x()) > 1e-6 ? (to.x() - anchor.x()) / (corner.x() - anchor.x()) : 1.0;
         double sy = std::abs(corner.y() - anchor.y()) > 1e-6 ? (to.y() - anchor.y()) / (corner.y() - anchor.y()) : 1.0;
         if (modifiers & Qt::ShiftModifier) {  // keep proportions
@@ -553,6 +558,8 @@ void Canvas::penMove(QPointF widgetPos, float pressure, Qt::KeyboardModifiers mo
         double degrees = (a1 - a0) * 180.0 / 3.14159265358979323846;
         if (modifiers & Qt::ShiftModifier)  // snap to 15 degrees
             degrees = std::round(degrees / 15.0) * 15.0;
+        else
+            degrees = onAngleStep(degrees, modifiers);
         m_dragTransform = QTransform::fromTranslate(-c.x(), -c.y()) * QTransform().rotate(degrees)
             * QTransform::fromTranslate(c.x(), c.y());
         update();

@@ -764,6 +764,15 @@ public slots:
     }
     // Points placed and shapes drawn go to the crossings of the grid when they come near one.
     void onActionSnapToGrid(bool on) { m_snapGrid = on; }
+    // Move and turn snapping: what is dragged lands on a grid of so many units, and turns by so many degrees.
+    void setMoveSnap(bool on);
+    void setMoveSnapStep(double units);
+    void setAngleSnap(bool on);
+    void setAngleSnapStep(double degrees);
+    bool moveSnap() const { return m_moveSnap; }
+    double moveSnapStep() const { return m_moveSnapStep; }
+    bool angleSnap() const { return m_angleSnap; }
+    double angleSnapStep() const { return m_angleSnapStep; }
     void onActionAnimateCurrentFrame()
     {
         m_animate = true;
@@ -860,6 +869,7 @@ public slots:
 
 signals:
     void snapshotChanged();
+    void snapSettingsChanged();
     // The Render View rendered a frame in full (for Auto Render Write), or what it shows went out of date or back.
     void frameRendered(int frame, QImage const& image);
     void renderStateChanged();
@@ -1011,6 +1021,8 @@ private:
     void paintLockedOutline(QPainter& painter, int layer, Drawing const& drawing) const;
     bool paintViewAids(QPainter& painter, QRectF const& frameRect, QTransform const& view);
     void paintSelectionAids(QPainter& painter);
+    void paintMoveGrid(QPainter& painter);     // the move grid, while a drag snaps to it
+    bool snapsWhileDragging() const;           // Ctrl pressed or let go: the drag is done again at once
     bool contourValid() const;
     void paintTransformAids(QPainter& painter);
     void penDown(QPointF widgetPos, float pressure, bool panning, Qt::KeyboardModifiers modifiers);
@@ -1151,8 +1163,11 @@ private:
     void arrangeSelection(bool front);
 
     QVector<int> drawingShape() const;
-    QPointF aligned(QPointF by);
-    QPointF alignedCorner(QPointF corner);     // the same for the corner a selection is scaled by
+    // Gridded: move snapping is on for this drag - onto the other art (with Snap and Align off too), else the move grid.
+    QPointF aligned(QPointF by, bool gridded = false);
+    QPointF alignedCorner(QPointF corner, bool gridded = false);     // the same for the corner a selection is scaled by
+    bool aligns(bool gridded) const;
+    QVector<QRectF> alignTargets() const;
     int lineGuideAt(QPointF widgetPos) const;
     Scene::Guide const* drawingGuide() const;
     // The rectangle or ellipse from a to p (on the layer) set out along the guide; false when there is no guide for it.
@@ -1167,6 +1182,12 @@ private:
     void paintGuide(QPainter& painter);
     void paintMotionPath(QPainter& painter);
     QPointF snapped(QPointF p) const;
+    bool moveSnapNow(Qt::KeyboardModifiers modifiers) const { return m_moveSnap != bool(modifiers & Qt::ControlModifier); }
+    bool angleSnapNow(Qt::KeyboardModifiers modifiers) const { return m_angleSnap != bool(modifiers & Qt::ControlModifier); }
+    // On the move grid (in the coordinates given), when snapping is on for this drag.
+    QPointF onMoveGrid(QPointF p, Qt::KeyboardModifiers modifiers) const;
+    double onMoveGrid(double v) const;
+    double onAngleStep(double degrees, Qt::KeyboardModifiers modifiers) const;
     void selectInside(std::function<bool(QPointF)> const& inside, bool add);
     // The Cutter: what lies inside the shape is cut loose from what lies outside, and selected.
     void cutInside(QPolygonF const& shape);

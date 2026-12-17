@@ -389,8 +389,9 @@ void ObjectsPanel::rebuild()
         if (m_list->topLevelItemCount() == 0)
             m_heading->setText(m_heading->text() + tr("  (empty)"));
     }
+    m_list->doItemsLayout();    // lay the rows out now, so the scroll range is right before it is put back
     m_list->verticalScrollBar()->setValue(scrolled);
-    syncFromCanvas(before);
+    syncFromCanvas(before, false);
     updateActions();
 }
 
@@ -470,7 +471,7 @@ QTreeWidgetItem* ObjectsPanel::rowOf(Ref const& ref) const
     return nullptr;
 }
 
-void ObjectsPanel::syncFromCanvas(QVector<Ref> const& kept)
+void ObjectsPanel::syncFromCanvas(QVector<Ref> const& kept, bool reveal)
 {
     if (!m_canvas || m_dirty)
         return;
@@ -491,7 +492,7 @@ void ObjectsPanel::syncFromCanvas(QVector<Ref> const& kept)
         for (Ref const& ref : kept)
             if (!DrawingObjects::pickable(*d, ref))
                 choose(rowOf(ref));
-    if (first)
+    if (first && reveal)
         m_list->scrollToItem(first);
     updateActions();
 }

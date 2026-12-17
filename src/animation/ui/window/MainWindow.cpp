@@ -130,6 +130,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
         }
     });
     connect(m_canvas, &Canvas::animateChanged, m_layerPanel, &LayerPanel::setAnimate);
+    m_layerPanel->setCanvas(m_canvas);
     connect(m_timeline, &Timeline::currentCellChanged, m_substitution, &SubstitutionPanel::setCurrentCell);
     connect(m_xsheet, &Xsheet::cellPicked, m_timeline, &Timeline::setCurrentCell);
     connect(m_timeline, &Timeline::currentCellChanged, m_nodeView, &NodeView::setCurrentCell);

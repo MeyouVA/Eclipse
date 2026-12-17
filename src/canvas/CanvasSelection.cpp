@@ -145,13 +145,33 @@ Canvas::Handle Canvas::handleAt(QPointF widgetPos) const
     return NoHandle;
 }
 
-QPointF Canvas::aligned(QPointF by)
+bool Canvas::aligns(bool gridded) const
+{
+    return m_tool == Select && (gridded || (m_snapping && m_snapAlign));
+}
+
+// What a moved or scaled selection snaps to: the other shown art, and the layer's centre.
+QVector<QRectF> Canvas::alignTargets() const
+{
+    QVector<QRectF> targets{QRectF(0.0, 0.0, 0.0, 0.0)};
+    Drawing const* const d = currentDrawing();
+    if (!d)
+        return targets;
+    for (int i = 0; i < d->strokes.size(); ++i)
+        if (!m_selStrokes.contains(i) && !d->strokes[i].hidden)
+            targets.push_back(d->strokes[i].bounds());
+    for (int i = 0; i < d->fills.size(); ++i)
+        if (!m_selFills.contains(i) && !d->fills[i].hidden)
+            targets.push_back(d->fills[i].bounds());
+    return targets;
+}
+
+QPointF Canvas::aligned(QPointF by, bool gridded)
 {
     m_alignLines.clear();
-    Drawing const* const d = currentDrawing();
-    if (!m_snapping || !m_snapAlign || m_tool != Select || !d)
-        return by;
     QRectF const box = m_dragBounds.translated(by);
+    if (!aligns(gridded) || !currentDrawing())
+        return gridded ? by + QPointF(onMoveGrid(box.left()) - box.left(), onMoveGrid(box.top()) - box.top()) : by;
     double const near = 6.0 / std::max(m_zoom, 1e-6);
     double bestX = near, bestY = near, moveX = 0.0, moveY = 0.0;
     QRectF withX, withY;
@@ -179,12 +199,13 @@ QPointF Canvas::aligned(QPointF by)
             }
         }
     };
-    for (int i = 0; i < d->strokes.size(); ++i)
-        if (!m_selStrokes.contains(i))
-            look(d->strokes[i].bounds());
-    for (int i = 0; i < d->fills.size(); ++i)
-        if (!m_selFills.contains(i))
-            look(d->fills[i].bounds());
+    for (QRectF const& other : alignTargets())
+        look(other);
+    // Not in line with anything that way: the top left corner goes onto the move grid.
+    if (gridded && !foundX)
+        moveX = onMoveGrid(box.left()) - box.left();
+    if (gridded && !foundY)
+        moveY = onMoveGrid(box.top()) - box.top();
     QRectF const moved = box.translated(moveX, moveY);
     if (foundX)
         m_alignLines.push_back(QLineF(atX, std::min(moved.top(), withX.top()), atX, std::max(moved.bottom(), withX.bottom())));
@@ -193,12 +214,11 @@ QPointF Canvas::aligned(QPointF by)
     return by + QPointF(moveX, moveY);
 }
 
-QPointF Canvas::alignedCorner(QPointF corner)
+QPointF Canvas::alignedCorner(QPointF corner, bool gridded)
 {
     m_alignLines.clear();
-    Drawing const* const d = currentDrawing();
-    if (!m_snapping || !m_snapAlign || m_tool != Select || !d)
-        return corner;
+    if (!aligns(gridded) || !currentDrawing())
+        return gridded ? QPointF(onMoveGrid(corner.x()), onMoveGrid(corner.y())) : corner;
     double const near = 6.0 / std::max(m_zoom, 1e-6);
     double bestX = near, bestY = near;
     QPointF to = corner;
@@ -222,12 +242,12 @@ QPointF Canvas::alignedCorner(QPointF corner)
             }
         }
     };
-    for (int i = 0; i < d->strokes.size(); ++i)
-        if (!m_selStrokes.contains(i))
-            look(d->strokes[i].bounds());
-    for (int i = 0; i < d->fills.size(); ++i)
-        if (!m_selFills.contains(i))
-            look(d->fills[i].bounds());
+    for (QRectF const& other : alignTargets())
+        look(other);
+    if (gridded && !foundX)
+        to.setX(onMoveGrid(corner.x()));
+    if (gridded && !foundY)
+        to.setY(onMoveGrid(corner.y()));
     if (foundX)
         m_alignLines.push_back(QLineF(to.x(), std::min(to.y(), withX.top()), to.x(), std::max(to.y(), withX.bottom())));
     if (foundY)

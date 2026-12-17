@@ -234,6 +234,12 @@ protected:
     bool m_cpMoved = false;
     bool m_permanentSelection = false;
     bool m_snapAlign = false;
+    // Snapping of moves to a grid of its own and of turns to steps (Ctrl held: the other way round).
+    bool m_moveSnap = false;
+    double m_moveSnapStep = 10.0;
+    bool m_angleSnap = false;
+    double m_angleSnapStep = 15.0;
+    bool m_snapDragging = false;    // this drag snaps to the move grid: it is drawn
     QVector<QImage> m_preview;
     bool m_usePreview = true;
     ViewMode m_viewMode = ViewNormal;

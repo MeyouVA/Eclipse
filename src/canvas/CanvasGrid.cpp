@@ -3,6 +3,7 @@
 
 #include <QPainter>
 
+#include <algorithm>
 #include <cmath>
 #include <numeric>
 
@@ -112,6 +113,67 @@ void Canvas::onActionProportionGrid(bool on)
 {
     m_proportionGrid = on;
     update();
+}
+
+void Canvas::setMoveSnap(bool on)
+{
+    if (m_moveSnap != on) {
+        m_moveSnap = on;
+        emit snapSettingsChanged();
+    }
+}
+
+void Canvas::setMoveSnapStep(double units)
+{
+    units = std::max(units, 0.001);
+    if (m_moveSnapStep != units) {
+        m_moveSnapStep = units;
+        emit snapSettingsChanged();
+    }
+}
+
+void Canvas::setAngleSnap(bool on)
+{
+    if (m_angleSnap != on) {
+        m_angleSnap = on;
+        emit snapSettingsChanged();
+    }
+}
+
+void Canvas::setAngleSnapStep(double degrees)
+{
+    degrees = std::clamp(degrees, 0.01, 360.0);
+    if (m_angleSnapStep != degrees) {
+        m_angleSnapStep = degrees;
+        emit snapSettingsChanged();
+    }
+}
+
+bool Canvas::snapsWhileDragging() const
+{
+    switch (m_drag) {
+    case DragMove: case DragScale: case DragRotate: case DragPoint: case DragHandle: case DragShape: case DragPivot:
+    case DragPoseMove: case DragPoseRotate: case DragQuad: case DragJoint: case DragWarpRest: case DragHandleRest:
+    case DragHandlePose: case DragWarp:
+        return true;
+    default:
+        return false;
+    }
+}
+
+double Canvas::onMoveGrid(double v) const
+{
+    return std::round(v / m_moveSnapStep) * m_moveSnapStep;
+}
+
+QPointF Canvas::onMoveGrid(QPointF p, Qt::KeyboardModifiers modifiers) const
+{
+    return moveSnapNow(modifiers) ? QPointF(onMoveGrid(p.x()), onMoveGrid(p.y())) : p;
+}
+
+double Canvas::onAngleStep(double degrees, Qt::KeyboardModifiers modifiers) const
+{
+    return angleSnapNow(modifiers) ? std::round(degrees / m_angleSnapStep) * m_angleSnapStep : degrees;
 }
 
 QPointF Canvas::snapped(QPointF p) const

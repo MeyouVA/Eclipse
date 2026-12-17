@@ -286,6 +286,7 @@ LayerPanel::LayerPanel(Document* document, QWidget* parent) : QWidget(parent), m
     form->addRow(QString(), m_bend);
     form->addRow(tr("Joint Smoothness"), m_smooth);
     form->addRow(tr("Position"), pair(m_x, m_y, Driver::X, Driver::Y));
+    buildArtPosition();
     form->addRow(tr("Depth (Z)"), single(m_z, Driver::Z));
     m_turnRow = pair(m_rotX, m_rotY);
     form->addRow(tr("Turn in Space"), m_turnRow);
@@ -488,6 +489,7 @@ void LayerPanel::refreshFovLimits()
 
 void LayerPanel::refresh()
 {
+    refreshArtPosition();
     Scene const& scene = m_document->scene();
     bool const valid = m_layer >= 0 && m_layer < scene.layers.size();
     setEnabled(valid);

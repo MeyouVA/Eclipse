@@ -59,7 +59,7 @@ private:
     void scheduleRefresh();
     void rebuild();
     // The rows of what the view has selected; rows of `kept` that cannot be picked there stay chosen.
-    void syncFromCanvas(QVector<DrawingObjects::Ref> const& kept);
+    void syncFromCanvas(QVector<DrawingObjects::Ref> const& kept, bool reveal = true);
     void pushSelection();
     void updateActions();
     Drawing const* drawing() const;

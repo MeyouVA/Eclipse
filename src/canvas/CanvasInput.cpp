@@ -205,6 +205,10 @@ void Canvas::wheelEvent(QWheelEvent* event)
 
 void Canvas::keyPressEvent(QKeyEvent* event)
 {
+    if (event->key() == Qt::Key_Control && !event->isAutoRepeat() && snapsWhileDragging()) {
+        penMove(m_lastWidgetPos, 1.0f, event->modifiers());
+        return;
+    }
     if (event->key() == Qt::Key_Space && !event->isAutoRepeat()) {
         m_spaceDown = true;
         updateCursor();
@@ -275,6 +279,10 @@ void Canvas::keyPressEvent(QKeyEvent* event)
 
 void Canvas::keyReleaseEvent(QKeyEvent* event)
 {
+    if (event->key() == Qt::Key_Control && !event->isAutoRepeat() && snapsWhileDragging()) {
+        penMove(m_lastWidgetPos, 1.0f, event->modifiers());
+        return;
+    }
     if (event->key() == Qt::Key_Space && !event->isAutoRepeat()) {
         m_spaceDown = false;
         updateCursor();

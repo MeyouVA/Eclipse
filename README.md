@@ -58,6 +58,12 @@ Each view has a title with a **+** menu of its own commands, **Float View** and 
 
 The **Objects** view lists everything in the current drawing of the chosen layer, one row per line, painted area, text or picture, grouped by art layer from the top of the stack down. Each row shows a thumbnail and has an eye and a lock. A hidden object is left out of the view and of exports. A locked object cannot be selected. **Alt**-click an eye to show that object alone. Choosing a row selects the object on the Stage. Double-click a name (or press **F2**) to rename it. Drag rows, or use the arrows, **Bring to Front** and **Send to Back**, to restack them. **Group** and **Ungroup** gather objects into folders. Every change is one step of undo and is saved with the drawing. In the Storyboard it is a tab beside Panel Layers. In Animation, open it from the **Windows** menu.
 
+## Snapping
+
+The Camera view's toolbar and the top of the Storyboard Stage have snapping controls. The grid button turns grid snapping on or off, and the number beside it picks the grid size. With it on, whatever you drag lands on the grid: a selection, contour points and handles, shape corners, a layer moved with the Transform tool, its pivot, and deformer points. A selection also lines up with the edges and centres of the other art nearby. The rotate button and its angle do the same for turning. Hold **Ctrl** while dragging to snap with the buttons off, or to drag freely with them on.
+
+Layer Properties shows **Art Position** under Position: where the art itself sits in the layer (the centre of the selection, or of the whole drawing when nothing is selected). Moving art with the Select tool changes Art Position, not the layer's own Position. Type a number to move the art there.
+
 ---
 
 ## ✨ Highlights

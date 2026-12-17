@@ -29,6 +29,7 @@
 #include "audio/sound/Sound.h"
 #include "model/document/Commands.h"
 #include "canvas/ObjectsPanel.h"
+#include "canvas/SnapControls.h"
 #include "canvas/Canvas.h"
 #include "animation/ui/panels/LayerPanel.h"
 #include "animation/ui/io/MovieExport.h"
@@ -393,9 +394,19 @@ void MainWindow::createCameraView()
     });
     QToolBar* const cameraBar = m_actions->createToolbar(QStringLiteral("CameraViewToolbar"), this);
     QWidget* const panel = viewPanel(cameraBar, viewAndStrip, this);
+    // Snapping at the right of the view's toolbar.
+    auto addSnapping = [this](QToolBar* bar) {
+        QWidget* const space = new QWidget(bar);
+        space->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+        bar->addWidget(space);
+        bar->addWidget(new SnapControls(m_canvas, bar));
+    };
+    if (cameraBar)
+        addSnapping(cameraBar);
     // The Drawing view has a toolbar of its own, shown in place of the Camera view's while the view is the Drawing view.
     if (QToolBar* const drawingBar = m_actions->createToolbar(QStringLiteral("DrawingViewToolbar"), this)) {
         drawingBar->setIconSize(QSize(24, 24));
+        addSnapping(drawingBar);
         static_cast<QVBoxLayout*>(panel->layout())->insertWidget(1, drawingBar);
         drawingBar->hide();
         connect(m_canvas, &Canvas::drawingViewChanged, this, [cameraBar, drawingBar](bool on) {

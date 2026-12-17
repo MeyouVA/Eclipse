@@ -6,6 +6,7 @@
 #include <QPainter>
 #include <QPainterPath>
 
+#include <algorithm>
 #include <cmath>
 #include <numeric>
 
@@ -297,6 +298,39 @@ bool Canvas::paintViewAids(QPainter& painter, QRectF const& frameRect, QTransfor
         return true;
     }
     return false;
+}
+
+void Canvas::paintMoveGrid(QPainter& painter)
+{
+    bool const inLayer = m_drag == DragMove || m_drag == DragScale || m_drag == DragPoint || m_drag == DragHandle || m_drag == DragShape
+                         || m_drag == DragJoint || m_drag == DragWarpRest || m_drag == DragHandleRest;
+    if (!inLayer || !m_snapDragging || m_playing)
+        return;
+    QTransform const layerView = layerViewTransform();
+    if (!layerView.isInvertible())
+        return;
+    double const step = m_moveSnapStep;
+    double const across = QLineF(layerView.map(QPointF(0, 0)), layerView.map(QPointF(step, 0))).length();
+    double const down = QLineF(layerView.map(QPointF(0, 0)), layerView.map(QPointF(0, step))).length();
+    if (std::min(across, down) < 6.0)
+        return;     // too fine to see
+    QRectF const seen = layerView.inverted().mapRect(QRectF(rect()));
+    double const left = std::floor(seen.left() / step) * step, top = std::floor(seen.top() / step) * step;
+    if ((seen.right() - left) / step > 600 || (seen.bottom() - top) / step > 600)
+        return;
+    painter.save();
+    painter.resetTransform();
+    QPen faint(QColor(64, 156, 255, 45), 1.0);
+    QPen origin(QColor(64, 156, 255, 110), 1.0);
+    for (double x = left; x <= seen.right(); x += step) {
+        painter.setPen(std::abs(x) < step / 2.0 ? origin : faint);
+        painter.drawLine(layerView.map(QPointF(x, seen.top())), layerView.map(QPointF(x, seen.bottom())));
+    }
+    for (double y = top; y <= seen.bottom(); y += step) {
+        painter.setPen(std::abs(y) < step / 2.0 ? origin : faint);
+        painter.drawLine(layerView.map(QPointF(seen.left(), y)), layerView.map(QPointF(seen.right(), y)));
+    }
+    painter.restore();
 }
 
 void Canvas::paintSelectionAids(QPainter& painter)

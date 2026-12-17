@@ -3,6 +3,7 @@
 #include "board/ui/BoardPreview.h"
 #include "board/model/BoardDocument.h"
 #include "model/document/Commands.h"
+#include "canvas/SnapControls.h"
 
 #include <QApplication>
 #include <QScopedValueRollback>
@@ -77,6 +78,9 @@ BoardStage::BoardStage(BoardDocument* document, QWidget* parent)
     m_viewMenu->setAutoRaise(true);
     m_viewMenu->setPopupMode(QToolButton::InstantPopup);
     auto* heading = new QHBoxLayout;
+    auto* snapping = new SnapControls(m_canvas, this);
+    snapping->setButtonIconSize(QSize(16, 16));
+    heading->addWidget(snapping);
     heading->addStretch();
     heading->addWidget(title);
     heading->addWidget(m_viewMenu);

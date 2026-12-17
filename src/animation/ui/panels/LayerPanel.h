@@ -21,6 +21,8 @@ class ECLIPSE_UI_API LayerPanel : public QWidget {
 public:
     explicit LayerPanel(Document* document, QWidget* parent = nullptr);
     void refreshFovLimits();
+    // The view whose selection Art Position shows and moves.
+    void setCanvas(class Canvas* canvas);
 
 signals:
     // A value's function button: clicked (show it in the Function view), Alt-clicked (its column in the Function Editor).
@@ -45,6 +47,9 @@ private:
     void applyEase();
     void buildTransformOptions();
     void refreshTransformOptions(struct Layer const& layer);
+    void buildArtPosition();
+    void refreshArtPosition();
+    void applyArtPosition();
     void buildCameraOptions();
     void refreshCameraOptions(struct Layer const& layer);
 public:
@@ -79,6 +84,11 @@ private:
     QLabel* m_key;
     QDoubleSpinBox* m_x;
     QDoubleSpinBox* m_y;
+    class Canvas* m_canvas = nullptr;
+    QWidget* m_artPosition = nullptr;   // where the art itself sits in the layer: the selection's centre, or all of it
+    QLabel* m_artWhat = nullptr;
+    QDoubleSpinBox* m_artX = nullptr;
+    QDoubleSpinBox* m_artY = nullptr;
     QDoubleSpinBox* m_z;
     QDoubleSpinBox* m_rotX;         // turned in space
     QDoubleSpinBox* m_rotY;

@@ -412,6 +412,7 @@ void Canvas::paintView()
         paintTraceBox(painter, view);
     if (paintViewAids(painter, frameRect, view))
         return;
+    paintMoveGrid(painter);
     paintSelectionAids(painter);
 }
 
