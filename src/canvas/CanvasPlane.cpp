@@ -35,7 +35,7 @@ void Canvas::paintPlane(QPainter& painter)
     bool const previous = m_previewAllArt;
     m_previewAllArt = true;
     painter.save();
-    paintViewLayer(painter, m_layer, QRectF(0, 0, scene.width, scene.height), m_planeProjection, transforming, erasing, [](int) {});
+    paintViewLayer(painter, m_layer, QRectF(0, 0, scene.width, scene.height), m_planeProjection, transforming, erasing, [](int) {}, {});
     paintSelectionAids(painter);
     painter.restore();
     m_previewAllArt = previous;

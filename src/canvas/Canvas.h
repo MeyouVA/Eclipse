@@ -1017,7 +1017,7 @@ private:
     bool compositedLive(int group) const;
     int liveGroupOf(int layer) const;
     void paintViewLayer(QPainter& painter, int l, QRectF const& frameRect, QTransform const& view, bool transforming, bool erasing,
-                        std::function<void(int)> const& onionsOf);
+                        std::function<void(int)> const& onionsOf, QSet<int> const& liveSoloScope);
     void paintLockedOutline(QPainter& painter, int layer, Drawing const& drawing) const;
     bool paintViewAids(QPainter& painter, QRectF const& frameRect, QTransform const& view);
     void paintSelectionAids(QPainter& painter);
@@ -1150,9 +1150,12 @@ private:
     // What a symbol shows on one of its frames, painted where the painter stands (the sheet of the layer that shows it).
     static void paintSymbol(QPainter& painter, Scene const& scene, int symbolId, int frame);
     // A group that puts what it holds together (Scene::compositesGroup): its layers painted, the painter set as for the group.
-    static void paintGroup(QPainter& painter, Scene const& scene, int group, int frame);
+    static void paintGroup(QPainter& painter, Scene const& scene, int group, int frame, QSet<int> const* groupScope);
     // One layer of a frame painted as paintFrame paints it (a compositing group as one picture).
-    static void paintPlainLayer(QPainter& painter, Scene const& scene, int layer, int frame, QTransform const& sceneToDevice, QTransform const& frameToDevice);
+    static void paintPlainLayer(QPainter& painter, Scene const& scene, int layer, int frame, QTransform const& sceneToDevice,
+                                QTransform const& frameToDevice, QSet<int> const* groupScope = nullptr);
+    static void paintLayerDrawingScoped(QPainter& painter, Scene const& scene, int layer, int frame, Drawing const& drawing, double opacity,
+                                       QTransform const& sceneToDevice, bool everySheet, bool cameraClipping, QSet<int> const* groupScope);
     void alsoInOtherDrawings(QRectF const& region, QTransform const* transform, QString const& text, QSet<int> const* only = nullptr);
     void paintBoneLayers(QPainter& painter);
     void paintQuadAids(QPainter& painter);

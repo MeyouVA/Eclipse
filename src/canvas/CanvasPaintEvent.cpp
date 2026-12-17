@@ -311,6 +311,16 @@ void Canvas::paintView()
         return;
     }
 
+    // Keep the Solo branches and the ancestor groups needed to composite them in the live Camera.
+    QSet<int> liveSoloScope;
+    if (!m_drawingView && scene.soloMode) {
+        for (int l = 0; l < scene.layers.size(); ++l) {
+            if (!scene.layers[l].solo || !scene.enabled(l) || !scene.inDisplay(l) || hiddenInView(l))
+                continue;
+            for (int at = l, guard = 0; at >= 0 && guard < 256 && !liveSoloScope.contains(at); at = scene.parentIndex(at), ++guard)
+                liveSoloScope.insert(at);
+        }
+    }
     bool const transforming = m_drag == DragMove || m_drag == DragScale || m_drag == DragRotate || m_drag == DragPoint || m_drag == DragHandle
                               || m_drag == DragSegment || m_drag == DragCeBox;
     bool const erasing = (m_drag == DragErase && (m_eraserCuts || bitmapNow()) && m_eraseAny) || m_drag == DragGradient || m_drag == DragThickness || ((m_drag == DragInk || m_drag == DragSmooth || m_drag == DragRepaint || m_drag == DragRetouch) && m_inked) || m_drag == DragEnvelope;
@@ -399,7 +409,7 @@ void Canvas::paintView()
             painter.fillRect(rect(), QColor(255, 255, 255, 110));
             painter.restore();
         }
-        paintViewLayer(painter, l, frameRect, view, transforming, erasing, onionsOf);
+        paintViewLayer(painter, l, frameRect, view, transforming, erasing, onionsOf, liveSoloScope);
     }
     if (m_onionOver)
         for (int l : std::as_const(order))
@@ -444,14 +454,16 @@ int Canvas::liveGroupOf(int layer) const
 
 // A layer of the frame painted in the view (as paintView goes through them, back to front).
 void Canvas::paintViewLayer(QPainter& painter, int l, QRectF const& frameRect, QTransform const& view, bool transforming, bool erasing,
-                            std::function<void(int)> const& onionsOf)
+                            std::function<void(int)> const& onionsOf, QSet<int> const& liveSoloScope)
 {
     Scene const& scene = m_document->scene();
     Layer const& layer = scene.layers[l];
     if (compositedLive(l)) {
-        if (scene.shows(l)) {
+        bool const whole = scene.shows(l);
+        if (whole || liveSoloScope.contains(l)) {
             painter.setTransform(worldOf(l, m_frame) * view);
-            paintLayerDrawing(painter, scene, l, m_frame, Drawing(), layer.opacity * scene.poseOf(l, m_frame).opacity, view, true, true);
+            paintLayerDrawingScoped(painter, scene, l, m_frame, Drawing(), layer.opacity * scene.poseOf(l, m_frame).opacity,
+                                    view, true, true, whole ? nullptr : &liveSoloScope);
         }
         return;
     }

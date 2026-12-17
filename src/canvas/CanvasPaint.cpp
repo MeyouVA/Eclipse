@@ -300,7 +300,7 @@ void Canvas::paintSymbol(QPainter& painter, Scene const& scene, int symbolId, in
     --depth;
 }
 
-void Canvas::paintGroup(QPainter& painter, Scene const& scene, int group, int frame)
+void Canvas::paintGroup(QPainter& painter, Scene const& scene, int group, int frame, QSet<int> const* groupScope)
 {
     static thread_local int depth = 0;
     if (depth >= 32)
@@ -317,14 +317,18 @@ void Canvas::paintGroup(QPainter& painter, Scene const& scene, int group, int fr
     QTransform const camera = scene.cameraTransform(frame);
     // (Colour cards fill the frame whatever the camera does: under the camera's transform taken back off.)
     QTransform const frameToDevice = camera.isInvertible() ? camera.inverted() * sceneToDevice : sceneToDevice;
-    for (int l : scene.drawOrder(frame))
-        if (l != group && scene.compositeGroupOf(l, frame) == group)
-            paintPlainLayer(painter, scene, l, frame, sceneToDevice, frameToDevice);
+    for (int l : scene.drawOrder(frame)) {
+        if (l == group || scene.compositeGroupOf(l, frame) != group || (groupScope && !groupScope->contains(l)))
+            continue;
+        // An explicitly marked group still paints all of its enabled contents.
+        paintPlainLayer(painter, scene, l, frame, sceneToDevice, frameToDevice, scene.layers[l].solo ? nullptr : groupScope);
+    }
     painter.setTransform(base);
     --depth;
 }
 
-void Canvas::paintPlainLayer(QPainter& painter, Scene const& scene, int l, int frame, QTransform const& sceneToDevice, QTransform const& frameToDevice)
+void Canvas::paintPlainLayer(QPainter& painter, Scene const& scene, int l, int frame, QTransform const& sceneToDevice,
+                             QTransform const& frameToDevice, QSet<int> const* groupScope)
 {
     Layer const& layer = scene.layers[l];
     if (!scene.enabled(l))
@@ -341,7 +345,7 @@ void Canvas::paintPlainLayer(QPainter& painter, Scene const& scene, int l, int f
     painter.setTransform(scene.worldTransform(l, movedAt) * sceneToDevice);
     Pose const pose = scene.poseOf(l, movedAt);
     if (scene.compositesGroup(l, frame)) {
-        paintLayerDrawing(painter, scene, l, frame, Drawing(), layer.opacity * pose.opacity, sceneToDevice);
+        paintLayerDrawingScoped(painter, scene, l, frame, Drawing(), layer.opacity * pose.opacity, sceneToDevice, false, true, groupScope);
         return;
     }
     int const index = layer.drawingAt(drawnAt);
@@ -380,6 +384,12 @@ void antialiasExponent(QImage& image, double exponent)
 
 void Canvas::paintLayerDrawing(QPainter& painter, Scene const& scene, int l, int frame, Drawing const& drawing, double opacity,
                                QTransform const& sceneToDevice, bool everySheet, bool cameraClipping)
+{
+    paintLayerDrawingScoped(painter, scene, l, frame, drawing, opacity, sceneToDevice, everySheet, cameraClipping, nullptr);
+}
+
+void Canvas::paintLayerDrawingScoped(QPainter& painter, Scene const& scene, int l, int frame, Drawing const& drawing, double opacity,
+                                     QTransform const& sceneToDevice, bool everySheet, bool cameraClipping, QSet<int> const* groupScope)
 {
     Layer const& layer = scene.layers[l];
     painter.save();
@@ -430,7 +440,7 @@ void Canvas::paintLayerDrawing(QPainter& painter, Scene const& scene, int l, int
             off.setTransform(painter.transform());
             off.setClipRegion(painter.clipRegion(), painter.hasClipping() ? Qt::ReplaceClip : Qt::NoClip);
             tPaintingToBlend = true;
-            paintLayerDrawing(off, scene, l, frame, drawing, opacity, sceneToDevice, everySheet, cameraClipping);
+            paintLayerDrawingScoped(off, scene, l, frame, drawing, opacity, sceneToDevice, everySheet, cameraClipping, groupScope);
             tPaintingToBlend = false;
         }
         painter.save();
@@ -459,7 +469,7 @@ void Canvas::paintLayerDrawing(QPainter& painter, Scene const& scene, int l, int
             off.setTransform(painter.transform());
             off.setClipRegion(painter.clipRegion(), painter.hasClipping() ? Qt::ReplaceClip : Qt::NoClip);
             tSmoothed = true;
-            paintLayerDrawing(off, scene, l, frame, drawing, opacity, sceneToDevice, everySheet, cameraClipping);
+            paintLayerDrawingScoped(off, scene, l, frame, drawing, opacity, sceneToDevice, everySheet, cameraClipping, groupScope);
             tSmoothed = false;
         }
         if (times > 1)
@@ -485,7 +495,7 @@ void Canvas::paintLayerDrawing(QPainter& painter, Scene const& scene, int l, int
                     fill.swatch = swap.value(fill.swatch, fill.swatch);
             }
             tOverridden = true;
-            paintLayerDrawing(painter, scene, l, frame, swapped, opacity, sceneToDevice, everySheet, cameraClipping);
+            paintLayerDrawingScoped(painter, scene, l, frame, swapped, opacity, sceneToDevice, everySheet, cameraClipping, groupScope);
             tOverridden = false;
             return;
         }
@@ -500,7 +510,7 @@ void Canvas::paintLayerDrawing(QPainter& painter, Scene const& scene, int l, int
                 kept.pictures.removeIf([sheet](Picture const& p) { return p.painted && p.sheet == sheet; });
             }
         }
-        paintLayerDrawing(painter, scene, l, frame, kept, opacity, sceneToDevice, true, cameraClipping);
+        paintLayerDrawingScoped(painter, scene, l, frame, kept, opacity, sceneToDevice, true, cameraClipping, groupScope);
         return;
     }
     bool effects = false;
@@ -513,7 +523,7 @@ void Canvas::paintLayerDrawing(QPainter& painter, Scene const& scene, int l, int
     int const symbolFrame = group ? frame : symbol ? layer.drawingAt(frame) : Layer::kNoDrawing;
     auto contents = [&](QPainter& onto) {
         if (group)
-            paintGroup(onto, scene, l, frame);
+            paintGroup(onto, scene, l, frame, groupScope);
         else
             paintSymbol(onto, scene, layer.symbolId, symbolFrame);
     };
