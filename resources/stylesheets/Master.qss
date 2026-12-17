@@ -52,6 +52,26 @@ QToolBar {
     padding: 0px 1px;
     spacing: 1px;
 }
+/* The Playback commands shown only while the picture area is empty. */
+#PlaybackEmptyState {
+    background-color: $[panel];
+    border: 1px solid $[border];
+}
+#PlaybackEmptyState QLabel {
+    background: transparent;
+}
+#PlaybackEmptyState QToolButton {
+    background-color: $[raised];
+    color: $[textStrong];
+    border: 1px solid $[border];
+    padding: 3px 8px;
+}
+#PlaybackEmptyState QToolButton:hover {
+    background-color: $[hover];
+}
+#PlaybackEmptyState QToolButton:focus {
+    border-color: $[accent];
+}
 /* The strip along the bottom of the Camera view. */
 #CameraStatusBar {
     background-color: $[window];

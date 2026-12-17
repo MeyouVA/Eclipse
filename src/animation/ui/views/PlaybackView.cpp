@@ -167,7 +167,12 @@ void PlaybackView::hideEvent(QHideEvent* event) { stop(); QDialog::hideEvent(eve
 void PlaybackView::updateInfo()
 {
     QSignalBlocker a(m_frameBox),b(m_slider); m_frameBox->setValue(m_frame+1); m_slider->setValue(m_frame);
-    if(m_files.isEmpty()) { m_info->setText(tr("No frames loaded. Each picture file supplies one frame.")); return; }
+    updateClipControls();
+    if(m_files.isEmpty()) {
+        m_info->setText(tr("No clip loaded."));
+        m_info->setToolTip(QString());
+        return;
+    }
     m_info->setText(tr("%1 / %2  |  %3 s / %4 s  |  %5  |  Cache %6 MB / %7 MB%8")
         .arg(m_frame+1).arg(frameCount()).arg(m_frame/m_rate->value(),0,'f',3).arg(frameCount()/m_rate->value(),0,'f',3)
         .arg(QFileInfo(m_files[m_frame]).fileName()).arg(m_cache.totalCost()/1024.0,0,'f',1).arg(m_cache.maxCost()/1024).arg(m_unloaded.contains(m_frame)?tr("  |  Frame unloaded"):playing()?(m_padding?tr("  |  Blank preroll"):tr("  |  Playing")):QString()));

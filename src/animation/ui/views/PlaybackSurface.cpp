@@ -10,7 +10,6 @@ PlaybackSurface::PlaybackSurface(QWidget* parent):QWidget(parent)
 {
     setMinimumSize(160,100); setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);
     setObjectName(QStringLiteral("PlaybackImage"));
-    setToolTip(tr("Wheel to zoom, middle-drag to pan, double-click to fit."));
 }
 void PlaybackSurface::setImage(QImage const& image)
 {
@@ -45,7 +44,7 @@ void PlaybackSurface::paintEvent(QPaintEvent*)
 {
     if(m_blank) { QPainter painter(this); painter.fillRect(rect(),Qt::black); return; }
     QPainter painter(this); painter.fillRect(rect(),QColor(42,42,42));
-    if(m_image.isNull()) { painter.setPen(Qt::lightGray); painter.drawText(rect(),Qt::AlignCenter,tr("Load a folder of picture frames to begin.")); return; }
+    if(m_image.isNull()) return;
     double const s=scale(); QPointF const origin=QPointF(width()/2.0,height()/2.0)+m_pan-QPointF(m_image.width()*s/2,m_image.height()*s/2);
     QRectF const target(origin,QSizeF(m_image.size())*s);
     painter.save(); painter.setClipRect(target);

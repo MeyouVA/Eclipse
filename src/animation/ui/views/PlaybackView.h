@@ -4,12 +4,14 @@
 #include <QDialog>
 #include <QElapsedTimer>
 #include <QImage>
+#include <QList>
 #include <QSet>
 #include <QStringList>
 #include <QTimer>
 #include "audio/sound/SoundPlayer.h"
 #include <memory>
 
+class QAction;
 class QDoubleSpinBox;
 class QLabel;
 class QSlider;
@@ -67,6 +69,7 @@ private:
     void startSound();
     void restartAtCurrent();
     void tick();
+    void updateClipControls();
     void updateInfo();
     void report(QString const& error);
     QImage read(int frame,QString* error);
@@ -75,6 +78,8 @@ private:
     QString m_folder;
     QCache<int,QImage> m_cache;
     PlaybackSurface* m_surface=nullptr;
+    QWidget* m_emptyState=nullptr;
+    QList<QAction*> m_clipActions;
     QSpinBox* m_frameBox=nullptr;
     QSpinBox* m_first=nullptr;
     QSpinBox* m_last=nullptr;

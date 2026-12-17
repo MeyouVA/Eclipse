@@ -14,6 +14,7 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QGridLayout>
+#include <QHBoxLayout>
 #include <QHideEvent>
 #include <QLabel>
 #include <QMenu>
@@ -25,6 +26,7 @@
 #include <QSlider>
 #include <QSpinBox>
 #include <QToolBar>
+#include <QToolButton>
 #include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
@@ -39,26 +41,32 @@ PlaybackView::PlaybackView(double fps,QWidget* parent):QDialog(parent)
     auto add=[this](QMenu* menu,QString const& text,QString const& name,auto callback) {
         auto* action=menu->addAction(text); action->setObjectName(name); connect(action,&QAction::triggered,this,callback); return action;
     };
+    auto withClip = [this, &add](QMenu* menu, QString const& text, QString const& name, auto callback) {
+        auto* action = add(menu, text, name, callback);
+        m_clipActions << action;
+        return action;
+    };
     auto* load=add(file,tr("Load From Folder..."),QStringLiteral("PlaybackLoad"),[this] { chooseFolder(); });
     auto* movie=add(file,tr("Open Movie..."),QStringLiteral("PlaybackMovie"),[this] { chooseMovie(); });
-    auto* refresh=add(file,tr("Reload Frames..."),QStringLiteral("PlaybackReload"),[this] { chooseFrameOperation(true); });
-    auto* clear=add(file,tr("Unload Frames..."),QStringLiteral("PlaybackUnload"),[this] { chooseFrameOperation(false); });
-    add(file,tr("Reload Entire Source"),QStringLiteral("PlaybackReloadAll"),[this] { QString error; if(!reload(&error)) report(error); });
-    add(file,tr("Unload Entire Clip"),QStringLiteral("PlaybackUnloadAll"),[this] { unload(); });
-    auto* propertiesAction=add(file,tr("Loaded Files Properties..."),QStringLiteral("PlaybackProperties"),[this] { showFileProperties(); });
+    load->setToolTip(tr("Load the images in a folder as a sequence."));
+    auto* refresh=withClip(file,tr("Reload Frames..."),QStringLiteral("PlaybackReload"),[this] { chooseFrameOperation(true); });
+    auto* clear=withClip(file,tr("Unload Frames..."),QStringLiteral("PlaybackUnload"),[this] { chooseFrameOperation(false); });
+    withClip(file,tr("Reload Entire Source"),QStringLiteral("PlaybackReloadAll"),[this] { QString error; if(!reload(&error)) report(error); });
+    withClip(file,tr("Unload Entire Clip"),QStringLiteral("PlaybackUnloadAll"),[this] { unload(); });
+    auto* propertiesAction=withClip(file,tr("Loaded Files Properties..."),QStringLiteral("PlaybackProperties"),[this] { showFileProperties(); });
     toolbar->addAction(movie); toolbar->addAction(load); toolbar->addAction(refresh); toolbar->addAction(clear); toolbar->addSeparator();
-    toolbar->addAction(add(playMenu,tr("Play Forward"),QStringLiteral("PlaybackForward"),[this] { play(1); }));
-    toolbar->addAction(add(playMenu,tr("Play Backward"),QStringLiteral("PlaybackBackward"),[this] { play(-1); }));
-    toolbar->addAction(add(playMenu,tr("Stop"),QStringLiteral("PlaybackStop"),[this] { stop(); }));
+    toolbar->addAction(withClip(playMenu,tr("Play Forward"),QStringLiteral("PlaybackForward"),[this] { play(1); }));
+    toolbar->addAction(withClip(playMenu,tr("Play Backward"),QStringLiteral("PlaybackBackward"),[this] { play(-1); }));
+    toolbar->addAction(withClip(playMenu,tr("Stop"),QStringLiteral("PlaybackStop"),[this] { stop(); }));
     auto* loop=add(playMenu,tr("Loop"),QStringLiteral("PlaybackLoop"),[this](bool on) { setLoop(on); }); loop->setCheckable(true); loop->setChecked(true);
-    add(playMenu,tr("First Frame"),QStringLiteral("PlaybackFirst"),[this] { setFrame(0); });
-    add(playMenu,tr("Previous Frame"),QStringLiteral("PlaybackPrevious"),[this] { setFrame(m_frame-1); });
-    add(playMenu,tr("Next Frame"),QStringLiteral("PlaybackNext"),[this] { setFrame(m_frame+1); });
-    add(playMenu,tr("Last Frame"),QStringLiteral("PlaybackLast"),[this] { setFrame(frameCount()-1); });
-    add(view,tr("Zoom In"),QStringLiteral("PlaybackZoomIn"),[this] { m_surface->zoom(1.25); });
-    add(view,tr("Zoom Out"),QStringLiteral("PlaybackZoomOut"),[this] { m_surface->zoom(.8); });
-    add(view,tr("Reset Zoom / Fit Image"),QStringLiteral("PlaybackFit"),[this] { m_surface->fit(); });
-    add(view,tr("Actual Size"),QStringLiteral("PlaybackActualSize"),[this] { m_surface->actualSize(); });
+    withClip(playMenu,tr("First Frame"),QStringLiteral("PlaybackFirst"),[this] { setFrame(0); });
+    withClip(playMenu,tr("Previous Frame"),QStringLiteral("PlaybackPrevious"),[this] { setFrame(m_frame-1); });
+    withClip(playMenu,tr("Next Frame"),QStringLiteral("PlaybackNext"),[this] { setFrame(m_frame+1); });
+    withClip(playMenu,tr("Last Frame"),QStringLiteral("PlaybackLast"),[this] { setFrame(frameCount()-1); });
+    withClip(view,tr("Zoom In"),QStringLiteral("PlaybackZoomIn"),[this] { m_surface->zoom(1.25); });
+    withClip(view,tr("Zoom Out"),QStringLiteral("PlaybackZoomOut"),[this] { m_surface->zoom(.8); });
+    withClip(view,tr("Reset Zoom / Fit Image"),QStringLiteral("PlaybackFit"),[this] { m_surface->fit(); });
+    withClip(view,tr("Actual Size"),QStringLiteral("PlaybackActualSize"),[this] { m_surface->actualSize(); });
     auto* single=add(view,tr("Single Image"),QStringLiteral("PlaybackSingleImage"),[this](bool on) { m_single=on; if(on) stop(); }); single->setCheckable(true);
     auto* caching=add(view,tr("Cache Frames"),QStringLiteral("PlaybackCacheEnabled"),[this](bool on) { setCacheEnabled(on); }); caching->setCheckable(true); caching->setChecked(true);
     auto* resolution=view->addMenu(tr("Playback Resolution")); auto* sizes=new QActionGroup(this);
@@ -76,7 +84,36 @@ PlaybackView::PlaybackView(double fps,QWidget* parent):QDialog(parent)
     layout->addWidget(toolbar);
     m_surface=new PlaybackSurface(this); layout->addWidget(m_surface,1);
     m_surface->setFocusPolicy(Qt::StrongFocus);
-    add(playMenu,tr("Play / Stop"),QStringLiteral("PlaybackToggle"),[this] { if(playing()) stop(); else play(); });
+    auto* placement = new QVBoxLayout(m_surface);
+    placement->setContentsMargins(6, 4, 6, 4);
+    m_emptyState = new QWidget(m_surface);
+    m_emptyState->setObjectName(QStringLiteral("PlaybackEmptyState"));
+    m_emptyState->setAttribute(Qt::WA_StyledBackground);
+    auto* card = new QVBoxLayout(m_emptyState);
+    card->setContentsMargins(10, 6, 10, 6);
+    card->setSpacing(4);
+    auto* hint = new QLabel(tr("Open a movie or load a folder of images."), m_emptyState);
+    hint->setObjectName(QStringLiteral("PlaybackEmptyHint"));
+    hint->setAlignment(Qt::AlignCenter);
+    hint->setWordWrap(true);
+    card->addWidget(hint);
+    auto* choices = new QHBoxLayout;
+    choices->setAlignment(Qt::AlignHCenter);
+    card->addLayout(choices);
+    auto entry = [this, choices](QAction* action, char const* name, QString const& text) {
+        auto* button = new QToolButton(m_emptyState);
+        button->setObjectName(QLatin1String(name));
+        button->setDefaultAction(action);
+        button->setToolButtonStyle(Qt::ToolButtonTextOnly);
+        button->setText(text);
+        button->setFocusPolicy(Qt::StrongFocus);
+        choices->addWidget(button);
+    };
+    entry(movie, "PlaybackEmptyMovie", movie->text());
+    entry(load, "PlaybackEmptySequence", tr("Load Image Sequence..."));
+    placement->addWidget(m_emptyState, 0, Qt::AlignCenter);
+    m_emptyState->hide();
+    withClip(playMenu,tr("Play / Stop"),QStringLiteral("PlaybackToggle"),[this] { if(playing()) stop(); else play(); });
     auto bind=[this](char const* name,Qt::Key key) { auto* action=findChild<QAction*>(QLatin1String(name)); action->setShortcut(QKeySequence(key)); action->setShortcutContext(Qt::WidgetShortcut); m_surface->addAction(action); };
     bind("PlaybackToggle",Qt::Key_Space); bind("PlaybackPrevious",Qt::Key_Left); bind("PlaybackNext",Qt::Key_Right); bind("PlaybackFirst",Qt::Key_Home); bind("PlaybackLast",Qt::Key_End);
     new ReleaseShortcut(findChild<QAction*>(QStringLiteral("PlaybackToggle")));
@@ -108,4 +145,19 @@ PlaybackView::PlaybackView(double fps,QWidget* parent):QDialog(parent)
     connect(cache,&QSpinBox::valueChanged,this,&PlaybackView::setCacheMegabytes);
     connect(&m_timer,&QTimer::timeout,this,&PlaybackView::tick); m_timer.setTimerType(Qt::PreciseTimer); m_timer.setInterval(5);
     applyPreferences(); updateInfo();
+}
+
+void PlaybackView::updateClipControls()
+{
+    bool const hasClip = frameCount() > 0;
+    if (m_emptyState->isHidden() == hasClip)
+        return;
+    m_emptyState->setVisible(!hasClip);
+    for (auto* action : std::as_const(m_clipActions))
+        action->setEnabled(hasClip);
+    for (auto* box : {m_frameBox, m_first, m_last})
+        box->setEnabled(hasClip);
+    m_slider->setEnabled(hasClip);
+    m_surface->setToolTip(hasClip ? tr("Wheel to zoom, middle-drag to pan, double-click to fit.")
+                                  : tr("Open a movie or load a folder of images."));
 }
