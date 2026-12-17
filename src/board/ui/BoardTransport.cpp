@@ -4,12 +4,34 @@
 #include "board/ui/BoardStage.h"
 #include "board/ui/BoardTimeline.h"
 #include "actions/manager/ActionManager.h"
+#include "actions/theme/Theme.h"
 
 #include <QAction>
 #include <QDockWidget>
 #include <QInputDialog>
+#include <QKeySequence>
 #include <QStatusBar>
 #include <limits>
+
+namespace {
+void setTransportEnabled(ActionManager& actions, char const* id, bool enabled)
+{
+    if (auto* action = actions.action(QLatin1String(id)))
+        action->setEnabled(enabled);
+}
+
+void updateTransportSteps(ActionManager& actions, BoardTimeline const& timeline, bool playing)
+{
+    int const frame = timeline.frame();
+    int const length = timeline.length();
+    auto const* span = timeline.spanAt(frame);
+    // A frame step at a playback boundary can still stop playback.
+    setTransportEnabled(actions, "BoardPreviousFrame", span && (playing || frame > 0));
+    setTransportEnabled(actions, "BoardNextFrame", span && (playing || frame < length - 1));
+    setTransportEnabled(actions, "BoardPanelPrevious", span && span->start > 0);
+    setTransportEnabled(actions, "BoardPanelNext", span && span->start + span->length < length);
+}
+}
 
 void BoardWindow::buildTimeline()
 {
@@ -40,6 +62,7 @@ void BoardWindow::buildTimeline()
 void BoardWindow::showPlaybackFrame(int frame)
 {
     m_timeline->setFrame(frame, true);
+    updateTransportSteps(*m_actions, *m_timeline, m_playback->playing());
     auto const* span = m_timeline->spanAt(frame);
     if (!span)
         return;
@@ -62,21 +85,19 @@ void BoardWindow::showPlaybackFrame(int frame)
     updateCameraActions();
 }
 
+
 void BoardWindow::updatePlaybackActions()
 {
     bool const active = m_timeline->length() > 0;
+    bool const playing = m_playback->playing();
     bool const hasSound = !m_document.project().sound.asset.isEmpty();
-    auto enabled = [this](char const* id, bool on) {
-        if (auto* action = m_actions->action(QLatin1String(id)))
-            action->setEnabled(on);
-    };
+    auto enabled = [this](char const* id, bool on) { setTransportEnabled(*m_actions, id, on); };
     enabled("BoardPlay", active);
-    enabled("BoardStop", m_playback->playing());
+    enabled("BoardStop", playing);
     enabled("BoardFirstFrame", active);
-    enabled("BoardPreviousFrame", active);
-    enabled("BoardNextFrame", active);
     enabled("BoardLastFrame", active);
-    for (auto id : {"BoardPanelFirst", "BoardPanelLast", "BoardPanelPrevious", "BoardPanelNext",
+    updateTransportSteps(*m_actions, *m_timeline, playing);
+    for (auto id : {"BoardPanelFirst", "BoardPanelLast",
                     "BoardScenePrevious", "BoardSceneNext", "BoardSequencePrevious", "BoardSequenceNext",
                     "BoardGoToScene", "BoardGoToFrame"})
         enabled(id, active);
@@ -87,7 +108,17 @@ void BoardWindow::updatePlaybackActions()
     enabled("BoardSoundRemove", active && hasSound);
     if (auto* soundImport = m_actions->action(QStringLiteral("BoardSoundImport")))
         soundImport->setText(hasSound ? tr("Replace Sound...") : tr("Import Sound..."));
-    m_actions->setChecked(QStringLiteral("BoardPlay"), m_playback->playing());
+    if (auto* action = m_actions->action(QStringLiteral("BoardPlay"))) {
+        QString const label = playing ? tr("Pause") : tr("Play");
+        if (action->text() != label) {
+            QString const shortcut = action->shortcut().toString(QKeySequence::NativeText);
+            action->setText(label);
+            action->setToolTip(shortcut.isEmpty() ? label : tr("%1  (%2)").arg(label, shortcut));
+            action->setIcon(Theme::icon(ActionManager::defaultDirectory(),
+                playing ? QStringLiteral("board/pause") : QStringLiteral("board/play")));
+        }
+    }
+    m_actions->setChecked(QStringLiteral("BoardPlay"), playing);
     m_actions->setChecked(QStringLiteral("BoardSoundMute"), m_document.project().sound.muted);
 }
 

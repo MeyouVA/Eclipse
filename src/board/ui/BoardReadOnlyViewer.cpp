@@ -77,6 +77,7 @@ std::optional<bool> BoardWindow::viewUnwritableProject(QString const& path)
     slider->setObjectName(QStringLiteral("BoardViewFrame"));
     slider->setAccessibleName(tr("Scrub timeline"));
     slider->setRange(0, spans.last().start + spans.last().length - 1);
+    slider->setEnabled(slider->maximum() > slider->minimum());
     layout->addWidget(slider);
     auto* controls = new QHBoxLayout;
     layout->addLayout(controls);
