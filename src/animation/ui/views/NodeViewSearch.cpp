@@ -4,6 +4,7 @@
 #include <QCheckBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QGuiApplication>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
@@ -158,7 +159,7 @@ void NodeView::onActionFindAndInsert()
 
 void NodeView::showAddPicker(QPointF at)
 {
-    QDialog popup(this, Qt::Popup);
+    QDialog popup(this, Qt::Popup | Qt::FramelessWindowHint);
     popup.setObjectName(QStringLiteral("NodeFindInsert"));
     popup.setWindowTitle(tr("Add Node"));
     popup.setAccessibleName(tr("Add node"));
@@ -174,6 +175,7 @@ void NodeView::showAddPicker(QPointF at)
     list->setAccessibleName(tr("Node types"));
     list->addItems(insertableNames());
     auto* const empty = new QLabel(tr("No matching node types."), &popup);
+    empty->setWordWrap(true);
     auto* const actions = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &popup);
     auto* const add = actions->button(QDialogButtonBox::Ok);
     add->setText(tr("Add Node"));
@@ -221,12 +223,21 @@ void NodeView::showAddPicker(QPointF at)
     connect(list, &QListWidget::itemActivated, &popup, choose);
     connect(actions, &QDialogButtonBox::accepted, &popup, choose);
     connect(actions, &QDialogButtonBox::rejected, &popup, &QDialog::reject);
-    popup.resize(270, 310);
     QPoint pos = mapToGlobal(at.toPoint());
-    QRect const screenBounds = screen()->availableGeometry();
-    pos.setX(std::clamp(pos.x(), screenBounds.left(), std::max(screenBounds.left(), screenBounds.right() - popup.width() + 1)));
-    pos.setY(std::clamp(pos.y(), screenBounds.top(), std::max(screenBounds.top(), screenBounds.bottom() - popup.height() + 1)));
-    popup.move(pos);
+    QScreen* target = QGuiApplication::screenAt(pos);
+    if (!target)
+        target = screen();
+    if (target)
+        popup.setScreen(target);
+    popup.ensurePolished();
+    QSize size = QSize(270, 310).expandedTo(popup.minimumSizeHint());
+    if (QRect const bounds = target ? target->availableGeometry() : QRect(); !bounds.isEmpty()) {
+        size = size.boundedTo(bounds.size());
+        pos.setX(std::clamp(pos.x(), bounds.left(), bounds.right() - size.width() + 1));
+        pos.setY(std::clamp(pos.y(), bounds.top(), bounds.bottom() - size.height() + 1));
+    }
+    popup.setFixedSize(size);
+    popup.setGeometry(QRect(pos, size));
     typed->setFocus(Qt::PopupFocusReason);
     popup.exec();
     if (!chosen.isEmpty())
