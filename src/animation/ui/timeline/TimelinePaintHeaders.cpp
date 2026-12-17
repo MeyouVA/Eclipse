@@ -28,10 +28,11 @@ QFont rulerNumberFont(QFont font)
 void Timeline::paintRuler(QPainter& p, TimelinePaintSpace const& space)
 {
     [[maybe_unused]] auto const& [scene, w, h, sx, sy, cw, frames, sceneEndX, firstFrame, lastFrame, bg, rowA, rowB, line, text, dim, exposed, exposedCurrent, currentRow, playhead, headerBg] = space;
-    if (w <= kHeaderWidth)
+    int const header = headerWidth();
+    if (w <= header)
         return;
     p.save();
-    p.setClipRect(kHeaderWidth, 0, w - kHeaderWidth, h);
+    p.setClipRect(header, 0, w - header, h);
     QPalette const colours = palette();
     QColor const ink = colours.text().color(), base = colours.base().color();
     bool const light = base.lightness() > ink.lightness();
@@ -39,15 +40,15 @@ void Timeline::paintRuler(QPainter& p, TimelinePaintSpace const& space)
     QColor const tailPaper = light ? mixed(base, ink, 0.14) : base;
     QColor const sceneInk = light ? ink : ink.lighter(114);
     QColor const tailInk = mixed(tailPaper, ink, 0.82);
-    p.fillRect(kHeaderWidth, 0, w - kHeaderWidth, kRulerHeight, tailPaper);
-    if (sceneEndX > kHeaderWidth)
-        p.fillRect(kHeaderWidth, 0, std::min(w, sceneEndX) - kHeaderWidth, kRulerHeight, scenePaper);
+    p.fillRect(header, 0, w - header, kRulerHeight, tailPaper);
+    if (sceneEndX > header)
+        p.fillRect(header, 0, std::min(w, sceneEndX) - header, kRulerHeight, scenePaper);
     p.setFont(rulerNumberFont(font()));
     int const step = cw >= 14 ? 5 : cw >= 7 ? 10 : 20;
     int const numberWidth = step * cw - 2;
-    int const lastTick = (sx + w - kHeaderWidth) / cw;
+    int const lastTick = (sx + w - header) / cw;
     for (int f = firstFrame; f <= lastTick; ++f) {
-        int const x = kHeaderWidth + f * cw - sx;
+        int const x = header + f * cw - sx;
         bool const inScene = f < frames;
         bool const major = (f + 1) % step == 0;
         if (cw < 6 && !major && (f + 1) % 2)
@@ -63,7 +64,7 @@ void Timeline::paintRuler(QPainter& p, TimelinePaintSpace const& space)
         }
     }
     // Put the playhead behind the marker, playback and onion controls, away from the number row.
-    int const px = kHeaderWidth + m_frame * cw - sx;
+    int const px = header + m_frame * cw - sx;
     QColor tint = playhead;
     tint.setAlpha(75);
     p.fillRect(px, kRulerHeight - 7, std::max(2, cw - 1), 7, tint);
@@ -77,7 +78,7 @@ void Timeline::paintRuler(QPainter& p, TimelinePaintSpace const& space)
         p.fillRect(band.x(), 0, 1, kRulerHeight - 2, scene.markers[i].color);
         // Its name, on a tag of its colour, as far as the marker reaches.
         QString const& name = scene.markers[i].name;
-        if (!name.isEmpty() && band.right() > kHeaderWidth) {
+        if (!name.isEmpty() && band.right() > header) {
             QFont tiny = p.font();
             tiny.setPixelSize(9);
             p.save();
@@ -87,7 +88,7 @@ void Timeline::paintRuler(QPainter& p, TimelinePaintSpace const& space)
             QString const shown = metrics.elidedText(name, Qt::ElideRight, std::max(room - 4, 0));
             if (!shown.isEmpty() && room >= 12) {
                 QRect const tag(band.x() + 1, 5, std::min(metrics.horizontalAdvance(shown) + 5, room), 11);
-                p.setClipRect(QRect(kHeaderWidth, 0, w - kHeaderWidth, kRulerHeight));
+                p.setClipRect(QRect(header, 0, w - header, kRulerHeight));
                 p.fillRect(tag, scene.markers[i].color);
                 p.setPen(scene.markers[i].color.lightness() > 140 ? QColor(20, 20, 20) : QColor(245, 245, 245));
                 p.drawText(tag.adjusted(2, 0, -1, 0), Qt::AlignVCenter | Qt::AlignLeft, shown);
@@ -100,7 +101,7 @@ void Timeline::paintRuler(QPainter& p, TimelinePaintSpace const& space)
         QColor const onion = InterfaceColours::get("timelineOnionSkin");
         QRect const before = onionHandleRect(true), after = onionHandleRect(false);
         p.save();
-        p.setClipRect(QRect(kHeaderWidth, 0, w - kHeaderWidth, kRulerHeight));
+        p.setClipRect(QRect(header, 0, w - header, kRulerHeight));
         p.fillRect(QRect(before.center().x(), kRulerHeight - 4, after.center().x() - before.center().x(), 2), onion);
         p.fillRect(before, onion);
         p.fillRect(after, onion);
@@ -110,8 +111,8 @@ void Timeline::paintRuler(QPainter& p, TimelinePaintSpace const& space)
     int const stop = m_playStop < 0 ? scene.frameCount() - 1 : std::min(m_playStop, scene.frameCount() - 1);
     if (m_playStart > 0 || stop < scene.frameCount() - 1) {
         QColor const range(60, 190, 205);
-        int const x1 = kHeaderWidth + m_playStart * cw - sx;
-        int const x2 = kHeaderWidth + (stop + 1) * cw - sx;
+        int const x1 = header + m_playStart * cw - sx;
+        int const x2 = header + (stop + 1) * cw - sx;
         p.fillRect(x1, kRulerHeight - 3, x2 - x1, 2, range);
         p.fillRect(x1, 2, 2, kRulerHeight - 4, range);
         p.fillRect(x2 - 2, 2, 2, kRulerHeight - 4, range);
@@ -122,7 +123,7 @@ void Timeline::paintRuler(QPainter& p, TimelinePaintSpace const& space)
         p.fillRect(foot < 0 ? x - 4 : x, 0, 5, 3, playhead);
         p.fillRect(foot < 0 ? x - 4 : x, kRulerHeight - 3, 5, 3, playhead);
     };
-    bracket(kHeaderWidth - sx + 1, +1);
+    bracket(header - sx + 1, +1);
     if (m_showSceneEnd)
         bracket(sceneEndX, -1);
     p.restore();
@@ -132,9 +133,12 @@ void Timeline::paintRuler(QPainter& p, TimelinePaintSpace const& space)
 void Timeline::paintHeaders(QPainter& p, TimelinePaintSpace const& space)
 {
     [[maybe_unused]] auto const& [scene, w, h, sx, sy, cw, frames, sceneEndX, firstFrame, lastFrame, bg, rowA, rowB, line, text, dim, exposed, exposedCurrent, currentRow, playhead, headerBg] = space;
+    int const header = headerWidth();
+    int const values = parameterWidth();
+    int const nameEnd = header - values;
+    bool const compact = compactHeader();
     p.setFont(font());
-    p.fillRect(0, 0, kHeaderWidth, h, headerBg);
-    int const nameEnd = kHeaderWidth - kParamWidth;
+    p.fillRect(0, 0, header, h, headerBg);
     p.setRenderHint(QPainter::Antialiasing, true);
     // The pictures of the four switches, for the row over the layers and for each layer.
     auto eye = [&](QRect const& r, bool on) {
@@ -200,20 +204,29 @@ void Timeline::paintHeaders(QPainter& p, TimelinePaintSpace const& space)
         p.setFont(label);
         int const layersX = kSwitches + 14;
         QString const layers = tr("Layers");
-        p.drawText(QRect(layersX, 0, 80, kRulerHeight), Qt::AlignVCenter | Qt::AlignLeft, layers);
-        p.drawText(QRect(nameEnd + 6, 0, kParamWidth - 6, kRulerHeight), Qt::AlignVCenter | Qt::AlignLeft, tr("Parameters"));
-        // Keep the number in the fixed header: it is still in view after scrolling or toolbar overflow,
-        // and cannot overlap the scene's ruler targets or the layer buttons.
-        int const badgeLeft = layersX + std::min(80, p.fontMetrics().horizontalAdvance(layers)) + 7;
-        int const badgeRight = std::min(w - 4, headerButtonRect(AddLayer).left() - 6);
-        p.setFont(rulerNumberFont(font()));
+        int const layersWidth = std::min(80, p.fontMetrics().horizontalAdvance(layers));
+        int const valueCaption = std::max(nameEnd + 6, headerButtonRect(AddPeg).right() + 6);
+        if (valueCaption < header)
+            p.drawText(QRect(valueCaption, 0, header - valueCaption, kRulerHeight), Qt::AlignVCenter | Qt::AlignLeft,
+                       compact ? p.fontMetrics().elidedText(tr("Parameters"), Qt::ElideRight, header - valueCaption) : tr("Parameters"));
+        // Keep the number in the fixed header, without covering the layer buttons or ruler controls.
         QString const number = QString::number(m_frame + 1);
-        QString current = tr("Frame %1").arg(number);
-        QFontMetrics const badgeFont = p.fontMetrics();
+        QFont const numberFont = rulerNumberFont(font());
+        QFontMetrics const badgeFont(numberFont, p.device());
         constexpr int badgePadding = 14;
+        int const badgeRight = std::min(w - 4, headerButtonRect(AddLayer).left() - 6);
+        int const afterLayers = layersX + layersWidth + 7;
+        bool const showLayers = !compact || afterLayers + badgeFont.horizontalAdvance(number) + badgePadding <= badgeRight;
+        if (showLayers)
+            p.drawText(QRect(layersX, 0, 80, kRulerHeight), Qt::AlignVCenter | Qt::AlignLeft, layers);
+        int const badgeLeft = showLayers ? afterLayers : kSwitches + 4;
+        p.setFont(numberFont);
+        QString current = tr("Frame %1").arg(number);
         if (badgeFont.horizontalAdvance(current) + badgePadding > badgeRight - badgeLeft)
             current = number;
-        int const badgeWidth = badgeFont.horizontalAdvance(current) + badgePadding;
+        int const currentWidth = badgeFont.horizontalAdvance(current);
+        bool const tight = compact && currentWidth + badgePadding > badgeRight - badgeLeft;
+        int const badgeWidth = currentWidth + (tight ? 11 : badgePadding);
         if (badgeWidth <= badgeRight - badgeLeft) {
             QRect const badge(badgeRight - badgeWidth, 2, badgeWidth, kRulerHeight - 4);
             QPalette const colours = palette();
@@ -222,7 +235,7 @@ void Timeline::paintHeaders(QPainter& p, TimelinePaintSpace const& space)
             p.drawRoundedRect(badge, 3, 3);
             p.fillRect(badge.x() + 3, badge.y() + 3, 2, badge.height() - 6, playhead);
             p.setPen(colours.text().color());
-            p.drawText(badge.adjusted(8, 0, -5, 0), Qt::AlignCenter, current);
+            p.drawText(badge.adjusted(tight ? 7 : 8, 0, tight ? -3 : -5, 0), Qt::AlignCenter, current);
         }
         p.setFont(font());
         // + (add a layer), - (delete), and a peg.
@@ -239,7 +252,7 @@ void Timeline::paintHeaders(QPainter& p, TimelinePaintSpace const& space)
     }
 
     p.save();
-    p.setClipRect(0, kRulerHeight, kHeaderWidth, h - kRulerHeight);
+    p.setClipRect(0, kRulerHeight, header, h - kRulerHeight);
     for (int row = 0; row < m_rows.size(); ++row) {
         int const layerIndex = m_rows[row];
         Layer const& layer = scene.layers[layerIndex];
@@ -250,10 +263,14 @@ void Timeline::paintHeaders(QPainter& p, TimelinePaintSpace const& space)
         if (isParamRow(row)) {
             // The row of a parameter: its name, set in under the layer, and its value on this frame.
             Parameter const which = Parameter(m_params[row]);
-            p.fillRect(0, y, kHeaderWidth, kRowHeight, QColor(60, 60, 60));
+            p.fillRect(0, y, header, kRowHeight, QColor(60, 60, 60));
             p.setPen(dim);
-            int const nameLeft = kSwitches + indentOf(layerIndex) + 40;
-            p.drawText(QRect(nameLeft, y, nameEnd - nameLeft - 4, kRowHeight), Qt::AlignVCenter | Qt::AlignLeft, rowName(layerIndex, which));
+            // Parameter rows have no layer switches; use that spare room to keep their labels readable.
+            int const nameLeft = indentOf(layerIndex) + (compact ? kSwitches / 2 + 5 : kSwitches + 40);
+            int const labelWidth = nameEnd - nameLeft - 4;
+            QString const name = rowName(layerIndex, which);
+            p.drawText(QRect(nameLeft, y, labelWidth, kRowHeight), Qt::AlignVCenter | Qt::AlignLeft,
+                       compact ? p.fontMetrics().elidedText(name, Qt::ElideRight, labelWidth) : name);
             QRect const box = parameterValueRect(layerIndex, which);
             p.setRenderHint(QPainter::Antialiasing, false);
             p.fillRect(box, QColor(46, 46, 46));
@@ -272,15 +289,15 @@ void Timeline::paintHeaders(QPainter& p, TimelinePaintSpace const& space)
                 p.drawText(box.adjusted(4, 0, -4, 0), Qt::AlignVCenter | Qt::AlignLeft, parameterText(layerIndex, which));
             }
             p.setPen(line);
-            p.drawLine(0, y + kRowHeight - 1, kHeaderWidth, y + kRowHeight - 1);
+            p.drawLine(0, y + kRowHeight - 1, header, y + kRowHeight - 1);
             p.setRenderHint(QPainter::Antialiasing, true);
             continue;
         }
         if (layerIndex == m_layer)
-            p.fillRect(0, y, kHeaderWidth, rh, currentRow);
+            p.fillRect(0, y, header, rh, currentRow);
         else if (m_extraLayers.contains(layerIndex)
                  || (m_extentRow >= 0 && row >= std::min(rowOfLayer(m_layer), m_extentRow) && row <= std::max(rowOfLayer(m_layer), m_extentRow)))
-            p.fillRect(0, y, kHeaderWidth, rh, mixed(headerBg, QColor(42, 155, 176), 0.45));
+            p.fillRect(0, y, header, rh, mixed(headerBg, QColor(42, 155, 176), 0.45));
         eye(switchRect(layerIndex, Enable), layer.visible);
         soloMark(switchRect(layerIndex, Solo), layer.solo);
         padlock(switchRect(layerIndex, Lock), layer.locked);
@@ -299,7 +316,7 @@ void Timeline::paintHeaders(QPainter& p, TimelinePaintSpace const& space)
             else
                 p.drawPolygon(QPolygonF({c + QPointF(-4, -2.5), c + QPointF(4, -2.5), c + QPointF(0, 3)}));
         }
-        textX += 13;
+        textX += compact ? 12 : 13;
         int const iy = y + (kRowHeight - 24) / 2;  // the little pictures were drawn for a 24 pixel row
         if (layer.kind == Layer::Sound) {
             // A little loudspeaker.
@@ -360,9 +377,10 @@ void Timeline::paintHeaders(QPainter& p, TimelinePaintSpace const& space)
             p.setPen(QPen(QColor(214, 80, 60), 1.4));
             p.drawLine(QPointF(textX + 2.5, iy + 14), QPointF(textX + 7.5, iy + 10));
         }
-        textX += 15;
+        textX += compact ? 13 : 15;
         // The + that opens the parameters of the layer (a - once they are open).
-        if (hasParameters(layerIndex)) {
+        bool const showToggle = hasParameters(layerIndex);
+        if (showToggle) {
             QRectF const box = QRectF(parameterToggleRect(layerIndex)).adjusted(2.5, 2.5, -2.5, -2.5);
             QPointF const c = box.center();
             p.setPen(QPen(dim, 1));
@@ -373,14 +391,20 @@ void Timeline::paintHeaders(QPainter& p, TimelinePaintSpace const& space)
             if (!parametersShown(layerIndex))
                 p.drawLine(c + QPointF(0, -2.5), c + QPointF(0, 2.5));
         }
+        int nameRight = nameEnd - (compact ? (showToggle ? 19 : 4) : 22);
         if (layer.tagged) {
             // A tagged layer: a small flag in the corner of its name.
+            int const flag = nameEnd - (compact ? 26 : 30);
             p.setPen(Qt::NoPen);
             p.setBrush(QColor(240, 200, 60));
-            p.drawPolygon(QPolygonF({QPointF(nameEnd - 30, y + 2), QPointF(nameEnd - 23, y + 2), QPointF(nameEnd - 23, y + 9)}));
+            p.drawPolygon(QPolygonF({QPointF(flag, y + 2), QPointF(flag + 7, y + 2), QPointF(flag + 7, y + 9)}));
             p.setBrush(Qt::NoBrush);
+            if (compact)
+                nameRight = std::min(nameRight, flag - 3);
         }
         if (QRect const mark = syncMarkRect(layerIndex); !mark.isNull()) {
+            if (compact)
+                nameRight = std::min(nameRight, mark.left() - 2);
             // A synced layer: two links of a chain, in the colour of the layers it keeps time with.
             p.setRenderHint(QPainter::Antialiasing, true);
             // (A clone: the links are filled.)
@@ -392,8 +416,9 @@ void Timeline::paintHeaders(QPainter& p, TimelinePaintSpace const& space)
             p.setRenderHint(QPainter::Antialiasing, false);
         }
         p.setPen(!layer.visible ? dim : layer.locked ? QColor(190, 170, 150) : text);
-        p.drawText(QRect(textX, y, nameEnd - textX - 22, kRowHeight), Qt::AlignVCenter | Qt::AlignLeft,
-                   p.fontMetrics().elidedText(layer.name, Qt::ElideRight, nameEnd - textX - 22));
+        int const nameWidth = std::max(0, nameRight - textX);
+        p.drawText(QRect(textX, y, nameWidth, kRowHeight), Qt::AlignVCenter | Qt::AlignLeft,
+                   p.fontMetrics().elidedText(layer.name, Qt::ElideRight, nameWidth));
         // Parameters: what the layer shows on the current frame.
         QString value;
         if (layer.holdsDrawings()) {
@@ -405,10 +430,10 @@ void Timeline::paintHeaders(QPainter& p, TimelinePaintSpace const& space)
             value = QString::number(layer.keys.size());
         }
         p.setPen(dim);
-        p.drawText(QRect(nameEnd + 6, y, kParamWidth - 10, kRowHeight), Qt::AlignVCenter | Qt::AlignLeft, value);
+        p.drawText(QRect(nameEnd + 6, y, values - 10, kRowHeight), Qt::AlignVCenter | Qt::AlignLeft, value);
         p.setRenderHint(QPainter::Antialiasing, false);
         p.setPen(line);
-        p.drawLine(0, y + rh - 1, kHeaderWidth, y + rh - 1);
+        p.drawLine(0, y + rh - 1, header, y + rh - 1);
         p.setRenderHint(QPainter::Antialiasing, true);
     }
     p.setRenderHint(QPainter::Antialiasing, false);
@@ -423,13 +448,13 @@ void Timeline::paintHeaders(QPainter& p, TimelinePaintSpace const& space)
             p.drawRect(kSwitches, y + 1, nameEnd - kSwitches - 3, rh - 3);
         } else {
             int const edge = m_drop == DropAbove ? y : y + rh - 1;
-            p.fillRect(0, edge - 1, kHeaderWidth, 3, mark);
+            p.fillRect(0, edge - 1, header, 3, mark);
         }
     }
     p.restore();
     p.setPen(line);
-    p.drawLine(kHeaderWidth - 1, 0, kHeaderWidth - 1, h);
-    p.drawLine(nameEnd, 0, nameEnd, h);
+    p.drawLine(header - 1, 0, header - 1, h);
+    p.drawLine(nameEnd, headerButtonRect(AddPeg).right() >= nameEnd ? kRulerHeight : 0, nameEnd, h);
     p.drawLine(0, kRulerHeight - 1, w, kRulerHeight - 1);
 }
 

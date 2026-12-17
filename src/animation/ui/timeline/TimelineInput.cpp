@@ -4,7 +4,9 @@
 #include <QContextMenuEvent>
 #include <QDragEnterEvent>
 #include <QGuiApplication>
+#include <QHelpEvent>
 #include <QMouseEvent>
+#include <QToolTip>
 #include <QWheelEvent>
 
 #include "audio/sound/Sound.h"
@@ -12,10 +14,64 @@
 #include <QMimeData>
 #include <QScrollBar>
 
+bool Timeline::viewportEvent(QEvent* event)
+{
+    if (event->type() != QEvent::ToolTip || !compactHeader())
+        return QAbstractScrollArea::viewportEvent(event);
+
+    auto const* const help = static_cast<QHelpEvent const*>(event);
+    QPoint const pos = help->pos();
+    QString label;
+    if (pos.x() < headerWidth()) {
+        if (pos.y() < kRulerHeight) {
+            if (headerButtonRect(AddLayer).contains(pos))
+                label = tr("Add Layer");
+            else if (headerButtonRect(DeleteLayer).contains(pos))
+                label = tr("Delete Layer");
+            else if (headerButtonRect(AddPeg).contains(pos))
+                label = tr("Add Peg");
+        } else if (int const row = rowAt(pos.y()); row >= 0) {
+            int const layer = m_rows[row];
+            Layer const& item = m_document->scene().layers[layer];
+            if (isParamRow(row)) {
+                Parameter const param = Parameter(m_params[row]);
+                QString value = parameterText(layer, param);
+                if (int const by = drivenBy(layer, param); by >= 0)
+                    value += QStringLiteral("  \u2190 ") + m_document->scene().layers[by].name;
+                label = tr("%1: %2").arg(rowName(layer, param), value);
+            } else if (parameterToggleRect(layer).contains(pos)) {
+                label = parametersShown(layer) ? tr("Hide Parameters") : tr("Show Parameters");
+            } else if (pos.x() >= kSwitches) {
+                label = item.name;
+                if (pos.x() >= parameterStart() && item.holdsDrawings()) {
+                    int const drawing = item.drawingAt(m_frame);
+                    if (drawing != Layer::kNoDrawing)
+                        label = tr("%1: %2").arg(label, item.drawingLabel(drawing));
+                }
+            } else if (switchRect(layer, Enable).contains(pos)) {
+                label = tr("Layer Visibility");
+            } else if (switchRect(layer, Solo).contains(pos)) {
+                label = tr("Solo Layer");
+            } else if (switchRect(layer, Lock).contains(pos)) {
+                label = tr("Lock Layer");
+            } else if (switchRect(layer, Onion).contains(pos) && item.holdsDrawings()) {
+                label = tr("Layer Onion Skin");
+            } else if (switchRect(layer, Colour).contains(pos)) {
+                label = tr("Layer Colour");
+            }
+        }
+    }
+    if (label.isEmpty())
+        QToolTip::hideText();
+    else
+        QToolTip::showText(help->globalPos(), QStringLiteral("<qt>%1</qt>").arg(label.toHtmlEscaped()), viewport());
+    return true;
+}
+
 bool Timeline::pressSwitch(QPoint pos)
 {
     Scene const& scene = m_document->scene();
-    if (pos.x() >= kHeaderWidth)
+    if (pos.x() >= headerWidth())
         return false;
     int const column = pos.x() < 3 + 5 * kSwitchWidth ? (pos.x() - 3) / kSwitchWidth : -1;
     if (pos.y() < kRulerHeight) {
@@ -83,7 +139,7 @@ void Timeline::pick(QPoint pos, bool press)
 {
     int const row = rowAt(pos.y());
     int const layer = row >= 0 ? m_rows[row] : m_layer;
-    if (pos.x() < kHeaderWidth) {
+    if (pos.x() < headerWidth()) {
         if (press && row >= 0)
             setCurrentCell(layer, m_frame);
         return;
@@ -96,7 +152,7 @@ Timeline::Drop Timeline::dropAt(QPoint pos, int& targetLayer) const
     Scene const& scene = m_document->scene();
     int const row = rowAt(pos.y());
     targetLayer = -1;
-    if (pos.x() >= kHeaderWidth || row < 0)
+    if (pos.x() >= headerWidth() || row < 0)
         return DropNone;
     targetLayer = m_rows[row];
     if (targetLayer == m_dragLayer)
@@ -206,15 +262,16 @@ void Timeline::dropLayer(int layer, int target, bool below)
 
 void Timeline::mousePressEvent(QMouseEvent* event)
 {
+    int const header = headerWidth();
     QPoint const pos = event->pos();
     if (event->button() == Qt::LeftButton) {
-        if (pos.x() >= kHeaderWidth && sceneEndRect().contains(pos) && !m_rulerLocked) {
+        if (pos.x() >= header && sceneEndRect().contains(pos) && !m_rulerLocked) {
             m_dragEnd = true;
             m_endFrames = m_document->scene().frameCount();
             return;
         }
         // A handle of the onion skin, at the foot of the ruler.
-        if (m_onionOn && pos.x() >= kHeaderWidth - 4) {
+        if (m_onionOn && pos.x() >= header - 4) {
             for (int side : {-1, 1}) {
                 if (onionHandleRect(side < 0).adjusted(-2, -2, 2, 2).contains(pos)) {
                     m_dragOnion = side;
@@ -223,17 +280,17 @@ void Timeline::mousePressEvent(QMouseEvent* event)
             }
         }
         // A scene marker taken by its band along the top of the ruler: it is dragged to other frames.
-        for (int i = 0; pos.x() >= kHeaderWidth && i < m_document->scene().markers.size(); ++i) {
+        for (int i = 0; pos.x() >= header && i < m_document->scene().markers.size(); ++i) {
             if (markerRect(i).contains(pos)) {
                 Scene::Marker const& marker = m_document->scene().markers[i];
                 m_dragMarker = i;
                 m_markerFrame = marker.frame;
-                m_markerGrab = (pos.x() - kHeaderWidth + horizontalScrollBar()->value()) / m_cellWidth - marker.frame;
+                m_markerGrab = (pos.x() - header + horizontalScrollBar()->value()) / m_cellWidth - marker.frame;
                 return;
             }
         }
         int const row = rowAt(pos.y());
-        if (pos.y() >= kRulerHeight && isParamRow(row) && pos.x() >= kHeaderWidth - kParamWidth && pos.x() < kHeaderWidth) {
+        if (pos.y() >= kRulerHeight && isParamRow(row) && pos.x() >= parameterStart() && pos.x() < header) {
             // On a value: dragged left or right it goes down or up (a double-click types one).
             closeEntry(true);
             clearRange();
@@ -249,14 +306,14 @@ void Timeline::mousePressEvent(QMouseEvent* event)
         if (pressSwitch(pos))
             return;
         bool inBlock = false;
-        if (int const here = rowOfLayer(m_layer); m_extentRow >= 0 && here >= 0 && row >= 0 && pos.x() >= kHeaderWidth) {
+        if (int const here = rowOfLayer(m_layer); m_extentRow >= 0 && here >= 0 && row >= 0 && pos.x() >= header) {
             int const f = frameAt(pos.x());
             inBlock = row >= std::min(here, m_extentRow) && row <= std::max(here, m_extentRow) && f >= selectionFirstFrame() && f <= selectionLastFrame();
         }
         if ((event->modifiers() & Qt::AltModifier) && !inBlock && beginExposureDrag(pos))
             return;
         bool const shift = event->modifiers() & Qt::ShiftModifier;
-        if (pos.x() >= kSwitches && pos.x() < kHeaderWidth && row >= 0) {
+        if (pos.x() >= kSwitches && pos.x() < header && row >= 0) {
             if (event->modifiers() & Qt::ControlModifier) {
                 toggleLayer(m_rows[row]);
                 return;
@@ -275,7 +332,7 @@ void Timeline::mousePressEvent(QMouseEvent* event)
             m_dragLayer = m_rows[row];
             m_dragOrigin = pos;
         }
-        if (pos.x() >= kHeaderWidth && row >= 0) {
+        if (pos.x() >= header && row >= 0) {
             if (shift) {
                 extendSelection(m_rows[row], frameAt(pos.x()));
                 return;
@@ -291,12 +348,12 @@ void Timeline::mousePressEvent(QMouseEvent* event)
                 return;
             }
             m_selecting = true;   // dragging on selects a block
-        } else if (pos.x() >= kHeaderWidth) {
+        } else if (pos.x() >= header) {
             m_scrubbing = true;   // on the ruler: dragging on goes through the frames
         }
         clearRange();
         pick(pos, true);
-    } else if (event->button() == Qt::RightButton && pos.x() >= kHeaderWidth && pos.y() < kRulerHeight) {
+    } else if (event->button() == Qt::RightButton && pos.x() >= header && pos.y() < kRulerHeight) {
         setCurrentCell(m_layer, frameAt(pos.x()));     // the ruler: its menu is for the frame clicked
     } else if (event->button() == Qt::RightButton && pos.x() >= kSwitches) {
         // The menu acts on the block when the pointer is in it; else on the cell under the pointer.
@@ -306,7 +363,7 @@ void Timeline::mousePressEvent(QMouseEvent* event)
         if (m_extentRow >= 0 && row >= 0) {
             int const here = rowOfLayer(m_layer);
             inBlock = row >= std::min(here, m_extentRow) && row <= std::max(here, m_extentRow)
-                      && (pos.x() < kHeaderWidth || (frame >= selectionFirstFrame() && frame <= selectionLastFrame()));
+                      && (pos.x() < header || (frame >= selectionFirstFrame() && frame <= selectionLastFrame()));
         }
         if (!inBlock)
             pick(pos, true);
@@ -336,17 +393,17 @@ void Timeline::dropEvent(QDropEvent* event)
         return;
     // Over the cells: from the frame under the pointer.  Over the names: from the current frame.
     QPoint const pos = event->position().toPoint();
-    int const frame = pos.x() >= kHeaderWidth ? std::clamp(frameAt(pos.x()), 0, m_document->scene().frameCount() - 1) : m_frame;
+    int const frame = pos.x() >= headerWidth() ? std::clamp(frameAt(pos.x()), 0, m_document->scene().frameCount() - 1) : m_frame;
     event->acceptProposedAction();
     // (Over the cells it goes onto the layers of the same names, when the scene has them; over the names it comes as new layers.)
     QString const what = symbol ? QStringLiteral("symbol:") + QString::fromUtf8(event->mimeData()->data(QLatin1String(kSymbolMime)))
                                 : QString::fromUtf8(event->mimeData()->data(QLatin1String(kTemplateMime)));
-    emit templateDropped(what, frame, pos.x() >= kHeaderWidth);
+    emit templateDropped(what, frame, pos.x() >= headerWidth());
 }
 
 void Timeline::contextMenuEvent(QContextMenuEvent* event)
 {
-    if (event->pos().x() >= kHeaderWidth && event->pos().y() < kRulerHeight) {
+    if (event->pos().x() >= headerWidth() && event->pos().y() < kRulerHeight) {
         emit rulerMenuRequested(event->globalPos());
         return;
     }
@@ -390,13 +447,13 @@ void Timeline::mouseMoveEvent(QMouseEvent* event)
         return;
     }
     if (m_dragEnd) {
-        int const x = event->pos().x() - kHeaderWidth + horizontalScrollBar()->value();
+        int const x = event->pos().x() - headerWidth() + horizontalScrollBar()->value();
         m_endFrames = std::max(1, (x + m_cellWidth / 2) / m_cellWidth);
         viewport()->update();
         return;
     }
     if (m_dragOnion != 0) {
-        int const at = int(std::floor(double(event->pos().x() - kHeaderWidth + horizontalScrollBar()->value()) / m_cellWidth));
+        int const at = int(std::floor(double(event->pos().x() - headerWidth() + horizontalScrollBar()->value()) / m_cellWidth));
         int previous = m_onionPrev, next = m_onionNext;
         if (m_dragOnion < 0)
             previous = std::clamp(m_frame - at, 0, 6);
@@ -413,7 +470,7 @@ void Timeline::mouseMoveEvent(QMouseEvent* event)
     if (m_dragMarker >= 0) {
         Scene const& scene = m_document->scene();
         int const length = m_dragMarker < scene.markers.size() ? scene.markers[m_dragMarker].length : 1;
-        int const frame = (event->pos().x() - kHeaderWidth + horizontalScrollBar()->value()) / m_cellWidth - m_markerGrab;
+        int const frame = (event->pos().x() - headerWidth() + horizontalScrollBar()->value()) / m_cellWidth - m_markerGrab;
         m_markerFrame = std::clamp(frame, 0, std::max(0, scene.frameCount() - length));
         viewport()->update();
         return;
@@ -433,20 +490,20 @@ void Timeline::mouseMoveEvent(QMouseEvent* event)
         int const y = std::clamp(event->pos().y(), int(kRulerHeight), kRulerHeight + rowTop(int(m_rows.size())) - verticalScrollBar()->value() - 1);
         int const row = rowAt(y);
         m_moveRows = row < 0 ? 0 : row - m_moveRow;
-        m_moveFrames = frameAt(std::max(event->pos().x(), int(kHeaderWidth))) - m_moveFrame;
+        m_moveFrames = frameAt(std::max(event->pos().x(), headerWidth())) - m_moveFrame;
         clampMove(m_moveRows, m_moveFrames);
         viewport()->update();
         return;
     }
     if (m_scrubbing) {
         // Along the ruler: through the frames, like dragging the playhead.
-        setCurrentCell(m_layer, frameAt(std::max(event->pos().x(), int(kHeaderWidth))));
+        setCurrentCell(m_layer, frameAt(std::max(event->pos().x(), headerWidth())));
     } else if (m_selecting) {
         // Over the cells: a block from where the drag began to here.
         int const y = std::clamp(event->pos().y(), int(kRulerHeight), kRulerHeight + rowTop(int(m_rows.size())) - verticalScrollBar()->value() - 1);
         int const row = rowAt(y);
         if (row >= 0)
-            extendSelection(m_rows[row], frameAt(std::max(event->pos().x(), int(kHeaderWidth))));
+            extendSelection(m_rows[row], frameAt(std::max(event->pos().x(), headerWidth())));
     }
 }
 
@@ -454,7 +511,7 @@ void Timeline::mouseDoubleClickEvent(QMouseEvent* event)
 {
     int const row = rowAt(event->pos().y());
     if (isParamRow(row)) {
-        if (event->pos().x() >= kHeaderWidth - kParamWidth && event->pos().x() < kHeaderWidth)
+        if (event->pos().x() >= parameterStart() && event->pos().x() < headerWidth())
             editParameter(m_rows[row], Parameter(m_params[row]));
         return;
     }

@@ -33,13 +33,14 @@ TimelinePaintSpace Timeline::paintSpace() const
     int const sx = horizontalScrollBar()->value();
     int const sy = verticalScrollBar()->value();
     int const cw = m_cellWidth;
+    int const header = headerWidth();
     int const frames = m_dragEnd ? m_endFrames : scene.frameCount();
-    int const sceneEndX = kHeaderWidth + frames * cw - sx;
+    int const sceneEndX = header + frames * cw - sx;
     QColor const bg = InterfaceColours::get("timelineBackground"), rowA(83, 83, 83), rowB(78, 78, 78), line(52, 52, 52);
     QColor const text(210, 210, 210), dim(130, 130, 130), exposed = InterfaceColours::get("timelineExposed"), exposedCurrent = exposed.lighter(123);
     QColor const currentRow = InterfaceColours::get("timelineCurrentLayer"), playhead = InterfaceColours::get("timelineCurrentFrame"), headerBg(69, 69, 69);
     int const firstFrame = std::max(0, sx / cw);
-    int const lastFrame = std::min(scene.frameCount() - 1, (sx + w - kHeaderWidth) / cw);
+    int const lastFrame = std::min(scene.frameCount() - 1, (sx + w - header) / cw);
     return TimelinePaintSpace{scene, w, h, sx, sy, cw, frames, sceneEndX, firstFrame, lastFrame,
                               bg, rowA, rowB, line, text, dim, exposed, exposedCurrent, currentRow, playhead, headerBg};
 }
@@ -48,8 +49,11 @@ TimelinePaintSpace Timeline::paintSpace() const
 void Timeline::paintCells(QPainter& p, TimelinePaintSpace const& space)
 {
     [[maybe_unused]] auto const& [scene, w, h, sx, sy, cw, frames, sceneEndX, firstFrame, lastFrame, bg, rowA, rowB, line, text, dim, exposed, exposedCurrent, currentRow, playhead, headerBg] = space;
+    int const header = headerWidth();
+    if (w <= header)
+        return;
     p.save();
-    p.setClipRect(kHeaderWidth, kRulerHeight, w - kHeaderWidth, h - kRulerHeight);
+    p.setClipRect(header, kRulerHeight, w - header, h - kRulerHeight);
     for (int row = 0; row < m_rows.size(); ++row) {
         int const layerIndex = m_rows[row];
         Layer const& layer = scene.layers[layerIndex];
@@ -57,14 +61,14 @@ void Timeline::paintCells(QPainter& p, TimelinePaintSpace const& space)
         int const rh = rowHeight(row);
         if (y + rh < kRulerHeight || y > h)
             continue;
-        int const rowRight = std::min(w, kHeaderWidth + scene.frameCount() * cw - sx);
+        int const rowRight = std::min(w, header + scene.frameCount() * cw - sx);
         bool const param = isParamRow(row);
         QColor rowColor = param ? QColor(70, 70, 70) : layerIndex == m_layer ? currentRow : (row % 2 ? rowA : rowB);
         if (layer.trackColor.isValid())
             rowColor = mixed(rowColor, layer.trackColor, 0.38);
-        p.fillRect(kHeaderWidth, y, rowRight - kHeaderWidth, rh, rowColor);
+        p.fillRect(header, y, rowRight - header, rh, rowColor);
         for (int f = firstFrame; f <= lastFrame; ++f) {
-            int const x = kHeaderWidth + f * cw - sx;
+            int const x = header + f * cw - sx;
             if (!param && layer.drawingAt(f) != Layer::kNoDrawing) {
                 p.fillRect(x, y + 3, cw, rh - 6, layerIndex == m_layer ? exposedCurrent : exposed);
                 if (layer.isKey(f)) {
@@ -99,12 +103,12 @@ void Timeline::paintCells(QPainter& p, TimelinePaintSpace const& space)
         if (layer.kind == Layer::Sound && m_waveforms) {
             if (std::shared_ptr<SoundData> const sound = Sound::track(layer, scene.fps)) {
                 double const perPixel = double(SoundData::kRate) / scene.fps / cw;  // sample frames
-                int const left = std::max(kHeaderWidth, kHeaderWidth + layer.soundStart * cw - sx);
-                int const right = std::min(w, kHeaderWidth + scene.frameCount() * cw - sx);
+                int const left = std::max(header, header + layer.soundStart * cw - sx);
+                int const right = std::min(w, header + scene.frameCount() * cw - sx);
                 int const mid = y + rh / 2;
                 p.setPen(QColor(120, 200, 150));
                 for (int x = left; x < right; x += 2) {
-                    double const frame = double(x - kHeaderWidth + sx) / cw;
+                    double const frame = double(x - header + sx) / cw;
                     int const whole = int(std::floor(frame));
                     int const sourceFrame = layer.soundFrameAt(whole);
                     if (sourceFrame < 0)
@@ -117,7 +121,7 @@ void Timeline::paintCells(QPainter& p, TimelinePaintSpace const& space)
                 }
             } else {
                 p.setPen(QColor(220, 120, 100));
-                p.drawText(QRect(kHeaderWidth + 6, y, w - kHeaderWidth - 6, rh), Qt::AlignVCenter | Qt::AlignLeft,
+                p.drawText(QRect(header + 6, y, w - header - 6, rh), Qt::AlignVCenter | Qt::AlignLeft,
                            tr("sound file missing"));
             }
         }
@@ -125,12 +129,12 @@ void Timeline::paintCells(QPainter& p, TimelinePaintSpace const& space)
         if (!param && layer.showsSymbol() && m_waveforms) {
             if (std::shared_ptr<SoundData> const sound = symbolSound(layerIndex)) {
                 double const perPixel = double(SoundData::kRate) / scene.fps / cw;
-                int const left = std::max(kHeaderWidth, kHeaderWidth - sx);
-                int const right = std::min(w, kHeaderWidth + scene.frameCount() * cw - sx);
+                int const left = std::max(header, header - sx);
+                int const right = std::min(w, header + scene.frameCount() * cw - sx);
                 int const mid = y + rh / 2;
                 p.setPen(QColor(120, 200, 150, 170));
                 for (int x = left; x < right; x += 2) {
-                    qint64 const first = qint64((x - kHeaderWidth + sx) * perPixel);
+                    qint64 const first = qint64((x - header + sx) * perPixel);
                     if (first >= sound->frames())
                         break;
                     int const half = int(sound->peak(first, qint64(perPixel * 2) + 1) * (rh / 2 - 2) + 0.5);
@@ -146,13 +150,13 @@ void Timeline::paintCells(QPainter& p, TimelinePaintSpace const& space)
             lettering.setBold(true);
             p.save();
             p.setFont(lettering);
-            p.setClipRect(kHeaderWidth, y, w - kHeaderWidth, rh);
-            int const firstShown = std::max(0, sx / cw), lastShown = std::min(scene.frameCount() - 1, (sx + w - kHeaderWidth) / cw);
+            p.setClipRect(header, y, w - header, rh);
+            int const firstShown = std::max(0, sx / cw), lastShown = std::min(scene.frameCount() - 1, (sx + w - header) / cw);
             for (int f = firstShown; f <= lastShown; ++f) {
                 QChar const shape = layer.mouthAt(f);
                 if (shape.isNull() || shape == QLatin1Char('X'))
                     continue;
-                QRect const cell(kHeaderWidth + f * cw - sx, y, cw, rh);
+                QRect const cell(header + f * cw - sx, y, cw, rh);
                 p.setPen(QColor(20, 20, 20));
                 p.drawText(cell.translated(1, 1), Qt::AlignCenter, QString(shape));
                 p.setPen(QColor(255, 226, 160));
@@ -167,8 +171,8 @@ void Timeline::paintCells(QPainter& p, TimelinePaintSpace const& space)
                 int const to = layer.morphEnd(m);
                 if (to < 0)
                     continue;
-                int const x1 = kHeaderWidth + layer.morphs[m].from * cw - sx + cw / 2;
-                int const x2 = kHeaderWidth + to * cw - sx + cw / 2;
+                int const x1 = header + layer.morphs[m].from * cw - sx + cw / 2;
+                int const x2 = header + to * cw - sx + cw / 2;
                 int const my = y + 5;
                 p.setPen(QPen(morphColor, 2));
                 p.drawLine(x1, my, x2 - 2, my);
@@ -193,13 +197,13 @@ void Timeline::paintCells(QPainter& p, TimelinePaintSpace const& space)
                 QList<int> const keyed = controller.point ? controller.pointKeys.keys() : controller.keys.keys();
                 p.setPen(QPen(keyColor, 1));
                 for (int n = 0; n + 1 < keyed.size(); ++n)
-                    p.drawLine(kHeaderWidth + keyed[n] * cw - sx + cw / 2, ky, kHeaderWidth + keyed[n + 1] * cw - sx + cw / 2, ky);
+                    p.drawLine(header + keyed[n] * cw - sx + cw / 2, ky, header + keyed[n + 1] * cw - sx + cw / 2, ky);
                 p.setRenderHint(QPainter::Antialiasing, true);
                 p.setPen(QPen(QColor(40, 30, 10), 1));
                 p.setBrush(keyColor);
                 double const kd = std::clamp(cw / 2.0, 2.5, 4.5);
                 for (int frame : keyed) {
-                    double const x = kHeaderWidth + frame * cw - sx + cw / 2.0;
+                    double const x = header + frame * cw - sx + cw / 2.0;
                     QPolygonF diamond;
                     diamond << QPointF(x, ky - kd) << QPointF(x + kd, ky) << QPointF(x, ky + kd) << QPointF(x - kd, ky);
                     p.drawPolygon(diamond);
@@ -207,7 +211,7 @@ void Timeline::paintCells(QPainter& p, TimelinePaintSpace const& space)
                 p.setRenderHint(QPainter::Antialiasing, false);
             }
             p.setPen(line);
-            p.drawLine(kHeaderWidth, y + rh - 1, rowRight, y + rh - 1);
+            p.drawLine(header, y + rh - 1, rowRight, y + rh - 1);
             continue;
         }
         for (int k = 0; k < layer.keys.size(); ++k)
@@ -216,8 +220,8 @@ void Timeline::paintCells(QPainter& p, TimelinePaintSpace const& space)
         for (int n = 0; n + 1 < mine.size(); ++n) {
             Keyframe const& key = layer.keys[mine[n]];
             if (key.tween) {
-                int const x = kHeaderWidth + key.frame * cw - sx + cw / 2;
-                int const x2 = kHeaderWidth + layer.keys[mine[n + 1]].frame * cw - sx + cw / 2;
+                int const x = header + key.frame * cw - sx + cw / 2;
+                int const x2 = header + layer.keys[mine[n + 1]].frame * cw - sx + cw / 2;
                 p.setPen(QPen(keyColor, 1));
                 p.drawLine(x, ky, x2, ky);
             }
@@ -229,7 +233,7 @@ void Timeline::paintCells(QPainter& p, TimelinePaintSpace const& space)
         for (int k : std::as_const(mine)) {
             Keyframe const& key = layer.keys[k];
             p.setBrush(key.tween ? keyColor : stopColor);
-            double const x = kHeaderWidth + key.frame * cw - sx + cw / 2.0;
+            double const x = header + key.frame * cw - sx + cw / 2.0;
             // (On the layer's row, a keyframe that sets only some of the pose is drawn smaller.)
             double const size = !param && key.parts != Keyframe::AllParts ? kd * 0.6 : kd;
             QPolygonF diamond;
@@ -238,12 +242,12 @@ void Timeline::paintCells(QPainter& p, TimelinePaintSpace const& space)
         }
         p.setRenderHint(QPainter::Antialiasing, false);
         p.setPen(line);
-        p.drawLine(kHeaderWidth, y + rh - 1, rowRight, y + rh - 1);
+        p.drawLine(header, y + rh - 1, rowRight, y + rh - 1);
     }
     // the block selected: tinted, with a line round it
     if (int const row = rowOfLayer(m_layer); row >= 0 && m_extentRow >= 0) {
         int const r0 = std::min(row, m_extentRow), r1 = std::max(row, m_extentRow);
-        QRect const block(kHeaderWidth + selectionFirstFrame() * cw - sx, kRulerHeight + rowTop(r0) - sy,
+        QRect const block(header + selectionFirstFrame() * cw - sx, kRulerHeight + rowTop(r0) - sy,
                           (selectionLastFrame() - selectionFirstFrame() + 1) * cw, rowTop(r1) + rowHeight(r1) - rowTop(r0));
         p.fillRect(block, InterfaceColours::get("timelineSelection"));
         p.setPen(QPen(QColor(120, 220, 235), 1));
@@ -254,7 +258,7 @@ void Timeline::paintCells(QPainter& p, TimelinePaintSpace const& space)
     if (int const row = rowOfLayer(m_layer); m_moving && row >= 0 && (m_moveRows || m_moveFrames)) {
         int const r0 = (m_extentRow < 0 ? row : std::min(row, m_extentRow)) + m_moveRows;
         int const r1 = (m_extentRow < 0 ? row : std::max(row, m_extentRow)) + m_moveRows;
-        QRect const block(kHeaderWidth + (selectionFirstFrame() + m_moveFrames) * cw - sx, kRulerHeight + rowTop(r0) - sy,
+        QRect const block(header + (selectionFirstFrame() + m_moveFrames) * cw - sx, kRulerHeight + rowTop(r0) - sy,
                           (selectionLastFrame() - selectionFirstFrame() + 1) * cw, rowTop(r1) + rowHeight(r1) - rowTop(r0));
         p.setPen(QPen(Qt::white, 1, Qt::DashLine));
         p.setBrush(Qt::NoBrush);
@@ -262,7 +266,7 @@ void Timeline::paintCells(QPainter& p, TimelinePaintSpace const& space)
     }
     // the selected cell
     if (int const row = rowOfLayer(m_layer); row >= 0) {
-        int const x = kHeaderWidth + m_frame * cw - sx;
+        int const x = header + m_frame * cw - sx;
         int const y = kRulerHeight + rowTop(row) - sy;
         p.setPen(QPen(Qt::white, 1));
         p.setBrush(Qt::NoBrush);

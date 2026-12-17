@@ -219,6 +219,7 @@ signals:
     void templateDropped(QString const& path, int frame, bool onCells);
 
 protected:
+    bool viewportEvent(QEvent*) override;
     void paintEvent(QPaintEvent*) override;
     void resizeEvent(QResizeEvent*) override;
     void mousePressEvent(QMouseEvent*) override;
@@ -275,10 +276,14 @@ private:
     bool m_showSceneEnd = true;
     bool m_reduceIndent = false;
 
-    static constexpr int kHeaderWidth = 460;   // switches, name, parameters
+    static constexpr int kWideHeaderWidth = 460;   // switches, name, parameters
     static constexpr int kSwitchWidth = 16;
     static constexpr int kSwitches = 5 * kSwitchWidth + 6;   // where the names start
-    static constexpr int kParamWidth = 140;
+    static constexpr int kWideParamWidth = 140;
+    int headerWidth() const;
+    int parameterWidth() const;
+    int parameterStart() const { return headerWidth() - parameterWidth(); }
+    bool compactHeader() const { return headerWidth() != kWideHeaderWidth; }
     static constexpr int kRulerHeight = 20;
     static constexpr int kRowHeight = 20;
     static constexpr int kThumbRowHeight = 48;  // a row showing thumbnails

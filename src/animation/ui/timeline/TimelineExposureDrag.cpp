@@ -8,7 +8,7 @@
 bool Timeline::beginExposureDrag(QPoint pos)
 {
     int const row = rowAt(pos.y());
-    if (pos.x() < kHeaderWidth || row < 0 || isParamRow(row))
+    if (pos.x() < headerWidth() || row < 0 || isParamRow(row))
         return false;
     Scene const& scene = m_document->scene();
     int const l = m_rows[row];
@@ -46,7 +46,7 @@ void Timeline::moveExposureDrag(QPoint pos)
     if (m_exposureLayer < 0 || m_exposureLayer >= scene.layers.size() || !m_exposureBefore)
         return;
     // The exposure runs from its start to the frame under the pointer (at least its first frame).
-    int const last = std::clamp(frameAt(std::max(pos.x(), int(kHeaderWidth))), m_exposureStart, scene.frameCount() - 1);
+    int const last = std::clamp(frameAt(std::max(pos.x(), headerWidth())), m_exposureStart, scene.frameCount() - 1);
     int const drawing = m_exposureCells.value(m_exposureStart, Layer::kNoDrawing);
     int const through = std::max(last + 1, m_exposureEnd);
     QVector<int> cells = m_exposureCells;

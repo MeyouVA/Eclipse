@@ -58,7 +58,7 @@ void Timeline::paintThumbnails(QPainter& p, TimelinePaintSpace const& space, int
         quint64 const key = (quint64(quint32(layer.id)) << 32) | (quint64(quint32(d)) << 12) | quint64(size.width());
         if (!m_thumbnails.contains(key))
             m_thumbnails.insert(key, picture(scene, layer.drawings[d], size, m_thumbPattern));
-        int const x = kHeaderWidth + f * space.cw - space.sx + 2;
+        int const x = headerWidth() + f * space.cw - space.sx + 2;
         p.drawPixmap(x, y + 4, m_thumbnails.value(key));
         p.setPen(QColor(40, 40, 40));
         p.setBrush(Qt::NoBrush);

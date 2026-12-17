@@ -1,6 +1,7 @@
 // Eclipse - the Timeline: its rows, where things are in it, and following the scene.
 #include "animation/ui/timeline/Timeline.h"
 
+#include <QLineEdit>
 #include <QScrollBar>
 #include <QSlider>
 
@@ -206,9 +207,24 @@ int Timeline::rowAt(int y) const
     return row >= 0 && row < m_rows.size() ? row : -1;
 }
 
+int Timeline::headerWidth() const
+{
+    // Leave room for frames before spending width on the header's names and values. At the floor,
+    // keep the layer switches, editable values and row controls instead of squeezing their hit areas.
+    constexpr int rulerRoom = 88;
+    constexpr int minimumHeaderWidth = 210;
+    return std::clamp(viewport()->width() - rulerRoom, minimumHeaderWidth, kWideHeaderWidth);
+}
+
+int Timeline::parameterWidth() const
+{
+    constexpr int minimumValueWidth = 44;
+    return std::max(minimumValueWidth, kWideParamWidth - (kWideHeaderWidth - headerWidth()) / 2);
+}
+
 int Timeline::frameAt(int x) const
 {
-    return (x - kHeaderWidth + horizontalScrollBar()->value()) / m_cellWidth;
+    return (x - headerWidth() + horizontalScrollBar()->value()) / m_cellWidth;
 }
 
 QRect Timeline::cellRect(int layer, int frame) const
@@ -216,7 +232,7 @@ QRect Timeline::cellRect(int layer, int frame) const
     int const row = rowOfLayer(layer);
     if (row < 0)
         return QRect();
-    return QRect(kHeaderWidth + frame * m_cellWidth - horizontalScrollBar()->value(),
+    return QRect(headerWidth() + frame * m_cellWidth - horizontalScrollBar()->value(),
                  kRulerHeight + rowTop(row) - verticalScrollBar()->value(), m_cellWidth, rowHeight(row));
 }
 
@@ -243,7 +259,7 @@ QRect Timeline::nameRect(int layer) const
     int const row = rowOfLayer(layer);
     if (row < 0)
         return QRect();
-    return QRect(kSwitches, kRulerHeight + rowTop(row) - verticalScrollBar()->value(), kHeaderWidth - kParamWidth - kSwitches, kRowHeight);
+    return QRect(kSwitches, kRulerHeight + rowTop(row) - verticalScrollBar()->value(), parameterStart() - kSwitches, kRowHeight);
 }
 
 QRect Timeline::syncMarkRect(int layer) const
@@ -252,20 +268,24 @@ QRect Timeline::syncMarkRect(int layer) const
     QRect const name = nameRect(layer);
     if (name.isNull() || layer < 0 || layer >= scene.layers.size() || (scene.layers[layer].syncGroup == 0 && scene.layers[layer].cloneGroup == 0))
         return QRect();
-    return QRect(name.right() - 47, name.top() + (kRowHeight - 8) / 2, 14, 8);
+    int const inset = compactHeader() ? (scene.layers[layer].tagged ? 42 : 32) : 47;
+    return QRect(name.right() - inset, name.top() + (kRowHeight - 8) / 2, 14, 8);
 }
 
 QRect Timeline::headerButtonRect(HeaderButton which) const
 {
-    int const nameEnd = kHeaderWidth - kParamWidth;
-    return QRect(nameEnd - 56 + int(which) * 18, 3, 16, 16);
+    constexpr int buttons = 56;
+    // The buttons share the top row with, not over, the parameter column when names contract.
+    int const right = std::max(kSwitches + buttons, std::min(viewport()->width(),
+        std::max(parameterStart(), std::min(headerWidth(), 222))));
+    return QRect(right - buttons + int(which) * 18, 3, 16, 16);
 }
 
 QRect Timeline::sceneEndRect() const
 {
     if (!m_showSceneEnd)
         return QRect();
-    int const x = kHeaderWidth + m_document->scene().frameCount() * m_cellWidth - horizontalScrollBar()->value();
+    int const x = headerWidth() + m_document->scene().frameCount() * m_cellWidth - horizontalScrollBar()->value();
     return QRect(x - 4, 0, 9, kRulerHeight);
 }
 
@@ -276,8 +296,8 @@ QRect Timeline::markerRect(int marker) const
         return QRect();
     Scene::Marker const& m = scene.markers[marker];
     if (marker == m_dragMarker)     // shown where it is being dragged to
-        return QRect(kHeaderWidth + m_markerFrame * m_cellWidth - horizontalScrollBar()->value(), 0, m.length * m_cellWidth, 5);
-    return QRect(kHeaderWidth + m.frame * m_cellWidth - horizontalScrollBar()->value(), 0, m.length * m_cellWidth, 5);
+        return QRect(headerWidth() + m_markerFrame * m_cellWidth - horizontalScrollBar()->value(), 0, m.length * m_cellWidth, 5);
+    return QRect(headerWidth() + m.frame * m_cellWidth - horizontalScrollBar()->value(), 0, m.length * m_cellWidth, 5);
 }
 
 void Timeline::setCellWidth(int width)
@@ -318,8 +338,8 @@ QRect Timeline::onionHandleRect(bool before) const
 {
     int const sx = horizontalScrollBar()->value();
     if (before)
-        return QRect(kHeaderWidth + (m_frame - m_onionPrev) * m_cellWidth - sx - 3, kRulerHeight - 8, 7, 8);
-    return QRect(kHeaderWidth + (m_frame + m_onionNext + 1) * m_cellWidth - sx - 4, kRulerHeight - 8, 7, 8);
+        return QRect(headerWidth() + (m_frame - m_onionPrev) * m_cellWidth - sx - 3, kRulerHeight - 8, 7, 8);
+    return QRect(headerWidth() + (m_frame + m_onionNext + 1) * m_cellWidth - sx - 4, kRulerHeight - 8, 7, 8);
 }
 
 void Timeline::setShowWaveforms(bool on)
@@ -350,7 +370,7 @@ void Timeline::setCurrentCell(int layer, int frame)
 
     // Keep the current frame in view.
     int const x = frame * m_cellWidth;
-    int const visible = viewport()->width() - kHeaderWidth;
+    int const visible = std::max(1, viewport()->width() - headerWidth());
     QScrollBar* const h = horizontalScrollBar();
     if (x < h->value())
         h->setValue(x);
@@ -389,7 +409,7 @@ void Timeline::updateScrollBars()
     // The ruler runs on a little after the scene ends, so that its end can be dragged out.
     int const contentWidth = (scene.frameCount() + kPastEnd) * m_cellWidth;
     int const contentHeight = rowTop(int(m_rows.size()));
-    int const viewWidth = viewport()->width() - kHeaderWidth;
+    int const viewWidth = std::max(0, viewport()->width() - headerWidth());
     int const viewHeight = viewport()->height() - kRulerHeight;
     horizontalScrollBar()->setRange(0, std::max(0, contentWidth - viewWidth));
     horizontalScrollBar()->setPageStep(std::max(1, viewWidth));
@@ -402,6 +422,8 @@ void Timeline::updateScrollBars()
 void Timeline::resizeEvent(QResizeEvent*)
 {
     updateScrollBars();
+    if (m_entry)
+        m_entry->setGeometry(parameterValueRect(m_entryLayer, m_entryParam));
 }
 
 void Timeline::setShowSceneEnd(bool on)
@@ -418,5 +440,8 @@ void Timeline::setReduceIndentation(bool on)
 
 int Timeline::indentOf(int layer) const
 {
-    return std::min(m_document->scene().depth(layer), 6) * (m_reduceIndent ? 4 : 10);
+    // Nested layers still show their hierarchy without spending the entire compact name on indent.
+    int const room = parameterStart() - kSwitches - 28 - 22 - 24;
+    int const step = std::min(m_reduceIndent ? 4 : 10, std::max(1, room / 6));
+    return std::min(m_document->scene().depth(layer), 6) * step;
 }

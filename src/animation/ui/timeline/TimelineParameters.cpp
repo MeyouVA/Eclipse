@@ -88,7 +88,7 @@ QRect Timeline::parameterToggleRect(int layer) const
     int const row = rowOfLayer(layer);
     if (row < 0 || !hasParameters(layer))
         return QRect();
-    return QRect(kHeaderWidth - kParamWidth - 17, kRulerHeight + rowTop(row) - verticalScrollBar()->value() + 3, 14, 14);
+    return QRect(parameterStart() - 17, kRulerHeight + rowTop(row) - verticalScrollBar()->value() + 3, 14, 14);
 }
 
 QRect Timeline::parameterRowRect(int layer, Parameter which) const
@@ -98,7 +98,7 @@ QRect Timeline::parameterRowRect(int layer, Parameter which) const
         return QRect();
     for (int r = row + 1; r < m_rows.size() && m_rows[r] == layer && m_params[r] >= 0; ++r)
         if (m_params[r] == int(which))
-            return QRect(0, kRulerHeight + rowTop(r) - verticalScrollBar()->value(), kHeaderWidth, rowHeight(r));
+            return QRect(0, kRulerHeight + rowTop(r) - verticalScrollBar()->value(), headerWidth(), rowHeight(r));
     return QRect();
 }
 
@@ -153,7 +153,7 @@ QRect Timeline::parameterValueRect(int layer, Parameter which) const
     QRect const row = parameterRowRect(layer, which);
     if (row.isNull())
         return QRect();
-    return QRect(kHeaderWidth - kParamWidth + 3, row.y() + 1, kParamWidth - 7, kRowHeight - 3);
+    return QRect(parameterStart() + 3, row.y() + 1, parameterWidth() - 7, kRowHeight - 3);
 }
 
 int Timeline::drivenBy(int layer, Parameter which) const
