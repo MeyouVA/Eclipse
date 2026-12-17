@@ -5,6 +5,7 @@
 #include "actions/theme/InterfaceColours.h"
 #include <QFocusEvent>
 #include <QKeyEvent>
+#include <QLineEdit>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QSet>
@@ -277,7 +278,9 @@ void NodeView::keyPressEvent(QKeyEvent* event)
         case Qt::Key_Down: delta.setY(1); break;
         default: QWidget::keyPressEvent(event); return;
         }
-        movePickedNodes(delta * (event->modifiers() & Qt::ShiftModifier ? 10 : 1));
+        // Single-line Find can leave vertical arrows unhandled; they are not graph nudges.
+        if (!m_search || !m_search->hasFocus())
+            movePickedNodes(delta * (event->modifiers() & Qt::ShiftModifier ? 10 : 1));
     }
     event->accept();
 }
