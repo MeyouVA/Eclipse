@@ -15,6 +15,84 @@
 
 using namespace fill_shared;
 
+namespace {
+
+bool keepContourWithinOutline(Stroke& fitted, QPolygonF const& outline, int start, double tolerance)
+{
+    int const count = int(outline.size());
+    int const spans = int(fitted.points.size());
+    auto original = [&](int at) { return outline[(start + at + count) % count]; };
+    QVector<int> source;
+    source.reserve(spans + 1);
+    int next = 0;
+    for (StrokePoint const& point : std::as_const(fitted.points)) {
+        while (next < count && original(next) != point.pos)
+            ++next;
+        if (next == count)
+            return false;
+        source.push_back(next++);
+    }
+    source.push_back(count);
+
+    // Only a long gap in the source can leave a fitted span without enough points to constrain it.
+    double const reach = std::max(tolerance, 1e-4) + 1e-6;
+    QVector<double> lengths;
+    lengths.reserve(count);
+    for (int i = 0; i < count; ++i)
+        lengths.push_back(QLineF(original(i), original(i + 1)).length());
+    auto sparseEdge = [&](int index) {
+        int const edge = (index + count) % count;
+        double const nearby = std::max(lengths[(edge + count - 1) % count], lengths[(edge + 1) % count]);
+        return lengths[edge] > std::max(16.0 * reach, 4.0 * nearby);
+    };
+    QVector<bool> checkSpan(spans, false);
+    for (int i = 0; i < spans; ++i)
+        for (int edge = source[i] - 1; edge <= source[i + 1] && !checkSpan[i]; ++edge)
+            checkSpan[i] = sparseEdge(edge);
+    if (!checkSpan.contains(true))
+        return true;
+
+    QVector<bool> straighten(spans, false);
+    QVector<int> segmentOf;
+    QVector<StrokePoint> const samples = fitted.path(&segmentOf);
+    for (int i = 0; i < samples.size(); ++i) {
+        int const span = segmentOf[i];
+        if (!checkSpan[span] || straighten[span])
+            continue;
+        bool withinLimit = false;
+        for (int j = source[span]; j < source[span + 1] && !withinLimit; ++j)
+            withinLimit = distanceToSegment(samples[i].pos, original(j), original(j + 1)) <= reach;
+        straighten[span] = !withinLimit;
+    }
+    if (!straighten.contains(true))
+        return true;
+
+    // Keep the good curves and rebuild only inaccurate spans from their exact source edges.
+    QVector<StrokePoint> points;
+    points.reserve(count);
+    for (int i = 0; i < spans; ++i) {
+        StrokePoint point = fitted.points[i];
+        if (straighten[(i + spans - 1) % spans]) {
+            point.in = (original(source[i] - 1) - point.pos) / 3.0;
+            point.corner = true;
+        }
+        if (straighten[i]) {
+            point.out = (original(source[i] + 1) - point.pos) / 3.0;
+            point.corner = true;
+        }
+        points.push_back(point);
+        if (straighten[i])
+            for (int j = source[i] + 1; j < source[i + 1]; ++j) {
+                QPointF const p = original(j);
+                points.push_back({p, 1.0f, true, true, (original(j - 1) - p) / 3.0, (original(j + 1) - p) / 3.0});
+            }
+    }
+    fitted.points = std::move(points);
+    return true;
+}
+
+}  // namespace
+
 Stroke Fill::contourOf(QPolygonF const& polygon, double tolerance)
 {
     Stroke contour;
@@ -63,10 +141,10 @@ Stroke Fill::contourOf(QPolygonF const& polygon, double tolerance)
             first.in = -direction * inLength;
         }
     }
-    contour.points = open.points;
-    contour.curve = true;
-    contour.closed = true;
-    return contour;
+    open.closed = true;
+    if (!keepContourWithinOutline(open, ring, start, tolerance))
+        return contour;
+    return open;
 }
 
 Fill Fill::fromStroke(Stroke const& stroke, double tolerance)
