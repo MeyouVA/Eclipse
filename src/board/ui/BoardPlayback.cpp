@@ -4,7 +4,11 @@
 
 #include <cmath>
 
-BoardPlayback::BoardPlayback(BoardDocument* document, QObject* parent) : QObject(parent), m_document(document)
+BoardPlayback::BoardPlayback(BoardDocument* document, QObject* parent)
+    : BoardPlayback(document->project(), document->path(), parent) {}
+
+BoardPlayback::BoardPlayback(BoardProject const& project, QString const& path, QObject* parent)
+    : QObject(parent), m_project(project), m_path(path)
 {
     m_timer.setTimerType(Qt::PreciseTimer);
     m_timer.setInterval(4);
@@ -33,10 +37,10 @@ void BoardPlayback::toggle()
     }
     if (m_length <= 0)
         return;
-    auto const& project = m_document->project();
+    auto const& project = m_project;
     QString error;
     if (!project.sound.asset.isEmpty() && !project.sound.muted) {
-        m_sound = Sound::load(project.audioPath(m_document->path()), &error);
+        m_sound = Sound::load(project.audioPath(m_path), &error);
         if (!m_sound)
             emit message(tr("Could not preview the sound track: %1").arg(error));
     }
@@ -63,7 +67,7 @@ void BoardPlayback::stop()
 
 void BoardPlayback::advance()
 {
-    double const fps = m_document->project().fps;
+    double const fps = m_project.fps;
     qint64 const absolute = m_origin + qint64(double(m_clock.nsecsElapsed()) * fps / 1e9);
     if (absolute >= m_length && !m_loop) {
         m_frame = m_length - 1;
@@ -89,7 +93,7 @@ void BoardPlayback::startSound(int frame)
 {
     if (!m_sound || m_soundStarted)
         return;
-    auto const& project = m_document->project();
+    auto const& project = m_project;
     auto const& clip = project.sound;
     int const end = std::min(m_length, clip.start + clip.length);
     if (frame < clip.start || frame >= end)

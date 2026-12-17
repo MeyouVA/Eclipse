@@ -7,12 +7,14 @@
 #include <memory>
 
 class BoardDocument;
+struct BoardProject;
 struct SoundData;
 
 class BoardPlayback : public QObject {
     Q_OBJECT
 public:
     explicit BoardPlayback(BoardDocument* document, QObject* parent = nullptr);
+    BoardPlayback(BoardProject const& project, QString const& path, QObject* parent = nullptr);
     void setLength(int length);
     void seek(int frame, bool notify = true);
     void toggle();
@@ -29,7 +31,8 @@ signals:
 private:
     void advance();
     void startSound(int frame);
-    BoardDocument* m_document;
+    BoardProject const& m_project;
+    QString const& m_path;
     QTimer m_timer;
     QElapsedTimer m_clock;
     SoundPlayer m_player;

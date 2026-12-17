@@ -119,6 +119,8 @@ void BoardWindow::savePacked(QString const& destination)
 
 void BoardWindow::offerPackRecovery()
 {
+    if (auto* viewer = findChild<QDialog*>(QStringLiteral("BoardReadOnlyViewer")); viewer && viewer->isVisible())
+        return;
     auto const waiting = BoardPackCache::pending();
     for (auto const& entry : waiting) {
         if (QFileInfo(entry.projectFile) == QFileInfo(m_document.path()))

@@ -5,6 +5,7 @@
 #include "board/model/BoardPackCache.h"
 
 #include <QMainWindow>
+#include <optional>
 
 class ActionManager;
 class BoardCaptions;
@@ -26,6 +27,7 @@ class ECLIPSE_BOARD_UI_API BoardWindow : public QMainWindow {
 public:
     explicit BoardWindow(QWidget* parent = nullptr);
     bool openProject(QString const& path);
+    bool openProject(QString const& path, bool* viewed);
 
 protected:
     void closeEvent(QCloseEvent* event) override;
@@ -83,6 +85,7 @@ private slots:
     void collapseViews(QString const& region);
 
 private:
+    std::optional<bool> viewUnwritableProject(QString const& path);
     bool loadProject(QString const& path);
     bool loadPack(QString const& pack);
     bool settlePack(BoardPackCache::Entry* drop = nullptr);

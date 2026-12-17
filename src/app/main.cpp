@@ -80,8 +80,11 @@ int main(int argc, char** argv)
 
     if (storyboard) {
         BoardWindow window;
-        if (!path.isEmpty() && !window.openProject(path))
+        bool viewed = false;
+        if (!path.isEmpty() && !window.openProject(path, &viewed))
             return 1;
+        if (viewed)
+            return 0;
         QSettings(QStringLiteral("Eclipse"), QStringLiteral("Eclipse")).setValue(QStringLiteral("welcome/lastApp"), QStringLiteral("board"));
         window.show();
         return QApplication::exec();

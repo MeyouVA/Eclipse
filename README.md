@@ -40,6 +40,8 @@ To enable double-click opening in Windows Explorer, run `.\register_storyboard_f
 
 Move or copy the whole folder to keep its artwork and sound with the project. **File → Save and Pack** turns the board into a single `.ecbz` packed project, and **Back Up Storyboard** writes a dated ZIP copy.
 
+Projects in folders Eclipse cannot write to open in a View only player. You can navigate and play the saved board without changing its files or opening packed recovery data. A project already open in another editor is still locked.
+
 A packed project opens into a private cache. **Save** writes to the cache, and **Save and Pack** commits the cache to the `.ecbz` file. Closing asks you to pack any saved changes. If Eclipse stops before you pack, it offers to recover the cached changes at the next start. Only one editor can open a packed project at a time. **Save As** can also save to the packed type, and **Restore and Open Backup** unpacks a `.ecbz` or ZIP into a normal project folder.
 
 When you open an older single-file board, **Convert Project** updates the current `.ecb` in place and stores its artwork in the existing folder. If you choose **Open Original**, you can convert it later under **File → Project Management** or update it by saving.

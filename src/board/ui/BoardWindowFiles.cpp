@@ -14,6 +14,18 @@
 
 bool BoardWindow::openProject(QString const& path)
 {
+    return openProject(path, nullptr);
+}
+
+bool BoardWindow::openProject(QString const& path, bool* viewed)
+{
+    if (viewed)
+        *viewed = false;
+    if (auto const result = viewUnwritableProject(path)) {
+        if (viewed)
+            *viewed = *result;
+        return *result;
+    }
     BoardPackCache::Entry drop;
     if (!confirmDiscard() || !settlePack(&drop) || !loadProject(path))
         return false;
