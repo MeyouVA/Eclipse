@@ -59,7 +59,7 @@ bool apply(QApplication& app, QString const& resources, QString const& theme, QS
     palette.setColor(QPalette::Button, color("raised"));
     palette.setColor(QPalette::ButtonText, color("text"));
     palette.setColor(QPalette::Highlight, color("accent"));
-    palette.setColor(QPalette::HighlightedText, Qt::white);
+    palette.setColor(QPalette::HighlightedText, color("onAccent"));
     palette.setColor(QPalette::ToolTipBase, color("raised"));
     palette.setColor(QPalette::ToolTipText, color("text"));
     for (QPalette::ColorRole role : {QPalette::Text, QPalette::ButtonText, QPalette::WindowText})
@@ -72,9 +72,15 @@ bool apply(QApplication& app, QString const& resources, QString const& theme, QS
 QIcon icon(QString const& resources, QString const& name)
 {
     QString const path = resources + QStringLiteral("/icons/") + name + QStringLiteral(".svg");
-    if (!QFile::exists(path))
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
         return QIcon();
-    QSvgRenderer renderer(path);
+    QByteArray svg = file.readAll();
+    // Only the neutral outline changes on light surfaces; keep the coloured details.
+    QPalette const palette = QApplication::palette();
+    if (palette.window().color().lightness() > palette.windowText().color().lightness())
+        svg.replace("#d6d8dc", palette.windowText().color().name().toLatin1());
+    QSvgRenderer renderer(svg);
     if (!renderer.isValid())
         return QIcon();
     QIcon icon;

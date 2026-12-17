@@ -58,8 +58,9 @@ public:
         auto const layers = index.data(layerNamesRole).toStringList();
         for (int i = 0; i < std::min(5, int(layers.size())); ++i) {
             QRect const cell(art.right() + 2, art.top() + i * 24, 18, 23);
-            painter->fillRect(cell, selected && i == 0 ? option.palette.highlight() : option.palette.button());
-            painter->setPen(option.palette.windowText().color());
+            bool const active = selected && i == 0;
+            painter->fillRect(cell, active ? option.palette.highlight() : option.palette.button());
+            painter->setPen((active ? option.palette.highlightedText() : option.palette.buttonText()).color());
             painter->drawText(cell, Qt::AlignCenter, option.fontMetrics.elidedText(layers[i], Qt::ElideRight, cell.width()));
         }
         painter->restore();

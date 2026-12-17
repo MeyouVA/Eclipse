@@ -1,4 +1,4 @@
-/* Eclipse - the one stylesheet.  $[name] is replaced by the value of the theme in use
+/* Eclipse - theme variables are replaced with the colours of the active theme
    (see dark.vars). */
 
 QWidget {
@@ -30,8 +30,8 @@ QMenu::item {
     padding: 4px 26px 4px 8px;
 }
 QMenu::item:selected {
-    background-color: $[accent];
-    color: white;
+    background-color: $[accentSoft];
+    color: $[textStrong];
 }
 QMenu::item:disabled {
     color: $[textDim];
@@ -58,7 +58,6 @@ QToolBar {
     border-top: 1px solid $[border];
 }
 #CameraStatusBar QToolButton {
-    color: $[textDim];
     padding: 1px 6px;
 }
 #CameraStatusBar QToolButton::menu-indicator {
@@ -66,8 +65,11 @@ QToolBar {
     subcontrol-origin: padding;
 }
 /* Tool Properties: the name of the tool over its settings. */
-#ToolProperties QLabel#ToolTitle, #ToolProperties QLabel#NoOptions {
-    color: $[textDim];
+#ToolProperties QLabel#ToolTitle:enabled {
+    color: $[textStrong];
+}
+#ToolProperties QLabel#NoOptions:enabled {
+    color: $[textMuted];
 }
 /* The Colour view: the palettes, then the colours of the one chosen, dark like a light box. */
 QListWidget#ColourList, QListWidget#PaletteList {
@@ -82,7 +84,6 @@ QListWidget#ColourList, QListWidget#PaletteList {
     border-left: 1px solid $[border];
 }
 #CameraStatusBar QLabel {
-    color: $[textDim];
     padding: 0 6px;
 }
 QToolBar::separator:horizontal {
@@ -104,11 +105,11 @@ QToolButton {
 QToolButton:hover {
     background-color: $[hover];
 }
-QToolButton:pressed {
+QToolButton:pressed, QToolButton:checked:enabled {
+    color: $[textStrong];
     background-color: $[accentSoft];
 }
-QToolButton:checked {
-    background-color: $[accentSoft];
+QToolButton:checked, QToolButton:focus {
     border: 1px solid $[accent];
 }
 
@@ -120,25 +121,28 @@ QToolButton:checked {
 #ViewTitleBar QToolButton {
     background: transparent;
     border: none;
-    color: $[textDim];
+    color: $[textMuted];
     padding: 0;
 }
 #ViewTitleBar QToolButton:hover {
-    color: white;
+    color: $[textStrong];
 }
 #ViewTitleBar QToolButton#ViewTab {
     background-color: $[panel];
-    color: $[textDim];
+    color: $[textMuted];
     border: 1px solid $[border];
     border-bottom: none;
     padding: 1px 6px;
 }
 #ViewTitleBar QToolButton#ViewTab[current="true"] {
     background-color: $[raised];
-    color: white;
+    color: $[textStrong];
+    border-top: 2px solid $[accent];
+    padding-top: 0;
 }
 #ViewTitleBar QToolButton#ViewTab:hover {
     background-color: $[hover];
+    color: $[textStrong];
 }
 /* The tabs Qt itself puts over views that share a panel are not shown: the strip has them. */
 QMainWindow > QTabBar {
@@ -163,7 +167,7 @@ QMainWindow::separator:hover {
 }
 QTabBar::tab {
     background-color: $[window];
-    color: $[textDim];
+    color: $[textMuted];
     padding: 4px 12px;
     border: 1px solid $[border];
     border-bottom: none;
@@ -171,11 +175,12 @@ QTabBar::tab {
 }
 QTabBar::tab:selected {
     background-color: $[panel];
-    color: $[text];
+    color: $[textStrong];
     border-top: 2px solid $[accent];
 }
 QTabBar::tab:hover:!selected {
     background-color: $[hover];
+    color: $[textStrong];
 }
 
 /* ---- fields ---- */
@@ -186,6 +191,7 @@ QLineEdit, QComboBox, QKeySequenceEdit {
     border-radius: 2px;
     padding: 2px 4px;
     selection-background-color: $[accent];
+    selection-color: $[onAccent];
 }
 QLineEdit:focus, QComboBox:focus {
     border: 1px solid $[accent];
@@ -194,6 +200,7 @@ QComboBox QAbstractItemView {
     background-color: $[panel];
     border: 1px solid $[border];
     selection-background-color: $[accent];
+    selection-color: $[onAccent];
 }
 QPushButton {
     background-color: $[raised];
@@ -204,7 +211,7 @@ QPushButton {
 QPushButton:hover {
     background-color: $[hover];
 }
-QPushButton:pressed, QPushButton:default {
+QPushButton:focus, QPushButton:pressed, QPushButton:default {
     border: 1px solid $[accent];
 }
 
@@ -220,7 +227,7 @@ QScrollArea#ViewScroll, QScrollArea#ViewScroll > QWidget {
 }
 QListWidget::item:selected, QTreeWidget::item:selected {
     background-color: $[accentSoft];
-    color: white;
+    color: $[textStrong];
 }
 QHeaderView::section {
     background-color: $[panel];
