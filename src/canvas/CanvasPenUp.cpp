@@ -163,17 +163,48 @@ void Canvas::commitPenStroke(Stroke const& drawn, double tolerance)
                     return;
             }
             if (m_autoFlatten) {
+                // Only the part of the stroke allowed by the mask may cut into earlier paint.
+                QVector<Fill> const clipped = maskShape.isEmpty() ? QVector<Fill>() : mine;
+                QVector<QPolygonF> cut = shape.outlines;
+                if (!clipped.isEmpty()) {
+                    cut.clear();
+                    for (Fill const& piece : clipped)
+                        cut += piece.outlines;
+                }
+                auto overlapsStroke = [&](Fill const& under) {
+                    if (clipped.isEmpty())
+                        return under.overlaps(shape);
+                    for (Fill const& piece : clipped)
+                        if (under.overlaps(piece))
+                            return true;
+                    return false;
+                };
                 QVector<Fill> kept;
                 for (Fill const& under : std::as_const(art.fills)) {
-                    if (under.locked || !under.overlaps(shape)) {
+                    if (under.locked || !overlapsStroke(under)) {
                         kept.push_back(under);
                     } else if (under.swatch == shape.swatch && under.color == shape.color && under.texture == shape.texture
                                && (shape.texture == 0 || (!shape.textureAdditive && under.textureAmount == shape.textureAmount && under.textureCrisp == shape.textureCrisp
                                                            && under.textureLow == shape.textureLow && under.textureHigh == shape.textureHigh
                                                            && under.textureScale == shape.textureScale && under.textureAligned == shape.textureAligned))) {
-                        for (Fill& piece : mine)
-                            if (piece.mergeWith(under, fine))
+                        int merged = -1;
+                        for (int i = 0; i < mine.size(); ++i)
+                            if (mine[i].mergeWith(under, fine)) {
+                                merged = i;
                                 break;
+                            }
+                        if (merged < 0) {
+                            kept.push_back(under);
+                        } else if (!clipped.isEmpty()) {
+                            // Earlier paint can join two islands of the clipped stroke.
+                            for (int i = int(mine.size()) - 1; i >= 0; --i) {
+                                if (i == merged || !mine[merged].mergeWith(mine.at(i), fine))
+                                    continue;
+                                mine.removeAt(i);
+                                if (i < merged)
+                                    --merged;
+                            }
+                        }
                     } else if (!m_drawBehind && shape.textureAdditive && shape.texture != 0 && under.swatch == shape.swatch && under.color == shape.color) {
                         kept.push_back(under);      // Additive: the paint under it stays whole, the new grain built up on it
                     } else if (m_drawBehind) {
@@ -183,7 +214,7 @@ void Canvas::commitPenStroke(Stroke const& drawn, double tolerance)
                             left += piece.minus(under.outlines, fine);
                         mine = left;
                     } else {
-                        kept += under.minus(shape.outlines, fine);
+                        kept += under.minus(cut, fine);
                     }
                 }
                 art.fills = kept;
