@@ -26,26 +26,80 @@ struct OutlineLine {
     QPointF offset;
 };
 
-QVector<OutlineLine> outlineLines(QString const& text, QFont font, int alignment, double spacing, int kerning, double indent)
+enum class Justification { Placed, Legacy };
+
+QVector<OutlineLine> outlineLines(QString const& text, QFont font, int alignment, double spacing, int kerning, double indent,
+                                  Justification mode = Justification::Placed)
 {
     // Use the same shaped lines to create text and to identify the outlines when breaking it apart.
     font.setLetterSpacing(QFont::PercentageSpacing, kerning);
     QFontMetricsF const metrics(font);
     QStringList const lines = text.split(QLatin1Char('\n'));
+    bool const justify = alignment == 3 && mode == Justification::Placed;
+    double const firstIndent = alignment == 0 || alignment == 3 ? indent : 0.0;
+    struct Width {
+        QString words;
+        double advance = 0.0;
+        double leftPadding = 0.0;
+    };
+    QVector<Width> measured;
+    measured.reserve(lines.size());
     double widest = 0.0;
-    for (QString const& line : lines)
-        widest = std::max(widest, metrics.horizontalAdvance(line));
+    for (qsizetype i = 0; i < lines.size(); ++i) {
+        QString const& line = lines[i];
+        Width row{line};
+        if (justify) {
+            // A line's visual leading blanks keep their own width, but its trailing blanks do not
+            // set the right margin. Keep the original string in the editable text.
+            qsizetype first = 0, last = line.size();
+            while (first < last && line[first] == QLatin1Char(' '))
+                ++first;
+            while (last > first && line[last - 1] == QLatin1Char(' '))
+                --last;
+            if (first != 0 || last != line.size()) {
+                row.words = line.mid(first, last - first);
+                if (!row.words.isEmpty()) {
+                    QString const padding = row.words.isRightToLeft() ? line.sliced(last) : line.first(first);
+                    row.leftPadding = metrics.horizontalAdvance(padding);
+                }
+            }
+        }
+        row.advance = metrics.horizontalAdvance(row.words);
+        if (!justify || !row.words.isEmpty())
+            widest = std::max(widest, row.advance + row.leftPadding + (justify && i == 0 ? firstIndent : 0.0));
+        measured.push_back(std::move(row));
+    }
+
+    QFont unit = font;
+    unit.setWordSpacing(font.wordSpacing() + 1.0);
+    QFontMetricsF const withExtraSpace(unit);
     QVector<OutlineLine> result;
     result.reserve(lines.size());
-    for (int i = 0; i < lines.size(); ++i) {
-        double const wide = metrics.horizontalAdvance(lines[i]);
-        double const shift = (alignment == 1 ? -wide / 2.0 : alignment == 2 ? -wide : 0.0) + (i == 0 && (alignment == 0 || alignment == 3) ? indent : 0.0);
+    for (qsizetype i = 0; i < lines.size(); ++i) {
+        Width const& row = measured[i];
+        double shift = (alignment == 1 ? -row.advance / 2.0 : alignment == 2 ? -row.advance : 0.0) + (i == 0 ? firstIndent : 0.0);
+        QString words = lines[i];
         QFont set = font;
-        // Justified: every line but the last is spread, between its words, to the width of the widest.
-        int const gaps = int(lines[i].trimmed().count(QChar(0x20)));
-        if (alignment == 3 && i + 1 < lines.size() && gaps > 0 && widest > wide)
-            set.setWordSpacing((widest - wide) / gaps);
-        result.push_back({lines[i], set, QPointF(shift, i * metrics.lineSpacing() * spacing)});
+        if (alignment == 3 && i + 1 < lines.size()) {
+            if (justify) {
+                double const slack = widest - (shift + row.leftPadding + row.advance);
+                if (slack > 0.0 && row.words.contains(QLatin1Char(' '))) {
+                    // Qt adds word spacing to the gap between words, not to every space in a run.
+                    double const gaps = withExtraSpace.horizontalAdvance(row.words) - row.advance;
+                    if (gaps > 0.0) {
+                        set.setWordSpacing(font.wordSpacing() + slack / gaps);
+                        shift += row.leftPadding;
+                        words = row.words;
+                    }
+                }
+            } else {
+                // Older saved outlines were placed using the unindented advance and raw space count.
+                int const gaps = int(words.trimmed().count(QLatin1Char(' ')));
+                if (gaps > 0 && widest > row.advance)
+                    set.setWordSpacing((widest - row.advance) / gaps);
+            }
+        }
+        result.push_back({std::move(words), set, QPointF(shift, i * metrics.lineSpacing() * spacing)});
     }
     return result;
 }
@@ -217,26 +271,19 @@ void Canvas::addText(QPointF layerPos, QString const& text)
 
 namespace canvas_text {
 
-QVector<Fill> shapedPieces(Fill const& fill)
+namespace {
+
+QVector<Fill> textAsContour(Fill const& fill)
 {
-    if (fill.outlines.isEmpty() || fill.text.isEmpty())
-        return {};
-    auto toContour = [&] {
-        auto pieces = fill.pieces({int(fill.outlines.size())});
-        pieces.front().giveContours(0.5);
-        return pieces;
-    };
-    // A previously separated grapheme may have been shaped by adjacent letters. Keep its rings together
-    // when turning it into a contour, even if it would have had a different shape on its own.
-    QTextBoundaryFinder graphemes(QTextBoundaryFinder::Grapheme, fill.text);
-    if (graphemes.toNextBoundary() == fill.text.size())
-        return toContour();
-    QFont font;
-    if (!font.fromString(fill.textFont) || QFontInfo(font).family().isEmpty())
-        return {};
+    auto pieces = fill.pieces({int(fill.outlines.size())});
+    pieces.front().giveContours(0.5);
+    return pieces;
+}
+
+QVector<Fill> attributeOutlines(Fill const& fill, QVector<OutlineLine> const& lines)
+{
     QVector<ShapedPart> parts;
     qsizetype size = 0;
-    auto const lines = outlineLines(fill.text, font, fill.textAlign, fill.textSpacing, fill.textKerning, fill.textIndent);
     for (OutlineLine const& line : lines)
         for (ShapedPart& part : shapedParts(line)) {
             size += part.outlines.size();
@@ -245,7 +292,7 @@ QVector<Fill> shapedPieces(Fill const& fill)
     if (size != fill.outlines.size())
         return {};
     if (parts.size() == 1)
-        return toContour();
+        return textAsContour(fill);
 
     // Attribute the contours the user already has, never redraw them from the font. If a font has changed
     // or cannot reproduce those outlines, the caller still has the existing fallback.
@@ -345,6 +392,34 @@ QVector<Fill> shapedPieces(Fill const& fill)
             return {};
     }
     return made;
+}
+
+}  // namespace
+
+QVector<Fill> shapedPieces(Fill const& fill)
+{
+    if (fill.outlines.isEmpty() || fill.text.isEmpty())
+        return {};
+    // A previously separated grapheme may have been shaped by adjacent letters. Keep its rings together
+    // when turning it into a contour, even if it would have had a different shape on its own.
+    QTextBoundaryFinder graphemes(QTextBoundaryFinder::Grapheme, fill.text);
+    if (graphemes.toNextBoundary() == fill.text.size())
+        return textAsContour(fill);
+    QFont font;
+    if (!font.fromString(fill.textFont) || QFontInfo(font).family().isEmpty())
+        return {};
+    auto const lines = outlineLines(fill.text, font, fill.textAlign, fill.textSpacing, fill.textKerning, fill.textIndent);
+    auto parts = attributeOutlines(fill, lines);
+    if (!parts.isEmpty() || fill.textAlign != 3 || lines.size() < 2)
+        return parts;
+
+    // Files already store their outlines. Recognize an older justified layout without moving its points.
+    auto const legacy = outlineLines(fill.text, font, fill.textAlign, fill.textSpacing, fill.textKerning, fill.textIndent, Justification::Legacy);
+    if (std::equal(lines.cbegin(), lines.cend(), legacy.cbegin(), [](OutlineLine const& a, OutlineLine const& b) {
+            return a.text == b.text && a.offset == b.offset && a.font.wordSpacing() == b.font.wordSpacing();
+        }))
+        return {};
+    return attributeOutlines(fill, legacy);
 }
 
 }  // namespace canvas_text
