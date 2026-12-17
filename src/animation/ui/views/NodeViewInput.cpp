@@ -32,8 +32,9 @@ void NodeView::paintView(QPainter& p)
     p.setRenderHint(QPainter::Antialiasing, true);
     paintEmptyHint(p);
     paintBackdrops(p);
+    ConnectionDrop drop;
     if (graphMode())
-        paintGraphMode(p);
+        drop = paintGraphMode(p);
     else
         paintLayerMode(p);
     if (m_drag == DragCut) {
@@ -41,8 +42,11 @@ void NodeView::paintView(QPainter& p)
         p.setPen(QPen(QColor(240, 80, 70), 1.6, Qt::DashLine));
         p.drawLine(m_pressPos, m_dragNow);
     }
-    if (!m_printing && !m_inLens)
+    if (!m_printing && !m_inLens) {
         paintMagnifier(p);
+        if (drop.replaces)
+            paintWireReplacement(p, drop.tip);
+    }
 }
 
 void NodeView::paintLayerMode(QPainter& p)

@@ -11,6 +11,7 @@ void NodeView::clearConnectionDrag()
         m_drag = DragNone;
     m_unplugged = -1;
     m_wireReverse = false;
+    m_replacementAnnounced = false;
     m_pegFrom = m_pegChild = 0;
 }
 
@@ -100,8 +101,13 @@ NodeView::ConnectionDrop NodeView::connectionDrop(QPointF at) const
     drop.cable = m_wireReverse ? GraphCable{to, slot, m_wireFrom, m_wireFromPort} : GraphCable{m_wireFrom, m_wireFromPort, to, slot};
     drop.reason = connectionError(drop.cable, drop.grow);
     drop.action = drop.reason.isEmpty() ? ConnectionDrop::Connect : ConnectionDrop::Reject;
-    if (drop.action == ConnectionDrop::Connect)
+    if (drop.action == ConnectionDrop::Connect) {
         drop.tip = m_wireReverse ? graphOutPort(to, slot) : drop.grow ? graphNodeRect(to).center() : graphInPort(to, slot);
+        // Under the same four-pixel threshold as graphRelease, this is still a port click.
+        if (pin.node && !m_wireReverse && QLineF(m_pressPos, at).length() >= 4.0)
+            if (GraphCable const* const previous = g.into(to, slot))
+                drop.replaces = *previous != drop.cable;
+    }
     return drop;
 }
 

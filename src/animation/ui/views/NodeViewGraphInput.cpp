@@ -1,6 +1,7 @@
 // Eclipse - the Node View's graph: the mouse - press, drag, release, double click, right-click menu.
 #include "animation/ui/views/NodeView.h"
 
+#include <QAccessible>
 #include <QCheckBox>
 #include "animation/ui/panels/ColourEditor.h"
 #include <QComboBox>
@@ -118,6 +119,14 @@ void NodeView::graphMove(QMouseEvent* event)
         m_pan += now - m_dragNow;
     else if (m_drag == DragGraphNode)
         m_moved = m_moved || (now - m_pressPos).manhattanLength() >= 4.0;
+    if (m_drag == DragWire && now != m_dragNow && QAccessible::isActive()) {
+        bool const replacing = connectionDrop(now).replaces;
+        if (replacing && !m_replacementAnnounced) {
+            QAccessibleAnnouncementEvent announcement(this, tr("Release to replace the existing wire."));
+            QAccessible::updateAccessibility(&announcement);
+        }
+        m_replacementAnnounced = replacing;
+    }
     m_dragNow = now;
     if (m_drag == DragBox)
         updateBoxSelection();

@@ -440,6 +440,7 @@ private:
     int m_graphCable = -1;
     int m_wireFrom = 0, m_wireFromPort = 0;     // a cable being pulled out of this output
     bool m_wireReverse = false;
+    bool m_replacementAnnounced = false;
     int m_unplugged = -1;                       // a cable taken off an input to be plugged in elsewhere (its place)
     QVector<int> m_graphPicked;                 // the nodes picked together
     int m_pegFrom = 0, m_pegChild = 0;          // a parenting cable pulled out of this node (taken off this child)
@@ -460,6 +461,7 @@ private:
         QPointF tip;                       // widget position where the preview ends
         GraphCable cable;
         bool grow = false;                 // picture drop onto a full multi-input body
+        bool replaces = false;             // an input's different existing wire will be replaced
         int parent = -1, child = -1, oldChild = -1;    // transform drop: layer indices
         QString reason;
     };
@@ -475,7 +477,8 @@ private:
     bool pictureless(GraphNode const& node) const;
     QString graphNodeName(GraphNode const& node) const;
     QRectF graphPathRect() const;
-    void paintGraphMode(QPainter& p);
+    ConnectionDrop paintGraphMode(QPainter& p);
+    void paintWireReplacement(QPainter& p, QPointF at);
     void graphPress(QMouseEvent* event);
     void graphMove(QMouseEvent* event);
     void graphRelease(QMouseEvent* event);

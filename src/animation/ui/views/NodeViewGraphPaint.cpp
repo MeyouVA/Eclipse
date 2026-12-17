@@ -23,6 +23,7 @@
 #include <QPainterPath>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QRegion>
 #include <QSet>
 #include <QSpinBox>
 
@@ -42,6 +43,8 @@
 #include <QTableWidget>
 
 namespace {
+
+QColor const wireSelection(255, 220, 90);
 
 // Which effects take a colour, and which can be turned inside out.
 bool takesColour(Effect::Type t)
@@ -501,11 +504,11 @@ QString NodeView::graphPortName(GraphNode const& n, int port, bool input) const
     return tr("Input %1").arg(port + 1);
 }
 
-void NodeView::paintGraphMode(QPainter& p)
+NodeView::ConnectionDrop NodeView::paintGraphMode(QPainter& p)
 {
     Scene const& scene = m_document->scene();
     NodeGraph const& g = scene.graph;
-    QColor const imageCable = InterfaceColours::get("nodeImageCable"), picked(255, 220, 90);
+    QColor const imageCable = InterfaceColours::get("nodeImageCable"), picked = wireSelection;
     auto cable = [&](QPointF from, QPointF to, QColor const& color, double width) {
         QVector<QPointF> const pts = cablePoints(from, to);
         p.setPen(QPen(color, width));
@@ -694,7 +697,7 @@ void NodeView::paintGraphMode(QPainter& p)
         }
     }
     paintThumbnails(p);
-    if (wiring && drop.action != ConnectionDrop::None) {
+    if (wiring && drop.action != ConnectionDrop::None && (!drop.replaces || m_printing || m_inLens)) {
         // Ring: snapped. Plus: a port will be added. Minus: detach. Cross: incompatible.
         QPointF const at = drop.tip;
         p.save();
@@ -717,7 +720,7 @@ void NodeView::paintGraphMode(QPainter& p)
         p.restore();
     }
     if (m_printing || m_inLens)
-        return;
+        return drop;
     // The map in the corner: the nodes of this level as small blocks, and what the view shows as a frame.
     if (QRectF const map = visibleNavigatorRect(); !map.isEmpty()) {
         p.setFont(this->font());
@@ -753,4 +756,49 @@ void NodeView::paintGraphMode(QPainter& p)
         p.setPen(QColor(245, 245, 245));
         p.drawText(path.adjusted(8, 0, -8, 0), Qt::AlignVCenter | Qt::AlignLeft, QStringLiteral("\u2191  ") + tr("Top") + QStringLiteral(" / ") + names.join(QStringLiteral(" / ")));
     }
+    return drop;
+}
+
+void NodeView::paintWireReplacement(QPainter& p, QPointF at)
+{
+    QRectF const graph(0.0, 0.0, width(), m_navigation->geometry().top());
+    QRectF const path = graphPathRect(), map = visibleNavigatorRect();
+    if (!graph.contains(at) || path.contains(at) || map.contains(at))
+        return;
+
+    p.save();
+    p.setClipRegion(QRegion(graph.toAlignedRect()) - path.toAlignedRect() - map.toAlignedRect(), Qt::IntersectClip);
+    p.setBrush(Qt::NoBrush);
+    QPolygonF const warning = {at + QPointF(0, -8), at + QPointF(8, 0), at + QPointF(0, 8), at + QPointF(-8, 0)};
+    auto marker = [&](QColor const& color, double width) {
+        p.setPen(QPen(color, width, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.drawPolygon(warning);
+        p.drawLine(at + QPointF(0, -3), at);
+        p.drawPoint(at + QPointF(0, 3));
+    };
+    marker(InterfaceColours::get("nodeDark"), 4.0);
+    marker(wireSelection, 2.0);
+
+    p.setFont(font());
+    QString const text = tr("Replace wire");
+    QSizeF const size(p.fontMetrics().horizontalAdvance(text) + 12.0, p.fontMetrics().height() + 6.0);
+    QRectF const room = graph.adjusted(4, 4, -4, -4);
+    if (room.width() >= size.width() && room.height() >= size.height()) {
+        double const x = std::clamp(at.x() - size.width() / 2, room.left(), room.right() - size.width());
+        double const y = std::clamp(at.y() - size.height() / 2, room.top(), room.bottom() - size.height());
+        QPointF const places[] = {{at.x() + 11, y}, {at.x() - 11 - size.width(), y},
+                                 {x, at.y() - 11 - size.height()}, {x, at.y() + 11}};
+        for (QPointF const origin : places) {
+            QRectF const tag(origin, size);
+            if (!room.contains(tag) || tag.intersects(path) || tag.intersects(map))
+                continue;
+            QColor const ink = palette().color(QPalette::ToolTipText);
+            p.setBrush(palette().color(QPalette::ToolTipBase));
+            p.setPen(ink);
+            p.drawRoundedRect(tag, 3, 3);
+            p.drawText(tag, Qt::AlignCenter | Qt::TextSingleLine, text);
+            break;
+        }
+    }
+    p.restore();
 }
