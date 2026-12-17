@@ -1,6 +1,7 @@
 #include "launcher/BoardWelcomePage.h"
 #include "launcher/WelcomeDialog.h"
 #include "launcher/BoardFormatPicker.h"
+#include "launcher/WelcomeLayout.h"
 #include "actions/theme/AppSettings.h"
 #include "board/model/BoardProject.h"
 
@@ -24,6 +25,8 @@ BoardWelcomePage::BoardWelcomePage(QString const& resources, QWidget* parent) : 
 {
     auto* create = new QGroupBox(tr("Create a New Project"), this);
     auto* form = new QGridLayout(create);
+    form->setContentsMargins(12, 14, 12, 12);
+    form->setVerticalSpacing(8);
     auto row = [create, form](int index, QString const& text, QWidget* widget, Qt::Alignment alignment = {}) {
         auto* label = new QLabel(text, create);
         label->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
@@ -45,7 +48,9 @@ BoardWelcomePage::BoardWelcomePage(QString const& resources, QWidget* parent) : 
     m_directory->setText(settings().value(QStringLiteral("board/welcome/directory"), QDir::toNativeSeparators(documents)).toString());
     m_directory->setCursorPosition(0);
     m_title = field("BoardProjectTitle", 4096);
+    m_title->setPlaceholderText(tr("Optional"));
     m_subtitle = field("BoardProjectSubtitle", 4096);
+    m_subtitle->setPlaceholderText(tr("Optional"));
 
     auto* browse = new QPushButton(tr("Browse..."), create);
     browse->setAutoDefault(false);
@@ -61,8 +66,7 @@ BoardWelcomePage::BoardWelcomePage(QString const& resources, QWidget* parent) : 
     auto* createButton = new QPushButton(tr("Create Project"), create);
     createButton->setObjectName(QStringLiteral("CreateBoardProject"));
     row(0, tr("Project Name:"), m_name);
-    form->addWidget(createButton, 0, 2);
-    row(1, tr("Directory:"), m_directory);
+    row(1, tr("Location:"), m_directory);
     form->addWidget(browse, 1, 2);
     row(2, tr("Title:"), m_title);
     row(3, tr("Subtitle:"), m_subtitle);
@@ -70,14 +74,21 @@ BoardWelcomePage::BoardWelcomePage(QString const& resources, QWidget* parent) : 
     row(5, tr("Width:"), m_format->width(), Qt::AlignLeft);
     row(6, tr("Height:"), m_format->height(), Qt::AlignLeft);
     row(7, tr("Frame Rate:"), m_format->fps(), Qt::AlignLeft);
+    row(8, tr("Aspect Ratio:"), m_format->aspect(), Qt::AlignLeft);
+    auto* const locationHint = new QLabel(tr("Eclipse creates a project folder in the selected location."), create);
+    locationHint->setWordWrap(true);
+    form->addWidget(locationHint, 9, 0, 1, 3);
+    form->addWidget(createButton, 10, 0, 1, 3, Qt::AlignRight);
     form->setColumnStretch(1, 1);
-    form->setRowStretch(8, 1);
     connect(createButton, &QPushButton::clicked, this, &BoardWelcomePage::createProject);
 
     auto* recentBox = new QGroupBox(tr("Recent Projects"), this);
     auto* recentLayout = new QVBoxLayout(recentBox);
+    recentLayout->setContentsMargins(12, 14, 12, 12);
+    recentLayout->setSpacing(8);
     auto* recent = new QListWidget(recentBox);
     recent->setObjectName(QStringLiteral("RecentBoardProjects"));
+    recent->setAccessibleName(tr("Recent projects"));
     recent->setFrameShape(QFrame::NoFrame);
     recent->setMinimumWidth(170);
     for (QString const& path : settings().value(QStringLiteral("board/recentProjects")).toStringList()) {
@@ -87,9 +98,11 @@ BoardWelcomePage::BoardWelcomePage(QString const& resources, QWidget* parent) : 
         item->setData(Qt::UserRole, path);
         item->setToolTip(QDir::toNativeSeparators(path));
     }
-    if (recent->count() == 0)
-        (new QListWidgetItem(tr("No project opened recently"), recent))->setFlags(Qt::NoItemFlags);
-    recentLayout->addWidget(recent, 1);
+    auto* const empty = new QLabel(tr("Recently opened projects will appear here."), recentBox);
+    empty->setObjectName(QStringLiteral("WelcomeBoardRecentEmpty"));
+    empty->setWordWrap(true);
+    empty->setVisible(recent->count() == 0);
+    recent->setVisible(recent->count() != 0);
     connect(recent, &QListWidget::itemActivated, this, [this](QListWidgetItem* item) {
         openProject(item->data(Qt::UserRole).toString());
     });
@@ -97,16 +110,19 @@ BoardWelcomePage::BoardWelcomePage(QString const& resources, QWidget* parent) : 
     auto* open = new QPushButton(tr("Open Project..."), recentBox);
     open->setObjectName(QStringLiteral("OpenBoardProject"));
     open->setAutoDefault(false);
-    recentLayout->addWidget(open, 0, Qt::AlignRight);
+    recentLayout->addWidget(open, 0, Qt::AlignLeft);
+    recentLayout->addWidget(empty);
+    recentLayout->addWidget(recent);
     connect(open, &QPushButton::clicked, this, [this] {
         openProject(QFileDialog::getOpenFileName(this, tr("Open Project"), m_directory->text(),
                                                 tr("Eclipse Storyboard (*.ecb *.ecbz)")));
     });
 
-    auto* layout = new QHBoxLayout(this);
-    layout->setContentsMargins(8, 8, 8, 0);
-    layout->addWidget(create, 1);
-    layout->addWidget(recentBox);
+    auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    WelcomeLayout::addCards(layout, this, create, recentBox, "WelcomeStoryboardContent");
+    QWidget::setTabOrder({m_name, m_directory, browse, m_title, m_subtitle});
+    QWidget::setTabOrder({m_format->fps(), createButton, open, recent});
 }
 
 void BoardWelcomePage::createProject()

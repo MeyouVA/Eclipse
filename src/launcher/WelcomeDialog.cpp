@@ -1,5 +1,6 @@
 #include "launcher/WelcomeDialog.h"
 #include "launcher/BoardWelcomePage.h"
+#include "launcher/WelcomeLayout.h"
 #include "actions/config/ConfigFile.h"
 #include "actions/theme/AppSettings.h"
 
@@ -142,15 +143,21 @@ WelcomeDialog::WelcomeDialog(QString const& resourceDirectory, Mode mode, QWidge
     m_size = new QComboBox(createBox);
     m_size->setObjectName(QStringLiteral("CameraSize"));
     m_size->setMaxVisibleItems(10);
+    m_size->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_size->setMinimumContentsLength(18);
     QToolButton* const add = new QToolButton(createBox);
     add->setObjectName(QStringLiteral("AddResolution"));
     add->setText(QStringLiteral("+"));
     add->setAutoRaise(true);
+    add->setFocusPolicy(Qt::StrongFocus);
+    add->setAccessibleName(tr("Add a custom camera size"));
     add->setToolTip(tr("Make a camera size of your own."));
     m_remove = new QToolButton(createBox);
     m_remove->setObjectName(QStringLiteral("RemoveResolution"));
     m_remove->setText(QString(QChar(0x2212)));
     m_remove->setAutoRaise(true);
+    m_remove->setFocusPolicy(Qt::StrongFocus);
+    m_remove->setAccessibleName(tr("Remove the selected custom camera size"));
     m_remove->setToolTip(tr("Remove this camera size. Only the ones you made can be removed."));
     m_width = readOnly("Width");
     m_height = readOnly("Height");
@@ -163,61 +170,72 @@ WelcomeDialog::WelcomeDialog(QString const& resourceDirectory, Mode mode, QWidge
     sizeButtons->addStretch(1);
 
     QGridLayout* const grid = new QGridLayout(createBox);
-    auto label = [&](QString const& text, int row) {
+    grid->setContentsMargins(12, 14, 12, 12);
+    grid->setVerticalSpacing(8);
+    auto label = [&](QString const& text, int row, QWidget* field) {
         QLabel* const l = new QLabel(text, createBox);
         l->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        l->setBuddy(field);
         grid->addWidget(l, row, 0);
     };
-    label(tr("Name:"), 0);
-    grid->addWidget(m_name, 0, 1);
-    grid->addWidget(createButton, 0, 2);
-    label(tr("Location:"), 1);
+    label(tr("Name:"), 0, m_name);
+    grid->addWidget(m_name, 0, 1, 1, 2);
+    label(tr("Location:"), 1, m_location);
     grid->addWidget(m_location, 1, 1);
     grid->addWidget(browseButton, 1, 2);
-    label(tr("Camera Size:"), 2);
+    label(tr("Camera Size:"), 2, m_size);
     grid->addWidget(m_size, 2, 1);
     grid->addLayout(sizeButtons, 2, 2);
-    label(tr("Width:"), 3);
+    label(tr("Width:"), 3, m_width);
     grid->addWidget(m_width, 3, 1, Qt::AlignLeft);
-    label(tr("Height:"), 4);
+    label(tr("Height:"), 4, m_height);
     grid->addWidget(m_height, 4, 1, Qt::AlignLeft);
-    label(tr("Frame Rate:"), 5);
+    label(tr("Frame Rate:"), 5, m_fps);
     grid->addWidget(m_fps, 5, 1, Qt::AlignLeft);
-    label(tr("Field of View:"), 6);
+    label(tr("Field of View:"), 6, m_fov);
     grid->addWidget(m_fov, 6, 1, Qt::AlignLeft);
-    grid->setRowStretch(7, 1);
+    auto* const locationHint = new QLabel(tr("Eclipse creates a scene folder in the selected location."), createBox);
+    locationHint->setWordWrap(true);
+    grid->addWidget(locationHint, 7, 0, 1, 3);
+    grid->addWidget(createButton, 8, 0, 1, 3, Qt::AlignRight);
     grid->setColumnStretch(1, 1);
 
     // ---- a scene there already is ----
-    QGroupBox* const openBox = new QGroupBox(tr("Open a Scene"), animation);
+    QGroupBox* const openBox = new QGroupBox(tr("Recent Scenes"), animation);
     m_recent = new QListWidget(openBox);
     m_recent->setObjectName(QStringLiteral("RecentScenes"));
+    m_recent->setAccessibleName(tr("Recent scenes"));
     m_recent->setFrameShape(QFrame::NoFrame);
     m_recent->setMinimumWidth(170);
     for (QString const& path : settings().value(QStringLiteral("recentFiles")).toStringList()) {
-        if (!QFileInfo::exists(path))
+        QFileInfo const file(path);
+        if (!file.isFile())
             continue;
-        QListWidgetItem* const item = new QListWidgetItem(QFileInfo(path).completeBaseName(), m_recent);
+        QListWidgetItem* const item = new QListWidgetItem(file.completeBaseName(), m_recent);
         item->setData(Qt::UserRole, path);
         item->setToolTip(QDir::toNativeSeparators(path));
     }
-    if (m_recent->count() == 0) {
-        QListWidgetItem* const none = new QListWidgetItem(tr("No scene opened recently"), m_recent);
-        none->setFlags(Qt::NoItemFlags);
-    }
-    QPushButton* const openButton = new QPushButton(tr("Open..."), openBox);
+    auto* const empty = new QLabel(tr("Recently opened scenes will appear here."), openBox);
+    empty->setObjectName(QStringLiteral("WelcomeSceneRecentEmpty"));
+    empty->setWordWrap(true);
+    empty->setVisible(m_recent->count() == 0);
+    m_recent->setVisible(m_recent->count() != 0);
+    QPushButton* const openButton = new QPushButton(tr("Open Scene..."), openBox);
     openButton->setObjectName(QStringLiteral("OpenScene"));
     openButton->setAutoDefault(false);
     browseButton->setAutoDefault(false);
     QVBoxLayout* const openLayout = new QVBoxLayout(openBox);
-    openLayout->addWidget(m_recent, 1);
-    openLayout->addWidget(openButton, 0, Qt::AlignRight);
+    openLayout->setContentsMargins(12, 14, 12, 12);
+    openLayout->setSpacing(8);
+    openLayout->addWidget(openButton, 0, Qt::AlignLeft);
+    openLayout->addWidget(empty);
+    openLayout->addWidget(m_recent);
 
     // ---- help ----
     QGroupBox* const helpBox = new QGroupBox(tr("Get Help"), openBox);
     helpBox->setObjectName(QStringLiteral("WelcomeHelp"));
     QVBoxLayout* const helpLayout = new QVBoxLayout(helpBox);
-    QLabel* const question = new QLabel(tr("Have a question? We're here to help."), helpBox);
+    QLabel* const question = new QLabel(tr("Learn how to make your first scene."), helpBox);
     question->setWordWrap(true);
     helpLayout->addWidget(question);
     QHBoxLayout* const helpButtons = new QHBoxLayout;
@@ -248,19 +266,23 @@ WelcomeDialog::WelcomeDialog(QString const& resourceDirectory, Mode mode, QWidge
     }
     openLayout->addWidget(helpBox);
 
-    QHBoxLayout* const boxes = new QHBoxLayout;
-    boxes->setContentsMargins(8, 8, 8, 0);
-    boxes->addWidget(createBox, 1);
-    boxes->addWidget(openBox);
     if (newSceneOnly) {
         setWindowTitle(tr("New Scene"));
         openBox->hide();
-        boxes->setContentsMargins(8, 8, 8, 8);
+        auto* const form = new QVBoxLayout;
+        form->setContentsMargins(12, 12, 12, 12);
+        form->addWidget(createBox, 0, Qt::AlignTop);
+        all->addLayout(form, 1);
+    } else {
+        auto* const page = tabs ? new QVBoxLayout(animation) : all;
+        if (tabs)
+            page->setContentsMargins(0, 0, 0, 0);
+        WelcomeLayout::addCards(page, animation, createBox, openBox, "WelcomeAnimationContent");
     }
-    if (tabs)
-        animation->setLayout(boxes);
-    else
-        all->addLayout(boxes, 1);
+
+    QWidget::setTabOrder({m_name, m_location, browseButton, m_size, add, m_remove, createButton});
+    if (!newSceneOnly)
+        QWidget::setTabOrder({createButton, openButton, m_recent});
 
     QString defaultName;
     m_resolutions = resolutions(m_resources, &defaultName);
