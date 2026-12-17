@@ -4,6 +4,7 @@
 #include "actions/theme/InterfaceColours.h"
 
 #include <QPainter>
+#include <QPalette>
 
 #include <functional>
 
@@ -14,19 +15,36 @@
 
 using namespace timeline_paint_headers_shared;
 
+namespace {
+QFont rulerNumberFont(QFont font)
+{
+    font.setPixelSize(12);
+    font.setWeight(QFont::DemiBold);
+    return font;
+}
+}
+
 // The ruler: frame numbers, markers, the onion skin, the playback range, the scene's ends, the playhead.
 void Timeline::paintRuler(QPainter& p, TimelinePaintSpace const& space)
 {
     [[maybe_unused]] auto const& [scene, w, h, sx, sy, cw, frames, sceneEndX, firstFrame, lastFrame, bg, rowA, rowB, line, text, dim, exposed, exposedCurrent, currentRow, playhead, headerBg] = space;
+    if (w <= kHeaderWidth)
+        return;
     p.save();
     p.setClipRect(kHeaderWidth, 0, w - kHeaderWidth, h);
-    p.fillRect(kHeaderWidth, 0, w - kHeaderWidth, kRulerHeight, QColor(22, 22, 22));
+    QPalette const colours = palette();
+    QColor const ink = colours.text().color(), base = colours.base().color();
+    bool const light = base.lightness() > ink.lightness();
+    QColor const scenePaper = light ? base : colours.alternateBase().color();
+    QColor const tailPaper = light ? mixed(base, ink, 0.14) : base;
+    QColor const sceneInk = light ? ink : ink.lighter(114);
+    QColor const tailInk = mixed(tailPaper, ink, 0.82);
+    p.fillRect(kHeaderWidth, 0, w - kHeaderWidth, kRulerHeight, tailPaper);
     if (sceneEndX > kHeaderWidth)
-        p.fillRect(kHeaderWidth, 0, std::min(w, sceneEndX) - kHeaderWidth, kRulerHeight, QColor(98, 98, 98));
-    QFont small = font();
-    small.setPointSizeF(std::max(6.5, small.pointSizeF() - 1.5));
-    p.setFont(small);
+        p.fillRect(kHeaderWidth, 0, std::min(w, sceneEndX) - kHeaderWidth, kRulerHeight, scenePaper);
+    p.setFont(rulerNumberFont(font()));
     int const step = cw >= 14 ? 5 : cw >= 7 ? 10 : 20;
+    int const numberWidth = step * cw - 2;
     int const lastTick = (sx + w - kHeaderWidth) / cw;
     for (int f = firstFrame; f <= lastTick; ++f) {
         int const x = kHeaderWidth + f * cw - sx;
@@ -34,13 +52,24 @@ void Timeline::paintRuler(QPainter& p, TimelinePaintSpace const& space)
         bool const major = (f + 1) % step == 0;
         if (cw < 6 && !major && (f + 1) % 2)
             continue;  // too close together: every other one
-        p.setPen(inScene ? QColor(40, 40, 40) : QColor(150, 150, 150));
-        p.drawLine(x + cw / 2, major ? kRulerHeight - 9 : kRulerHeight - 5, x + cw / 2, kRulerHeight - 2);
+        QColor const paper = inScene ? scenePaper : tailPaper;
+        QColor const numberInk = inScene ? sceneInk : tailInk;
+        p.setPen(mixed(paper, numberInk, major ? 0.68 : 0.42));
+        p.drawLine(x + cw / 2, major ? kRulerHeight - 7 : kRulerHeight - 4, x + cw / 2, kRulerHeight - 2);
         if (major) {
-            p.setPen(inScene ? QColor(20, 20, 20) : QColor(200, 200, 200));
-            p.drawText(QRect(x + cw / 2 - 20, 1, 40, 12), Qt::AlignHCenter | Qt::AlignTop, QString::number(f + 1));
+            p.setPen(numberInk);
+            p.drawText(QRect(x + cw / 2 - numberWidth / 2, 0, numberWidth, kRulerHeight - 7),
+                       Qt::AlignCenter, QString::number(f + 1));
         }
     }
+    // Put the playhead behind the marker, playback and onion controls, away from the number row.
+    int const px = kHeaderWidth + m_frame * cw - sx;
+    QColor tint = playhead;
+    tint.setAlpha(75);
+    p.fillRect(px, kRulerHeight - 7, std::max(2, cw - 1), 7, tint);
+    p.fillRect(px, kRulerHeight - 2, std::max(2, cw - 1), 2, playhead);
+    p.setPen(playhead);
+    p.drawLine(px + cw / 2, kRulerHeight, px + cw / 2, h);
     // Scene markers: a band of their colour along the top, and the name where there is room.
     for (int i = 0; i < scene.markers.size(); ++i) {
         QRect const band = markerRect(i);
@@ -96,13 +125,7 @@ void Timeline::paintRuler(QPainter& p, TimelinePaintSpace const& space)
     bracket(kHeaderWidth - sx + 1, +1);
     if (m_showSceneEnd)
         bracket(sceneEndX, -1);
-    // playhead
-    int const px = kHeaderWidth + m_frame * cw - sx;
-    p.fillRect(px, 0, std::max(2, cw - 1), kRulerHeight, QColor(playhead.red(), playhead.green(), playhead.blue(), 150));
-    p.setPen(playhead);
-    p.drawLine(px + cw / 2, kRulerHeight, px + cw / 2, h);
     p.restore();
-
 }
 
 // The layer headers: the switches, names, parameters, and where a dragged layer would go.
@@ -175,8 +198,32 @@ void Timeline::paintHeaders(QPainter& p, TimelinePaintSpace const& space)
         QFont label = font();
         label.setPointSizeF(std::max(6.5, label.pointSizeF() - 1.0));
         p.setFont(label);
-        p.drawText(QRect(kSwitches + 14, 0, 80, kRulerHeight), Qt::AlignVCenter | Qt::AlignLeft, tr("Layers"));
+        int const layersX = kSwitches + 14;
+        QString const layers = tr("Layers");
+        p.drawText(QRect(layersX, 0, 80, kRulerHeight), Qt::AlignVCenter | Qt::AlignLeft, layers);
         p.drawText(QRect(nameEnd + 6, 0, kParamWidth - 6, kRulerHeight), Qt::AlignVCenter | Qt::AlignLeft, tr("Parameters"));
+        // Keep the number in the fixed header: it is still in view after scrolling or toolbar overflow,
+        // and cannot overlap the scene's ruler targets or the layer buttons.
+        int const badgeLeft = layersX + std::min(80, p.fontMetrics().horizontalAdvance(layers)) + 7;
+        int const badgeRight = std::min(w - 4, headerButtonRect(AddLayer).left() - 6);
+        p.setFont(rulerNumberFont(font()));
+        QString const number = QString::number(m_frame + 1);
+        QString current = tr("Frame %1").arg(number);
+        QFontMetrics const badgeFont = p.fontMetrics();
+        constexpr int badgePadding = 14;
+        if (badgeFont.horizontalAdvance(current) + badgePadding > badgeRight - badgeLeft)
+            current = number;
+        int const badgeWidth = badgeFont.horizontalAdvance(current) + badgePadding;
+        if (badgeWidth <= badgeRight - badgeLeft) {
+            QRect const badge(badgeRight - badgeWidth, 2, badgeWidth, kRulerHeight - 4);
+            QPalette const colours = palette();
+            p.setPen(Qt::NoPen);
+            p.setBrush(colours.base());
+            p.drawRoundedRect(badge, 3, 3);
+            p.fillRect(badge.x() + 3, badge.y() + 3, 2, badge.height() - 6, playhead);
+            p.setPen(colours.text().color());
+            p.drawText(badge.adjusted(8, 0, -5, 0), Qt::AlignCenter, current);
+        }
         p.setFont(font());
         // + (add a layer), - (delete), and a peg.
         p.setPen(QPen(text, 1.6));
