@@ -17,6 +17,17 @@
 #include <QWindow>
 #include <QActionGroup>
 
+#include <algorithm>
+#include <utility>
+
+namespace {
+bool isNormalWindow(QWidget const& window)
+{
+    return window.isWindow()
+        && !(window.windowState() & (Qt::WindowMaximized | Qt::WindowMinimized | Qt::WindowFullScreen));
+}
+}
+
 BoardWindow::BoardWindow(QWidget* parent) : QMainWindow(parent), m_actions(new ActionManager(this))
 {
     setObjectName(QStringLiteral("BoardWindow"));
@@ -148,23 +159,57 @@ QRect BoardWindow::availableClientArea() const
     return target && isWindow() ? target->availableGeometry().marginsRemoved(handle->frameMargins()) : QRect();
 }
 
+void BoardWindow::fitRestoredWindow()
+{
+    if (!isVisible() || !isNormalWindow(*this))
+        return;
+    QRect const work = availableClientArea();
+    if (!work.isValid())
+        return;
+
+    // Leave already usable clients alone, even if some window trim is clipped.
+    QSize const minimum = minimumSize().expandedTo(minimumSizeHint());
+    QRect const shown(geometry().topLeft(), size().expandedTo(minimum));
+    if (shown.bottom() <= screen()->availableGeometry().bottom() || minimum.boundedTo(work.size()) != minimum)
+        return;
+
+    // Keep the restored size if a move alone is enough. Otherwise shrink only
+    // the dimensions that cannot fit, then move as little as the work area allows.
+    QSize const fitted = shown.size().boundedTo(work.size());
+    int const x = std::clamp(shown.x(), work.left(), work.right() - fitted.width() + 1);
+    int const y = std::clamp(shown.y(), work.top(), work.bottom() - fitted.height() + 1);
+    setGeometry(x, y, fitted.width(), fitted.height());
+}
+
 void BoardWindow::showEvent(QShowEvent* event)
 {
     if (auto* handle = windowHandle())
         connect(handle, &QWindow::screenChanged, this, &BoardWindow::updateCaptionHeaderForWorkArea, Qt::UniqueConnection);
     updateCaptionHeaderForWorkArea();
-    if (m_fitInitialWindow) {
-        m_fitInitialWindow = false;
-        if (isWindow() && !(windowState() & (Qt::WindowMaximized | Qt::WindowMinimized | Qt::WindowFullScreen))) {
-            // Use real frame margins on first show. Never resize a restored window.
+    auto const source = std::exchange(m_initialGeometry, InitialGeometry::Handled);
+    if (isNormalWindow(*this)) {
+        if (source == InitialGeometry::Default) {
             QRect const work = availableClientArea();
             QSize const fitted = size().boundedTo(work.size());
             if (work.isValid() && fitted != size())
                 resize(fitted);
+        } else if (source == InitialGeometry::Restored) {
+            m_initialGeometry = InitialGeometry::AwaitingPaint;
         }
     }
     QMainWindow::showEvent(event);
     sizeDefaultLayoutSoon();
+}
+
+void BoardWindow::paintEvent(QPaintEvent* event)
+{
+    QMainWindow::paintEvent(event);
+    if (m_initialGeometry == InitialGeometry::AwaitingPaint) {
+        m_initialGeometry = InitialGeometry::Handled;
+        // Restored dock tabs and the status bar may not have their final size
+        // hints at showEvent. Fit once after their first layout and paint.
+        QTimer::singleShot(0, this, &BoardWindow::fitRestoredWindow);
+    }
 }
 
 void BoardWindow::resizeEvent(QResizeEvent* event)

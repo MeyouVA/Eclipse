@@ -32,6 +32,7 @@ public:
 protected:
     void closeEvent(QCloseEvent* event) override;
     void showEvent(QShowEvent* event) override;
+    void paintEvent(QPaintEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
 
 private slots:
@@ -114,6 +115,7 @@ private:
     void sizeReferenceLayout();
     void sizeDefaultLayoutSoon();
     QRect availableClientArea() const;
+    void fitRestoredWindow();
     void updateCaptionHeaderForWorkArea();
     void setCaptionHeaderCompact(bool compact);
     void loadWorkspaceSettings();
@@ -179,7 +181,8 @@ private:
     bool m_customPanelNames = false;
     bool m_exporting = false;
     bool m_sizeDefaultOnMaximize = false;
-    bool m_fitInitialWindow = false;
+    enum class InitialGeometry : unsigned char { Default, Restored, AwaitingPaint, Handled };
+    InitialGeometry m_initialGeometry = InitialGeometry::Default;
     bool m_compactHorizontalHeader = false;
     QString m_workspace = QStringLiteral("horizontal");
     QPair<int, int> m_selected{-1, -1};

@@ -29,7 +29,8 @@ void BoardWindow::loadWorkspaceSettings()
     m_defaultLayout = saveState(layoutVersion);
     QSettings prefs = settings();
     prefs.beginGroup(QStringLiteral("board/workspace"));
-    m_fitInitialWindow = !restoreGeometry(prefs.value(QStringLiteral("geometry")).toByteArray());
+    bool const restored = restoreGeometry(prefs.value(QStringLiteral("geometry")).toByteArray());
+    m_initialGeometry = restored ? InitialGeometry::Restored : InitialGeometry::Default;
     QString const last = prefs.value(QStringLiteral("active")).toString();
     if (workspaceIds.contains(last))
         m_workspace = last;
