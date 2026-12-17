@@ -117,8 +117,8 @@ private:
     bool saveWorkspaceSettings();
     bool restoreWorkspacePreview(bool restoreStageView = true);
     void syncWorkspacePreviewAction();
-    void loadWorkspace();
-    void applyWorkspacePreset();
+    void loadWorkspace(bool startingUp = false);
+    void applyWorkspacePreset(bool resetDockLayout = true);
     void applyPreferences();
     int defaultPanelFrames(double fps) const;
     void refreshWorkspace();

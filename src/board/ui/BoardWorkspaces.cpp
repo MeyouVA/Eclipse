@@ -31,7 +31,7 @@ void BoardWindow::loadWorkspaceSettings()
     QString const last = prefs.value(QStringLiteral("active")).toString();
     if (workspaceIds.contains(last))
         m_workspace = last;
-    loadWorkspace();
+    loadWorkspace(true);
 }
 
 bool BoardWindow::saveWorkspaceSettings()
@@ -90,15 +90,33 @@ void BoardWindow::switchWorkspace(QString const& name)
     settings().setValue(QStringLiteral("board/workspace/active"), name);
 }
 
-void BoardWindow::loadWorkspace()
+void BoardWindow::loadWorkspace(bool startingUp)
 {
-    applyWorkspacePreset();
     QSettings prefs = settings();
     prefs.beginGroup(QStringLiteral("board/workspace"));
     auto const fallback = m_workspace == QLatin1String("horizontal") ? prefs.value(QStringLiteral("layout")) : QVariant();
     QString const preset = workspaceKey(m_workspace);
-    auto const state = prefs.value(preset + QStringLiteral("/layout"), fallback).toByteArray();
-    if (restoreState(state, layoutVersion)) {
+    QByteArray state = prefs.value(preset + QStringLiteral("/layout"), fallback).toByteArray();
+    if (startingUp && !state.isEmpty()) {
+        // Check the stream with Qt itself before it can touch the startup
+        // docks. An empty layout uses placeholders for unfamiliar dock names.
+        QMainWindow check;
+        check.setAttribute(Qt::WA_DontShowOnScreen);
+        check.setDockOptions(dockOptions());
+        for (Qt::DockWidgetArea const area : {Qt::LeftDockWidgetArea, Qt::RightDockWidgetArea,
+                                             Qt::TopDockWidgetArea, Qt::BottomDockWidgetArea})
+            check.setTabPosition(area, tabPosition(area));
+        if (!check.restoreState(state, layoutVersion))
+            state.clear();
+    }
+    // The new window already has the base docks. Don't queue a second restore
+    // before moving those docks for Overview or installing a saved layout.
+    bool const useFreshDocks = startingUp && (!state.isEmpty() || m_workspace == QLatin1String("overview"));
+    applyWorkspacePreset(!useFreshDocks);
+    QByteArray const initialPreset = startingUp && !state.isEmpty() ? saveState(layoutVersion) : QByteArray();
+    int const initialInspector = m_inspectorTabs->currentIndex();
+    bool const initialVertical = m_thumbnails->flow() == QListView::TopToBottom;
+    if (!state.isEmpty() && restoreState(state, layoutVersion)) {
         m_sizeDefaultOnMaximize = false;
         int const tab = prefs.value(preset + QStringLiteral("/inspector"), m_inspectorTabs->currentIndex()).toInt();
         m_inspectorTabs->setCurrentIndex(std::clamp(tab, 0, m_inspectorTabs->count() - 1));
@@ -128,6 +146,14 @@ void BoardWindow::loadWorkspace()
         m_collapsedBottom = restoreCollapsed(QStringLiteral("bottom"), false);
         m_actions->setChecked(QStringLiteral("BoardCollapseSide"), !m_collapsedSide.docks.isEmpty());
         m_actions->setChecked(QStringLiteral("BoardCollapseBottom"), !m_collapsedBottom.docks.isEmpty());
+    } else if (!initialPreset.isEmpty()) {
+        // A failed read can have touched individual docks. Return to the
+        // already assembled preset without re-docking it after a restore.
+        if (saveState(layoutVersion) != initialPreset)
+            restoreState(initialPreset, layoutVersion);
+        m_inspectorTabs->setCurrentIndex(initialInspector);
+        if ((m_thumbnails->flow() == QListView::TopToBottom) != initialVertical)
+            m_thumbnails->setVertical(initialVertical);
     }
     syncViewActions();
 }
@@ -213,11 +239,12 @@ void BoardWindow::syncWorkspacePreviewAction()
                                           : tr("Try this workspace's defaults without saving a layout"));
 }
 
-void BoardWindow::applyWorkspacePreset()
+void BoardWindow::applyWorkspacePreset(bool resetDockLayout)
 {
     bool const overview = m_workspace == QLatin1String("overview");
     clearCollapsed();
-    restoreState(m_defaultLayout, layoutVersion);
+    if (resetDockLayout)
+        restoreState(m_defaultLayout, layoutVersion);
     m_thumbnails->setOverview(overview);
     m_timeline->setOverviewRail(false);
     m_captions->setCompactHeader(m_workspace == QLatin1String("timeline"));
