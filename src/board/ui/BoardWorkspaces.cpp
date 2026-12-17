@@ -1,10 +1,16 @@
 #include "board/ui/BoardWindow.h"
+#include "board/ui/BoardCaptions.h"
 #include "board/ui/BoardStage.h"
 #include "board/ui/BoardThumbnails.h"
+#include "board/ui/BoardTimeline.h"
 #include "actions/manager/ActionManager.h"
 #include "actions/theme/AppSettings.h"
 
 #include <QDockWidget>
+#include <QLayout>
+#include <QStatusBar>
+#include <QStyle>
+#include <QTabBar>
 #include <QTabWidget>
 
 namespace {
@@ -80,6 +86,8 @@ void BoardWindow::applyWorkspacePreset()
     clearCollapsed();
     restoreState(m_defaultLayout, layoutVersion);
     m_thumbnails->setOverview(overview);
+    m_timeline->setOverviewRail(false);
+    m_captions->setCompactHeader(m_workspace == QLatin1String("timeline"));
     m_stage->show();
     revealView(QStringLiteral("captions"), false);
     revealView(QStringLiteral("thumbnails"), false);
@@ -108,16 +116,39 @@ void BoardWindow::applyWorkspacePreset()
 
 void BoardWindow::sizeReferenceLayout()
 {
+    auto titleHeight = [](QDockWidget const* dock) {
+        if (auto const* title = dock->titleBarWidget())
+            return title->sizeHint().height();
+        return dock->style()->pixelMetric(QStyle::PM_TitleBarHeight, nullptr, dock);
+    };
+    int const timelineTitle = titleHeight(m_timelineDock);
+    int const dockTabHeight = m_inspectorTabs->tabBar()->sizeHint().height();
     if (m_workspace == QLatin1String("overview")) {
         resizeDocks({m_thumbnailDock, m_captionDock}, {width() * 69 / 100, width() * 31 / 100}, Qt::Horizontal);
+        int const available = height() - m_stage->y() - statusBar()->sizeHint().height()
+            - style()->pixelMetric(QStyle::PM_DockWidgetSeparatorExtent, nullptr, this);
+        int const normalRail = m_thumbnails->minimumHeight() + timelineTitle + dockTabHeight;
+        int const twoRows = m_thumbnails->minimumHeight() + m_thumbnails->gridSize().height()
+            + titleHeight(m_thumbnailDock);
+        bool const compact = available - normalRail < twoRows;
+        m_timeline->setOverviewRail(compact);
+        int const rail = compact ? m_timeline->minimumHeight() + timelineTitle : normalRail;
+        resizeDocks({m_thumbnailDock, m_timelineDock}, {std::max(1, available - rail), rail}, Qt::Vertical);
         return;
     }
     int const percent = m_workspace == QLatin1String("vertical") || m_workspace == QLatin1String("timeline") ? 25 : 31;
     resizeDocks({m_layerDock, m_captionDock}, {width() * 18 / 100, width() * percent / 100}, Qt::Horizontal);
     if (m_workspace == QLatin1String("vertical"))
         resizeDocks({m_thumbnailDock}, {width() * 13 / 100}, Qt::Horizontal);
-    else if (m_workspace == QLatin1String("timeline"))
-        resizeDocks({m_timelineDock}, {height() * 32 / 100}, Qt::Vertical);
-    else
+    else if (m_workspace == QLatin1String("timeline")) {
+        // Apply the compact Inspector header's new minimum before sizing the split.
+        m_captions->layout()->activate();
+        m_inspectorTabs->updateGeometry();
+        m_captionDock->updateGeometry();
+        layout()->invalidate();
+        layout()->activate();
+        constexpr int timingContentHeight = 280;
+        resizeDocks({m_timelineDock}, {std::max(height() * 32 / 100, timingContentHeight + timelineTitle + dockTabHeight)}, Qt::Vertical);
+    } else
         resizeDocks({m_thumbnailDock}, {height() * 24 / 100}, Qt::Vertical);
 }

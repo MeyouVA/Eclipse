@@ -11,6 +11,7 @@ class QLineEdit;
 class QPlainTextEdit;
 class QSpinBox;
 class QScrollArea;
+class QFormLayout;
 class QVBoxLayout;
 class QToolBar;
 
@@ -20,6 +21,7 @@ public:
     explicit BoardCaptions(BoardDocument* document, QWidget* parent = nullptr);
     void showPanel(int shot, int panel);
     void setCustomPanelNames(bool enabled);
+    void setCompactHeader(bool compact);
     void setFindAction(QAction* action);
     void setSoundtrackActions(QList<QAction*> const& actions);
     void highlightMatch(QString const& field, int position, int length);
@@ -43,6 +45,7 @@ private:
     QLabel* m_selectionInfo;
     QToolBar* m_soundtrack;
     QAction* m_findAction = nullptr;
+    QFormLayout* m_metadata = nullptr;
     QVBoxLayout* m_fieldsLayout;
     QStringList m_fields;
     QVector<QPlainTextEdit*> m_editors;

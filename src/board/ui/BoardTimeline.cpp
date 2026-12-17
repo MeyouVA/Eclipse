@@ -27,6 +27,15 @@ BoardTimeline::BoardTimeline(QWidget* parent) : QAbstractScrollArea(parent)
     connect(horizontalScrollBar(), &QScrollBar::valueChanged, viewport(), qOverload<>(&QWidget::update));
 }
 
+void BoardTimeline::setOverviewRail(bool compact)
+{
+    QString const sheet = compact ? QStringLiteral("QAbstractScrollArea#BoardTimeline { border: none; }") : QString();
+    if (styleSheet() != sheet)
+        setStyleSheet(sheet);
+    // The compact rail still fits the ruler, both tracks and the scrollbar.
+    setMinimumHeight(compact ? rulerHeight + panelHeight + audioHeight + horizontalScrollBar()->sizeHint().height() : 125);
+}
+
 void BoardTimeline::setProject(BoardProject const& project)
 {
     if (m_resizing.first >= 0) {

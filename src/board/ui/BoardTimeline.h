@@ -11,6 +11,7 @@ class BoardTimeline : public QAbstractScrollArea {
 public:
     explicit BoardTimeline(QWidget* parent = nullptr);
     void setProject(BoardProject const& project);
+    void setOverviewRail(bool compact);
     void setFrame(int frame, bool follow);
     void zoom(int direction);
     int length() const { return m_length; }

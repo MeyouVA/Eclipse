@@ -7,6 +7,7 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QFrame>
+#include <QFormLayout>
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QKeyEvent>
@@ -59,17 +60,23 @@ BoardCaptions::BoardCaptions(BoardDocument* document, QWidget* parent)
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(5, 3, 5, 4);
     layout->setSpacing(4);
+    m_metadata = new QFormLayout;
+    m_metadata->setContentsMargins(0, 0, 0, 0);
+    m_metadata->setHorizontalSpacing(6);
+    m_metadata->setVerticalSpacing(4);
+    m_metadata->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    setCompactHeader(false);
     for (auto const& [text, field] : {qMakePair(tr("Scene:"), static_cast<QWidget*>(m_sceneField)),
                                      qMakePair(tr("Panel:"), static_cast<QWidget*>(m_panelField)),
                                      qMakePair(tr("Duration:"), static_cast<QWidget*>(m_duration))}) {
         auto* label = new QLabel(text, this);
         label->setBuddy(field);
-        layout->addWidget(label);
         if (field != m_duration)
-            layout->addWidget(field);
+            m_metadata->addRow(label, field);
         else
-            layout->addLayout(durationRow);
+            m_metadata->addRow(label, durationRow);
     }
+    layout->addLayout(m_metadata);
     auto* selection = new QToolButton(this);
     selection->setText(tr("Selection Information"));
     selection->setCheckable(true);
@@ -167,6 +174,11 @@ void BoardCaptions::setCustomPanelNames(bool enabled)
 {
     m_customPanelNames = enabled;
     updatePanelLabel();
+}
+
+void BoardCaptions::setCompactHeader(bool compact)
+{
+    m_metadata->setRowWrapPolicy(compact ? QFormLayout::WrapLongRows : QFormLayout::WrapAllRows);
 }
 
 void BoardCaptions::setFindAction(QAction* action) { m_findAction = action; }
