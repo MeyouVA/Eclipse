@@ -1,7 +1,9 @@
 // Eclipse - the Node View's searches: Find and Insert Node (a list to add from, typed into), and Search For Nodes.
 #include "animation/ui/views/NodeView.h"
 
+#include <QApplication>
 #include <QCheckBox>
+#include <QCursor>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QGuiApplication>
@@ -153,7 +155,17 @@ QLineEdit* NodeView::createFindField(QWidget* parent)
 
 void NodeView::onActionFindAndInsert()
 {
-    QPointF const at = rect().contains(m_hover.toPoint()) ? m_hover : QPointF(width() / 2.0, (height() - m_navigation->height()) / 2.0);
+    // Sample the live cursor here; passive moves need not update the graph's gesture state.
+    QPoint const global = QCursor::pos();
+    QPoint const local = mapFromGlobal(global);
+    int const graphHeight = std::max(0, height() - m_navigation->height());
+    QPointF at(width() / 2.0, graphHeight / 2.0);
+    if (QRect(0, 0, width(), graphHeight).contains(local) && QApplication::widgetAt(global) == this) {
+        QRectF const path = graphMode() ? graphPathRect() : pathRect();
+        bool const onNavigator = m_navigator && width() > 320 && height() > 200 && navigatorRect().contains(local);
+        if (!path.contains(local) && !onNavigator)
+            at = local;
+    }
     showAddPicker(at);
 }
 
