@@ -1,4 +1,8 @@
 #include "animation/ui/panels/LayerPanel.h"
+#include "animation/ui/panels/NumberScrub.h"
+
+#include <QApplication>
+#include <QKeyEvent>
 
 #include <functional>
 
@@ -32,7 +36,54 @@ QDoubleSpinBox* LayerPanel::number(double min, double max, double step, int deci
     box->setDecimals(decimals);
     // Only a finished entry counts: every digit typed would otherwise be an undo step.
     box->setKeyboardTracking(false);
+    box->installEventFilter(this);
+    NumberScrub::attach(box, [this, box](std::function<void()> const& change) { keyed(box, change); });
     return box;
+}
+
+QString LayerPanel::editKeyFor(QObject* box) const
+{
+    return QStringLiteral("LayerPanel/%1/%2/%3/%4").arg(quintptr(box)).arg(m_layer).arg(m_frame).arg(m_editRun);
+}
+
+void LayerPanel::keyed(QObject* box, std::function<void()> const& change)
+{
+    QString const was = m_document->editKey();
+    m_document->setEditKey(editKeyFor(box));
+    change();
+    m_document->setEditKey(was);
+}
+
+bool LayerPanel::eventFilter(QObject* watched, QEvent* event)
+{
+    auto* const box = qobject_cast<QDoubleSpinBox*>(watched);
+    if (!box)
+        return QWidget::eventFilter(watched, event);
+    switch (event->type()) {
+    case QEvent::Leave:
+    case QEvent::FocusOut:
+        if (QApplication::mouseButtons() == Qt::NoButton)
+            ++m_editRun;    // the pointer went off the box: the next change is a step of its own
+        break;
+    case QEvent::Wheel:
+    case QEvent::KeyPress: {
+        if (m_resending)
+            break;
+        if (event->type() == QEvent::KeyPress) {
+            int const key = static_cast<QKeyEvent*>(event)->key();
+            if (key != Qt::Key_Up && key != Qt::Key_Down && key != Qt::Key_PageUp && key != Qt::Key_PageDown)
+                break;
+        }
+        // The box handles it with the key set, so what it changes joins the run.
+        m_resending = true;
+        keyed(box, [box, event] { QCoreApplication::sendEvent(box, event); });
+        m_resending = false;
+        return true;
+    }
+    default:
+        break;
+    }
+    return QWidget::eventFilter(watched, event);
 }
 
 LayerPanel::LayerPanel(Document* document, QWidget* parent) : QWidget(parent), m_document(document)

@@ -7,6 +7,8 @@
 
 #include <QWidget>
 
+#include <functional>
+
 class Document;
 class EffectsPanel;
 class QComboBox;
@@ -20,6 +22,7 @@ class ECLIPSE_UI_API LayerPanel : public QWidget {
 
 public:
     explicit LayerPanel(Document* document, QWidget* parent = nullptr);
+    ~LayerPanel() override;
     void refreshFovLimits();
     // The view whose selection Art Position shows and moves.
     void setCanvas(class Canvas* canvas);
@@ -39,7 +42,15 @@ public slots:
     // Publish Attribute Mode: a click on a value's button publishes it on the group the layer is in (or takes it off).
     void setPublishMode(bool on);
 
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
 private:
+    // Changes to one box while the pointer stays on it (wheel, arrow keys, a drag): one step of undo.
+    QString editKeyFor(QObject* box) const;
+    void keyed(QObject* box, std::function<void()> const& change);
+    int m_editRun = 0;
+    bool m_resending = false;
     static inline int s_copiedFunction = 0;     // Copy Function Link: the column copied
     void refresh();
     void applyPose();

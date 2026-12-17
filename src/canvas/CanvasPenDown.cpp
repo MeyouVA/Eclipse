@@ -404,6 +404,9 @@ void Canvas::penDownTool(QPointF widgetPos, float pressure, bool panning, Qt::Ke
                 m_lassoPath = QPolygonF({p});
             }
         }
+        if (m_drag == DragScale || m_drag == DragRotate)
+            bringShapesAlong();
+        m_shapesPending = m_drag == DragMove;      // a click on paint keeps the paint alone; a drag takes its lines
     }
     update();
 }

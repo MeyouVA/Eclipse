@@ -24,6 +24,18 @@ Drawing const* drawingOf(Scene const& scene, int layer, int frame)
 
 } // namespace
 
+LayerPanel::~LayerPanel()
+{
+    // Its boxes, going, must not edit the document or refresh a form that is half gone.
+    disconnect(m_document, nullptr, this, nullptr);
+    if (m_canvas)
+        disconnect(m_canvas, nullptr, this, nullptr);
+    for (QObject* child : findChildren<QObject*>())
+        child->blockSignals(true);
+    for (QDoubleSpinBox* box : findChildren<QDoubleSpinBox*>())
+        box->removeEventFilter(this);
+}
+
 void LayerPanel::buildArtPosition()
 {
     m_artPosition = new QWidget(this);

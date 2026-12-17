@@ -239,7 +239,8 @@ protected:
     double m_moveSnapStep = 10.0;
     bool m_angleSnap = false;
     double m_angleSnapStep = 15.0;
-    bool m_snapDragging = false;    // this drag snaps to the move grid: it is drawn
+    bool m_snapDragging = false;
+    bool m_shapesPending = false;   // a move pressed on paint: its lines join it once the pointer moves    // this drag snaps to the move grid: it is drawn
     QVector<QImage> m_preview;
     bool m_usePreview = true;
     ViewMode m_viewMode = ViewNormal;

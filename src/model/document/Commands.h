@@ -570,6 +570,9 @@ public:
     // The same exposure command on several layers, as one undo step.
     void beginMacro(QString const& text);
     void endMacro();
+    // While set, each edit joins the undo step before it when that one was made under the same key (a wheel or a drag on one box).
+    void setEditKey(QString const& key) { m_editKey = key; }
+    QString editKey() const { return m_editKey; }
     // `fov` (above 0): the angle of view of the camera size; a camera that had the old one, and does not key it, takes it.
     void setSceneSettings(int width, int height, double fps, double fov = 0.0);
     // Scene Settings > Colour: colour space management on or off, the working colour space, how texture swatches and palette colours are read.
@@ -622,5 +625,6 @@ private:
         bool opened = false;
     };
     QVector<EditGroup> m_editGroups;
+    QString m_editKey;
     void pushUndo(QUndoCommand* command);
 };

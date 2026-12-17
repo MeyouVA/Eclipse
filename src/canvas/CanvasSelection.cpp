@@ -1,7 +1,9 @@
 // Eclipse - the Camera view: the Select tool - what is selected, its box and handles.
 #include "canvas/Canvas.h"
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numeric>
 
 #include "model/document/Commands.h"
@@ -145,9 +147,143 @@ Canvas::Handle Canvas::handleAt(QPointF widgetPos) const
     return NoHandle;
 }
 
-bool Canvas::aligns(bool gridded) const
+bool Canvas::aligns() const
 {
-    return m_tool == Select && (gridded || (m_snapping && m_snapAlign));
+    return m_tool == Select && m_snapping && m_snapAlign;
+}
+
+namespace {
+
+double distanceToLine(QVector<QPointF> const& line, QPointF q)
+{
+    double best = std::numeric_limits<double>::max();
+    for (int k = 0; k + 1 < line.size(); ++k) {
+        QPointF const a = line[k], ab = line[k + 1] - a;
+        double const length = QPointF::dotProduct(ab, ab);
+        double const t = length > 1e-12 ? std::clamp(QPointF::dotProduct(q - a, ab) / length, 0.0, 1.0) : 0.0;
+        QPointF const off = q - (a + ab * t);
+        best = std::min(best, std::hypot(off.x(), off.y()));
+    }
+    if (line.size() == 1)
+        best = std::hypot(q.x() - line[0].x(), q.y() - line[0].y());
+    return best;
+}
+
+QVector<QPointF> polyline(Stroke const& line)
+{
+    QVector<QPointF> points;
+    for (StrokePoint const& p : line.path())
+        points.push_back(p.pos);
+    return points;
+}
+
+// Up to so many points of the paint's edge, spread round it.
+QVector<QPointF> edgeOf(Fill const& fill)
+{
+    QVector<QPointF> all;
+    for (QPolygonF const& outline : fill.outlines)
+        for (QPointF const& q : outline)
+            all.push_back(q);
+    int const step = std::max(1, int(all.size()) / 160);
+    QVector<QPointF> some;
+    for (int i = 0; i < all.size(); i += step)
+        some.push_back(all[i]);
+    return some;
+}
+
+bool paintInLines(Fill const& fill)
+{
+    return fill.link != 0 || fill.follows;
+}
+
+} // namespace
+
+QVector<int> Canvas::paintHeldBy(Drawing const& d, QVector<int> const& lines) const
+{
+    QVector<int> held;
+    if (lines.isEmpty())
+        return held;
+    QVector<QVector<QPointF>> walls;
+    QVector<double> slack;
+    for (int i : lines) {
+        if (i < 0 || i >= d.strokes.size())
+            continue;
+        walls.push_back(polyline(d.strokes[i]));
+        slack.push_back(d.strokes[i].width / 2.0 + gapNow() + 2.0);
+    }
+    for (int f = 0; f < d.fills.size(); ++f) {
+        Fill const& fill = d.fills[f];
+        if (!paintInLines(fill) || fill.hidden || fill.locked)
+            continue;
+        bool linked = false;
+        for (int i : lines)
+            linked = linked || (i >= 0 && i < d.strokes.size() && fill.link != 0 && d.strokes[i].link == fill.link);
+        if (linked) {
+            held.push_back(f);
+            continue;
+        }
+        QVector<QPointF> const edge = edgeOf(fill);
+        int near = 0;
+        for (QPointF const& q : edge)
+            for (int w = 0; w < walls.size(); ++w)
+                if (distanceToLine(walls[w], q) <= slack[w]) {
+                    ++near;
+                    break;
+                }
+        if (!edge.isEmpty() && near >= edge.size() * 0.8)
+            held.push_back(f);
+    }
+    return held;
+}
+
+QVector<int> Canvas::linesRound(Drawing const& d, QVector<int> const& fills) const
+{
+    QVector<int> round;
+    for (int f : fills) {
+        if (f < 0 || f >= d.fills.size() || !paintInLines(d.fills[f]))
+            continue;
+        Fill const& fill = d.fills[f];
+        QVector<QPointF> const edge = edgeOf(fill);
+        for (int i = 0; i < d.strokes.size(); ++i) {
+            Stroke const& line = d.strokes[i];
+            if (round.contains(i) || line.hidden || line.locked)
+                continue;
+            if (fill.link != 0 && line.link == fill.link) {
+                round.push_back(i);
+                continue;
+            }
+            QVector<QPointF> const wall = polyline(line);
+            double const slack = line.width / 2.0 + gapNow() + 2.0;
+            int near = 0;
+            for (QPointF const& q : edge)
+                near += distanceToLine(wall, q) <= slack ? 1 : 0;
+            if (!edge.isEmpty() && near >= std::max(2.0, edge.size() * 0.15))
+                round.push_back(i);
+        }
+    }
+    return round;
+}
+
+// A drag of paint alone takes the lines round it (and their other paint) with it.
+void Canvas::bringShapesAlong()
+{
+    if (m_tool != Select || m_selFills.isEmpty())
+        return;
+    Drawing const view = selectionDrawing();
+    QVector<int> strokes = m_selStrokes, fills = m_selFills;
+    bool grew = false;
+    for (int i : linesRound(view, m_selFills))
+        if (!strokes.contains(i)) {
+            strokes.push_back(i);
+            grew = true;
+        }
+    if (!grew)
+        return;
+    for (int f : paintHeldBy(view, strokes))
+        if (!fills.contains(f))
+            fills.push_back(f);
+    setSelection(strokes, fills, m_selPictures);
+    m_dragBounds = selectionBounds();
 }
 
 // What a moved or scaled selection snaps to: the other shown art, and the layer's centre.
@@ -170,7 +306,7 @@ QPointF Canvas::aligned(QPointF by, bool gridded)
 {
     m_alignLines.clear();
     QRectF const box = m_dragBounds.translated(by);
-    if (!aligns(gridded) || !currentDrawing())
+    if (!aligns() || !currentDrawing())
         return gridded ? by + QPointF(onMoveGrid(box.left()) - box.left(), onMoveGrid(box.top()) - box.top()) : by;
     double const near = 6.0 / std::max(m_zoom, 1e-6);
     double bestX = near, bestY = near, moveX = 0.0, moveY = 0.0;
@@ -217,7 +353,7 @@ QPointF Canvas::aligned(QPointF by, bool gridded)
 QPointF Canvas::alignedCorner(QPointF corner, bool gridded)
 {
     m_alignLines.clear();
-    if (!aligns(gridded) || !currentDrawing())
+    if (!aligns() || !currentDrawing())
         return gridded ? QPointF(onMoveGrid(corner.x()), onMoveGrid(corner.y())) : corner;
     double const near = 6.0 / std::max(m_zoom, 1e-6);
     double bestX = near, bestY = near;
@@ -290,6 +426,13 @@ bool Canvas::selectAt(QPointF p, bool toggle)
                     return true;
                 }
                 flip(strokes, i);
+                // The paint made inside the line goes with it (paint alone can still be clicked).
+                bool const taken = strokes.contains(i);
+                for (int f : paintHeldBy(*d, {i}))
+                    if (taken && !fills.contains(f))
+                        fills.push_back(f);
+                    else if (!taken)
+                        fills.removeAll(f);
                 setSelection(strokes, fills, pictures);
                 return true;
             }
@@ -301,7 +444,9 @@ bool Canvas::selectAt(QPointF p, bool toggle)
                     setSelection(strokes, fills);
                     return true;
                 }
-                flip(fills, i);
+                // Shift on paint its selected line already brought along keeps it (as it was before lines took their paint).
+                if (!(toggle && fills.contains(i) && paintHeldBy(*d, strokes).contains(i)))
+                    flip(fills, i);
                 setSelection(strokes, fills, pictures);
                 return true;
             }

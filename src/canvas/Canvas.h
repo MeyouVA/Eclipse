@@ -1163,10 +1163,14 @@ private:
     void arrangeSelection(bool front);
 
     QVector<int> drawingShape() const;
-    // Gridded: move snapping is on for this drag - onto the other art (with Snap and Align off too), else the move grid.
+    // Gridded: move snapping is on for this drag - onto the move grid (and the other art only with Snap and Align on).
     QPointF aligned(QPointF by, bool gridded = false);
     QPointF alignedCorner(QPointF corner, bool gridded = false);     // the same for the corner a selection is scaled by
-    bool aligns(bool gridded) const;
+    bool aligns() const;
+    // Paint made inside these lines (paint bucket, auto fill), and the lines round this paint: moved as one shape.
+    QVector<int> paintHeldBy(Drawing const& d, QVector<int> const& lines) const;
+    QVector<int> linesRound(Drawing const& d, QVector<int> const& fills) const;
+    void bringShapesAlong();
     QVector<QRectF> alignTargets() const;
     int lineGuideAt(QPointF widgetPos) const;
     Scene::Guide const* drawingGuide() const;

@@ -60,9 +60,15 @@ The **Objects** view lists everything in the current drawing of the chosen layer
 
 ## Snapping
 
-The Camera view's toolbar and the top of the Storyboard Stage have snapping controls. The grid button turns grid snapping on or off, and the number beside it picks the grid size. With it on, whatever you drag lands on the grid: a selection, contour points and handles, shape corners, a layer moved with the Transform tool, its pivot, and deformer points. A selection also lines up with the edges and centres of the other art nearby. The rotate button and its angle do the same for turning. Hold **Ctrl** while dragging to snap with the buttons off, or to drag freely with them on.
+The Camera view's toolbar and the top of the Storyboard Stage have snapping controls. The grid button turns grid snapping on or off, and the number beside it picks the grid size. With it on, whatever you drag lands on the grid: a selection, contour points and handles, shape corners, a layer moved with the Transform tool, its pivot, and deformer points. Grid snapping goes by the grid alone. Turn on **Snap and Align** as well to line a selection up with the edges and centres of the other art. The rotate button and its angle do the same for turning. Hold **Ctrl** while dragging to snap with the buttons off, or to drag freely with them on.
 
 Layer Properties shows **Art Position** under Position: where the art itself sits in the layer (the centre of the selection, or of the whole drawing when nothing is selected). Moving art with the Select tool changes Art Position, not the layer's own Position. Type a number to move the art there.
+
+Drag left or right on a number box in Layer Properties to change its value (**Shift** for bigger steps, **Alt** for smaller). Changes made to one box by dragging, the mouse wheel or the arrow keys are one step of undo while the pointer stays on that box.
+
+## Lines and their paint
+
+Paint made inside lines (with the Paint tool or Auto Fill) goes with them. Clicking a line selects its paint too, so they move, scale and turn together. Click the paint on its own to recolour or delete just the paint. Dragging the paint takes its lines along.
 
 ---
 

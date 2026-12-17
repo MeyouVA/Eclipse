@@ -508,6 +508,10 @@ void Canvas::penMove(QPointF widgetPos, float pressure, Qt::KeyboardModifiers mo
         update();
         break;
     case DragMove: {
+        if (m_shapesPending) {
+            m_shapesPending = false;
+            bringShapesAlong();
+        }
         // With Shift it keeps level or upright: only the greater of across and down counts. Snapping (or Ctrl) puts it on the move grid.
         QPointF pulled = p - m_dragStart;
         if (modifiers & Qt::ShiftModifier)
