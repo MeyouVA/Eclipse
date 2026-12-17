@@ -48,6 +48,9 @@ MainWindow::~MainWindow()
     // The list of things to undo is emptied as the document goes, and says so: no one is to hear it.
     if (m_document)
         m_document->undoStack()->blockSignals(true);
+    // Layer Properties disconnects from the canvas and document before they are destroyed.
+    delete m_layerPanel;
+    m_layerPanel = nullptr;
 }
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
