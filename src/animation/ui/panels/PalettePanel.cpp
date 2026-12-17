@@ -10,14 +10,41 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QMessageBox>
+#include <QKeyEvent>
+#include <QLineEdit>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QToolButton>
 #include <QListWidget>
 #include <QPainter>
+#include <QStyledItemDelegate>
 #include <QVBoxLayout>
 
 #include "model/document/Commands.h"
+
+namespace {
+
+class SwatchNameDelegate final : public QStyledItemDelegate {
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+protected:
+    bool eventFilter(QObject* editor, QEvent* event) override
+    {
+        // Keep the inline editor's submit key ahead of the window's playback shortcut.
+        if (event->type() == QEvent::ShortcutOverride && qobject_cast<QLineEdit*>(editor)) {
+            auto const* const key = static_cast<QKeyEvent const*>(event);
+            if ((key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter)
+                && (key->modifiers() == Qt::NoModifier || key->modifiers() == Qt::KeypadModifier)) {
+                event->accept();
+                return true;
+            }
+        }
+        return QStyledItemDelegate::eventFilter(editor, event);
+    }
+};
+
+}  // namespace
 
 static QIcon swatchIcon(Swatch const& swatch)
 {
@@ -44,6 +71,7 @@ PalettePanel::PalettePanel(Document* document, QWidget* parent) : QWidget(parent
 {
     m_list = new QListWidget(this);
     m_list->setObjectName(QStringLiteral("ColourList"));
+    m_list->setItemDelegate(new SwatchNameDelegate(m_list));
     m_list->setIconSize(QSize(34, 14));
     m_list->setEditTriggers(QAbstractItemView::EditKeyPressed | QAbstractItemView::SelectedClicked);
     m_list->setToolTip(tr("Double-click a colour to change it. Press F2 to rename it."));
