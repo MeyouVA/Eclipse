@@ -6,6 +6,7 @@
 #include "board/ui/BoardThumbnails.h"
 #include "board/ui/BoardTimeline.h"
 #include "board/ui/BoardCaptions.h"
+#include "canvas/ObjectsPanel.h"
 #include "actions/manager/ActionManager.h"
 
 #include <QAction>
@@ -34,7 +35,7 @@ struct ViewDock {
     char const* view;
     char const* action;
 };
-constexpr ViewDock viewDocks[]{{"thumbnails", "BoardViewThumbnails"}, {"layers", "BoardViewLayers"},
+constexpr ViewDock viewDocks[]{{"thumbnails", "BoardViewThumbnails"}, {"layers", "BoardViewLayers"}, {"objects", "BoardViewObjects"},
                                {"inspector", "BoardViewInspector"}, {"timeline", "BoardViewTimeline"}};
 }
 
@@ -42,6 +43,8 @@ QDockWidget* BoardWindow::dockFor(QString const& view) const
 {
     if (view == QLatin1String("layers"))
         return m_layerDock;
+    if (view == QLatin1String("objects"))
+        return m_objectsDock;
     if (view == QLatin1String("inspector"))
         return m_captionDock;
     if (view == QLatin1String("timeline"))
@@ -63,6 +66,7 @@ void BoardWindow::buildViewMenus()
         addActions(menu, {"BoardNewPanel", "BoardNewScene", "BoardDuplicatePanel", "BoardRemovePanel", nullptr, "BoardRefreshThumbnails"});
     }));
     m_layerDock->setTitleBarWidget(new BoardDockTitle(m_layerDock, [this](QMenu* menu) { m_layers->populateMenu(menu); }));
+    m_objectsDock->setTitleBarWidget(new BoardDockTitle(m_objectsDock, [this](QMenu* menu) { m_objects->populateMenu(menu); }));
     m_captionDock->setTitleBarWidget(new BoardDockTitle(m_captionDock, [this, addActions](QMenu* menu) {
         for (int i = 0; i < m_inspectorTabs->count(); ++i) {
             QAction* tab = menu->addAction(m_inspectorTabs->tabText(i));
@@ -114,7 +118,7 @@ void BoardWindow::collapseViews(QString const& region)
     QAction* action = m_actions->action(id);
     if (action && action->isChecked()) {
         collapsed.clear();
-        for (auto* dock : {m_thumbnailDock, m_layerDock, m_captionDock, m_timelineDock}) {
+        for (auto* dock : {m_thumbnailDock, m_layerDock, m_objectsDock, m_captionDock, m_timelineDock}) {
             Qt::DockWidgetArea const area = dockWidgetArea(dock);
             bool const inRegion = side ? (area == Qt::LeftDockWidgetArea || area == Qt::RightDockWidgetArea)
                                        : (area == Qt::TopDockWidgetArea || area == Qt::BottomDockWidgetArea);
@@ -174,6 +178,8 @@ void BoardWindow::revealView(QString const& view, bool focus)
         }
     } else if (view == QLatin1String("layers")) {
         reveal(m_layerDock, m_layers);
+    } else if (view == QLatin1String("objects")) {
+        reveal(m_objectsDock, m_objects);
     } else if (view == QLatin1String("timeline")) {
         reveal(m_timelineDock, m_timeline);
     } else if (view == QLatin1String("thumbnails")) {

@@ -18,6 +18,22 @@
 
 namespace scene_write {
 
+namespace {
+
+// The Objects view's name, hiding and locking of a line, an area or a picture.
+template <class Object>
+void writeObjectState(QJsonObject& o, Object const& thing)
+{
+    if (!thing.label.isEmpty())
+        o["label"] = thing.label;
+    if (thing.hidden)
+        o["hidden"] = true;
+    if (thing.locked)
+        o["locked"] = true;
+}
+
+}  // namespace
+
 QJsonObject strokeToJson(Stroke const& s)
 {
     QJsonArray pts;
@@ -107,6 +123,7 @@ QJsonObject strokeToJson(Stroke const& s)
         o["closed"] = true;
     if (s.order != 0)
         o["order"] = s.order;
+    writeObjectState(o, s);
     return o;
 }
 
@@ -167,6 +184,7 @@ QJsonObject fillToJson(Fill const& f)
             contours.append(strokeToJson(contour));
         o["contours"] = contours;
     }
+    writeObjectState(o, f);
     return o;
 }
 
@@ -405,6 +423,7 @@ if (!d.pictures.isEmpty()) {
             picture["sheet"] = p.sheet;
         if (p.order >= 0)
             picture["order"] = p.order;
+        writeObjectState(picture, p);
         if (!p.clip.isEmpty()) {
             QJsonArray clip;
             for (QPolygonF const& ring : p.clip) {

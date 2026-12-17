@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "model/scene/DrawingObjects.h"
 #include "model/scene/Scene.h"
 
 namespace swfout {
@@ -248,6 +249,8 @@ void Shapes::picture(QVector<Paint>& out, Picture const& p, QTransform const& to
 
 int Shapes::drawing(Drawing const& d, QTransform const& toTwips, double lineScale)
 {
+    if (DrawingObjects::anyHidden(d))
+        return drawing(DrawingObjects::shownPart(d), toTwips, lineScale);
     QVector<Paint> paints;
     // In the order the Camera view paints them: pictures under everything; each sheet from the underlay up.
     bool placed = false;

@@ -172,6 +172,7 @@
    <menu id="BoardViewsMenu" text="&amp;Views">
     <item id="BoardViewThumbnails" text="Thumbnails" checkable="true" checked="true" shortcut="shortcut.BoardViewThumbnails" responder="window" slot="toggleBoardView(QString)" itemParameter="thumbnails"/>
     <item id="BoardViewLayers" text="Panel Layers" checkable="true" checked="true" shortcut="shortcut.BoardViewLayers" responder="window" slot="toggleBoardView(QString)" itemParameter="layers"/>
+    <item id="BoardViewObjects" text="Objects" checkable="true" checked="true" shortcut="shortcut.BoardViewObjects" responder="window" slot="toggleBoardView(QString)" itemParameter="objects"/>
     <item id="BoardViewInspector" text="Inspector" checkable="true" checked="true" shortcut="shortcut.BoardViewInspector" responder="window" slot="toggleBoardView(QString)" itemParameter="inspector"/>
     <item id="BoardViewTimeline" text="Timeline" checkable="true" checked="true" shortcut="shortcut.BoardViewTimeline" responder="window" slot="toggleBoardView(QString)" itemParameter="timeline"/>
    </menu>
@@ -182,6 +183,7 @@
    <item id="BoardStageFocus" text="Go to Stage" shortcut="shortcut.BoardStageFocus" responder="window" slot="showBoardView(QString)" itemParameter="stage"/>
    <item id="BoardThumbnailsShow" text="Show Thumbnails" shortcut="shortcut.BoardThumbnailsShow" responder="window" slot="showBoardView(QString)" itemParameter="thumbnails"/>
    <item id="BoardLayersShow" text="Show Panel Layers" shortcut="shortcut.BoardLayersShow" responder="window" slot="showBoardView(QString)" itemParameter="layers"/>
+   <item id="BoardObjectsShow" text="Show Objects" shortcut="shortcut.BoardObjectsShow" responder="window" slot="showBoardView(QString)" itemParameter="objects"/>
    <item id="BoardCaptionsShow" text="Show Captions" shortcut="shortcut.BoardCaptionsShow" responder="window" slot="showBoardView(QString)" itemParameter="captions"/>
    <item id="BoardStoryboardShow" text="Show Storyboard List" shortcut="shortcut.BoardStoryboardShow" responder="window" slot="showBoardView(QString)" itemParameter="storyboard"/>
    <item id="BoardToolPropertiesShow" text="Show Tool Properties" shortcut="shortcut.BoardToolPropertiesShow" responder="window" slot="showBoardView(QString)" itemParameter="toolproperties"/>

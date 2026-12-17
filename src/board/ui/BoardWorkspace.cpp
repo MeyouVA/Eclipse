@@ -6,6 +6,8 @@
 #include "board/ui/BoardStage.h"
 #include "board/ui/BoardThumbnails.h"
 #include "board/ui/BoardTimeline.h"
+#include "board/ui/BoardCameraCanvas.h"
+#include "canvas/ObjectsPanel.h"
 #include "actions/manager/ActionManager.h"
 
 #include <QAction>
@@ -62,6 +64,15 @@ void BoardWindow::buildWorkspace()
     m_inspectorTabs->addTab(m_library, tr("Library"));
     m_captionDock->setWidget(m_inspectorTabs);
     splitDockWidget(m_layerDock, m_captionDock, Qt::Horizontal);
+    // Objects: the things of the chosen layer's drawing, one row each; a tab beside Panel Layers.
+    m_objectsDock = new QDockWidget(tr("Objects"), this);
+    m_objectsDock->setObjectName(QStringLiteral("BoardObjectsDock"));
+    m_objects = new ObjectsPanel(m_objectsDock);
+    m_objects->setCanvas(m_stage->canvas());
+    m_objectsDock->setWidget(m_objects);
+    tabifyDockWidget(m_layerDock, m_objectsDock);
+    m_layerDock->raise();
+    connect(m_objects, &ObjectsPanel::message, this, [this](QString const& text) { statusBar()->showMessage(text, 4000); });
     connect(m_layers, &BoardLayers::layerSelected, this, [this](int layer) {
         m_stage->chooseLayer(layer);
         m_library->setPanel(m_selected.first, m_selected.second, layer);

@@ -28,6 +28,7 @@
 #include "actions/dialogs/ShortcutsDialog.h"
 #include "audio/sound/Sound.h"
 #include "model/document/Commands.h"
+#include "canvas/ObjectsPanel.h"
 #include "canvas/Canvas.h"
 #include "animation/ui/panels/LayerPanel.h"
 #include "animation/ui/io/MovieExport.h"
@@ -252,6 +253,11 @@ void MainWindow::createViews()
     addView(tr("Desk"), QStringLiteral("DeskDock"), createDeskView(), Qt::RightDockWidgetArea)->hide();
 
     addView(tr("Message Log"), QStringLiteral("MessageLogDock"), createMessageLogView(), Qt::RightDockWidgetArea)->hide();
+    // Objects: the things of the current drawing, one row each, to show, hide, lock, name and stack.
+    auto* const objects = new ObjectsPanel(this);
+    objects->setCanvas(m_canvas);
+    connect(objects, &ObjectsPanel::message, this, [this](QString const& text) { statusBar()->showMessage(text, 4000); });
+    addView(tr("Objects"), QStringLiteral("ObjectsDock"), objects, Qt::RightDockWidgetArea)->hide();
     addView(tr("Scene Markers"), QStringLiteral("SceneMarkersDock"), createSceneMarkersView(), Qt::RightDockWidgetArea)->hide();
     addView(tr("Breakdown Assistant"), QStringLiteral("BreakdownDock"), createBreakdownView(), Qt::RightDockWidgetArea)->hide();
 

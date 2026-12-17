@@ -39,6 +39,7 @@ public:
     BoardView view() const;
     void applyView(BoardView const& view);
     void focusCanvas();
+    BoardCameraCanvas* canvas() const { return m_canvas; }
     void showPreview(QPair<int, int> panel, int frame, QPair<int, int> previous, double mix);
     void hidePreview();
     void setCameraFrame(int frame);

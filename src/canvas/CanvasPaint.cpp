@@ -1,5 +1,6 @@
 // Eclipse - the Camera view: painting a drawing, a symbol, a layer with its effects.
 #include "canvas/Canvas.h"
+#include "model/scene/DrawingObjects.h"
 #include "canvas/CanvasPaintPrivate.h"
 #include "model/scene/StrokePrivate.h"
 
@@ -84,6 +85,10 @@ QBrush managedBrush(QBrush brush, Managed const& m)
 
 void canvas_paint::paintDrawingOpaque(QPainter& painter, Scene const& scene, Drawing const& drawing, QColor const* tint)
 {
+    if (DrawingObjects::anyHidden(drawing)) {
+        paintDrawingOpaque(painter, scene, DrawingObjects::shownPart(drawing), tint);
+        return;
+    }
     // Colour management: palette colours, textures and pictures put in the working space.
     Managed managed;
     if (scene.colourManaged && !tint) {

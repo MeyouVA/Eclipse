@@ -161,4 +161,8 @@ struct Stroke {
     bool hit(QPointF p, double radius) const;
     QVector<QPolygonF> outlinePolygons() const;
     QVector<Stroke> minus(QVector<QPolygonF> const& area, double tolerance, bool* changed = nullptr) const;
+    // The Objects view: its own name (empty: named by kind and number), left out of the picture, kept from being picked.
+    QString label;
+    bool hidden = false;
+    bool locked = false;
 };

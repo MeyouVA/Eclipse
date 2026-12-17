@@ -154,7 +154,11 @@ void Canvas::setCurrentCell(int layer, int frame)
     // (However it goes, the Morphing tool's panel is told when it is done.)
     struct Told {
         Canvas* canvas;
-        ~Told() { emit canvas->morphHereChanged(); }
+        ~Told()
+        {
+            emit canvas->morphHereChanged();
+            emit canvas->currentCellChanged();
+        }
     } const told{this};
     if (layer != m_layer || frame != m_frame) {
         finishPolyline(true);

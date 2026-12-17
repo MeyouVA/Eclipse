@@ -54,6 +54,10 @@ Each view has a title with a **+** menu of its own commands, **Float View** and 
 
 **View** turns the Stage (**V** and **C**), flips it, and resets zoom, rotation, pan or the whole view. These only change how the Stage is shown: drawing, the camera and exports are unaffected. The selected panel and the Stage view are saved with the project when you save, so a project reopens where you left it. Closing without saving keeps the last saved view.
 
+## Objects view
+
+The **Objects** view lists everything in the current drawing of the chosen layer, one row per line, painted area, text or picture, grouped by art layer from the top of the stack down. Each row shows a thumbnail and has an eye and a lock. A hidden object is left out of the view and of exports. A locked object cannot be selected. **Alt**-click an eye to show that object alone. Choosing a row selects the object on the Stage. Double-click a name (or press **F2**) to rename it. Drag rows, or use the arrows, **Bring to Front** and **Send to Back**, to restack them. **Group** and **Ungroup** gather objects into folders. Every change is one step of undo and is saved with the drawing. In the Storyboard it is a tab beside Panel Layers. In Animation, open it from the **Windows** menu.
+
 ---
 
 ## ✨ Highlights

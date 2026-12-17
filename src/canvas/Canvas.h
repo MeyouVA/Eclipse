@@ -16,6 +16,7 @@
 
 #include "canvas/CanvasSettings.h"
 #include "model/scene/Scene.h"
+#include "model/scene/DrawingObjects.h"
 #include "colour/images/ColourTransform.h"
 
 class Document;
@@ -469,6 +470,13 @@ public slots:
     // The layer and the frame the view works on.
     int currentLayer() const { return m_layer; }
     int currentFrame() const { return m_frame; }
+    Document* document() const { return m_document; }
+    // Whether the drawing on the current frame of the current layer can be changed.
+    bool canEditCurrentDrawing() const { return canEditDrawing(); }
+    // The Objects view: what is selected, as things of the current drawing (real indices, each with its sheet); and selecting
+    // such things (the art they belong to becomes the one worked on).
+    QVector<DrawingObjects::Ref> selectedObjects() const;
+    void selectObjects(QVector<DrawingObjects::Ref> const& refs);
     int morphGroup() const { return m_morphGroup; }
     void setMorphGroup(int group);
     // The Morphing tool: the type a new hint is (Morph::HintType), or kDeleteHints: a click on a hint takes it away.
@@ -858,6 +866,8 @@ signals:
     // A setting of the tool in hand changed by a command (Tool Properties shows it again).
     void toolSettingsChanged();
     void selectionChanged();
+    // The layer or the frame worked on changed (setCurrentCell).
+    void currentCellChanged();
     // The textures there are to choose from have changed, or the one in hand has.
     void texturesChanged();
     void toolChanged(int tool);

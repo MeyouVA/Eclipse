@@ -19,6 +19,18 @@
 
 namespace scene_read {
 
+namespace {
+
+template <class Object>
+void readObjectState(Object& thing, QJsonObject const& o)
+{
+    thing.label = o["label"].toString();
+    thing.hidden = o["hidden"].toBool(false);
+    thing.locked = o["locked"].toBool(false);
+}
+
+}  // namespace
+
 int textureRead(int texture)
 {
     return texture >= TextureBank::kFirst || (texture >= 0 && texture <= Stroke::kTextureCount) ? texture : 0;
@@ -31,6 +43,7 @@ Fill fillFromJson(QJsonObject const& o)
     f.swatch = o["swatch"].toInt(-1);
     f.group = o["group"].toInt(0);
     f.order = o["order"].toInt(0);
+    readObjectState(f, o);
     if (QJsonArray const grad = o["grad"].toArray(); grad.size() == 4) {
         f.gradPlaced = true;
         f.gradFrom = QPointF(grad[0].toDouble(), grad[1].toDouble());
@@ -95,6 +108,7 @@ Stroke strokeFromJson(QJsonObject const& o)
     s.curve = o["curve"].toBool(false);
     s.group = o["group"].toInt(0);
     s.order = o["order"].toInt(0);
+    readObjectState(s, o);
     s.closed = o["closed"].toBool(false);
     if (QJsonArray const grad = o["grad"].toArray(); grad.size() == 4) {
         s.gradPlaced = true;
@@ -435,6 +449,7 @@ Drawing drawingFromJson(QJsonValue const& dv, QString const& folder, QHash<QStri
         p.painted = po["painted"].toBool(false);
         p.sheet = std::clamp(po["sheet"].toInt(Drawing::LineSheet), 0, Drawing::SheetCount - 1);
         p.order = po["order"].toInt(-1);
+        readObjectState(p, po);
         for (QJsonValue const& rv : po["clip"].toArray()) {
             QJsonArray const points = rv.toArray();
             QPolygonF ring;

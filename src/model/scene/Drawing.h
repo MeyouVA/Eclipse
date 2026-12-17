@@ -46,6 +46,10 @@ struct Fill {
     bool textureAligned = true;
     bool textureAdditive = false;
     quint32 textureSeed = 0;
+    // The Objects view: its own name, left out of the picture, kept from being picked.
+    QString label;
+    bool hidden = false;
+    bool locked = false;
     double textureRamp(double grain) const
     {
         if (textureLow <= 0.0f && textureHigh >= 1.0f)
@@ -89,6 +93,10 @@ struct Picture {
     int order = -1;
     QVector<QPolygonF> clip;
     QSize size;
+    // The Objects view: its own name, left out of the picture, kept from being picked.
+    QString label;
+    bool hidden = false;
+    bool locked = false;
 
     QRectF bounds() const { return placement.mapRect(QRectF(QPointF(0, 0), QSizeF(size))); }
     void transform(QTransform const& t) { placement = placement * t; }

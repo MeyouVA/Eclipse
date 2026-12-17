@@ -150,6 +150,7 @@
   <shortcut id="shortcut.workspace.timeline" text="Timeline" value=""/>
   <shortcut id="shortcut.BoardViewThumbnails" text="Thumbnails View" value=""/>
   <shortcut id="shortcut.BoardViewLayers" text="Panel Layers View" value=""/>
+  <shortcut id="shortcut.BoardViewObjects" text="Objects View" value=""/>
   <shortcut id="shortcut.BoardViewInspector" text="Inspector View" value=""/>
   <shortcut id="shortcut.BoardViewTimeline" text="Timeline View" value=""/>
   <shortcut id="shortcut.BoardStageFocus" text="Go to Stage" value=""/>
@@ -159,6 +160,7 @@
   <shortcut id="shortcut.BoardStoryboardShow" text="Show Storyboard List" value=""/>
   <shortcut id="shortcut.BoardToolPropertiesShow" text="Show Tool Properties" value=""/>
   <shortcut id="shortcut.BoardLayersShow" text="Show Panel Layers" value=""/>
+  <shortcut id="shortcut.BoardObjectsShow" text="Show Objects" value=""/>
   <shortcut id="shortcut.BoardCaptionsShow" text="Show Captions" value=""/>
   <shortcut id="shortcut.BoardLibraryShow" text="Show Library" value=""/>
   <shortcut id="shortcut.BoardTimelineShow" text="Show Timeline" value=""/>

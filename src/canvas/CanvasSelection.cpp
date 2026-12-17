@@ -35,6 +35,12 @@ void Canvas::setSelection(QVector<int> const& strokes, QVector<int> const& fills
                     allFills.push_back(i);
         }
     }
+    // Hidden and locked things (the Objects view) are never picked.
+    if (Drawing const* const d = currentDrawing()) {
+        allStrokes.removeIf([d](int i) { return i >= 0 && i < d->strokes.size() && (d->strokes[i].hidden || d->strokes[i].locked); });
+        allFills.removeIf([d](int i) { return i >= 0 && i < d->fills.size() && (d->fills[i].hidden || d->fills[i].locked); });
+        allPictures.removeIf([d](int i) { return i >= 0 && i < d->pictures.size() && (d->pictures[i].hidden || d->pictures[i].locked); });
+    }
     std::sort(allStrokes.begin(), allStrokes.end());
     std::sort(allFills.begin(), allFills.end());
     if (allStrokes == m_selStrokes && allFills == m_selFills && allPictures == m_selPictures)
@@ -257,7 +263,7 @@ bool Canvas::selectAt(QPointF p, bool toggle)
         // Lines are on top of paint, and later items on top of earlier ones.
         double const reach = 4.0 / m_zoom;
         for (int i = int(d->strokes.size()) - 1; i >= 0; --i) {
-            if (d->strokes[i].hit(p, reach)) {
+            if (!d->strokes[i].hidden && !d->strokes[i].locked && d->strokes[i].hit(p, reach)) {
                 if (m_selectByColour) {
                     sameColour(*d, d->strokes[i].swatch, d->strokes[i].color, strokes, fills);
                     setSelection(strokes, fills);
@@ -269,7 +275,7 @@ bool Canvas::selectAt(QPointF p, bool toggle)
             }
         }
         for (int i = int(d->fills.size()) - 1; i >= 0; --i) {
-            if (d->fills[i].contains(p)) {
+            if (!d->fills[i].hidden && !d->fills[i].locked && d->fills[i].contains(p)) {
                 if (m_selectByColour) {
                     sameColour(*d, d->fills[i].swatch, d->fills[i].color, strokes, fills);
                     setSelection(strokes, fills);
@@ -283,7 +289,7 @@ bool Canvas::selectAt(QPointF p, bool toggle)
         // A picture, under the lines and the paint: pressed anywhere on it.  (They are picked on the line art, which they lie with.)
         for (int i = picturesHere() ? int(d->pictures.size()) - 1 : -1; i >= 0; --i) {
             Picture const& picture = d->pictures[i];
-            if (!picture.placement.isInvertible() || !QRectF(QPointF(0, 0), QSizeF(picture.size)).contains(picture.placement.inverted().map(p)))
+            if (picture.hidden || picture.locked || !picture.placement.isInvertible() || !QRectF(QPointF(0, 0), QSizeF(picture.size)).contains(picture.placement.inverted().map(p)))
                 continue;
             flip(pictures, i);
             setSelection(strokes, fills, pictures);
@@ -310,7 +316,7 @@ void Canvas::selectInside(std::function<bool(QPointF)> const& within, bool add)
     if (d) {
         // A picture is taken when all of it is inside the shape.
         for (int i = 0; picturesHere() && i < d->pictures.size(); ++i) {
-            if (pictures.contains(i))
+            if (pictures.contains(i) || d->pictures[i].hidden || d->pictures[i].locked)
                 continue;
             QPolygonF const corners = d->pictures[i].placement.map(QPolygonF(QRectF(QPointF(0, 0), QSizeF(d->pictures[i].size))));
             bool inside = !corners.isEmpty();
@@ -321,7 +327,7 @@ void Canvas::selectInside(std::function<bool(QPointF)> const& within, bool add)
         }
         // An item is taken when any of its points is inside the shape.
         for (int i = 0; i < d->strokes.size(); ++i) {
-            if (strokes.contains(i))
+            if (strokes.contains(i) || d->strokes[i].hidden || d->strokes[i].locked)
                 continue;
             for (StrokePoint const& sp : d->strokes[i].points) {
                 if (within(sp.pos)) {
@@ -331,7 +337,7 @@ void Canvas::selectInside(std::function<bool(QPointF)> const& within, bool add)
             }
         }
         for (int i = 0; i < d->fills.size(); ++i) {
-            if (fills.contains(i))
+            if (fills.contains(i) || d->fills[i].hidden || d->fills[i].locked)
                 continue;
             bool inside = false;
             for (QPolygonF const& outline : d->fills[i].outlines)

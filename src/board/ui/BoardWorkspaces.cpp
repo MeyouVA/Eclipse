@@ -86,6 +86,7 @@ void BoardWindow::applyWorkspacePreset()
     if (overview) {
         m_stage->hide();
         m_layerDock->hide();
+        m_objectsDock->hide();
         removeDockWidget(m_captionDock);
         addDockWidget(Qt::RightDockWidgetArea, m_thumbnailDock);
         splitDockWidget(m_thumbnailDock, m_captionDock, Qt::Horizontal);

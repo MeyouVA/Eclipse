@@ -9,6 +9,7 @@
 class ActionManager;
 class BoardCaptions;
 class BoardLayers;
+class ObjectsPanel;
 class BoardLibrary;
 class BoardPlayback;
 class BoardStage;
@@ -138,6 +139,8 @@ private:
     QDockWidget* m_thumbnailDock = nullptr;
     QDockWidget* m_captionDock = nullptr;
     QDockWidget* m_layerDock = nullptr;
+    QDockWidget* m_objectsDock = nullptr;
+    ObjectsPanel* m_objects = nullptr;
     QDockWidget* m_timelineDock = nullptr;
     QTabWidget* m_inspectorTabs = nullptr;
     QListView* m_outline = nullptr;
