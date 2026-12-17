@@ -499,6 +499,7 @@ QByteArray MainWindow::expandedWorkspaceSnapshot()
     // Work out those same dock bytes without moving the live Camera or its editor.
     bool const middleCollapsed = m_middleCollapsed;
     auto const sizes = m_sizesBeforeMiddle;
+    auto const sideSplits = m_splitLengthsBeforeFold;
     auto const folds = m_folds;
     std::array<QList<QDockWidget*>, SideCount> sides, fronts;
     for (int side = 0; side < SideCount; ++side) {
@@ -574,6 +575,7 @@ QByteArray MainWindow::expandedWorkspaceSnapshot()
     layout()->activate();
     setAnimated(animate);
     m_sizesBeforeMiddle = sizes;
+    m_splitLengthsBeforeFold = sideSplits;
     m_folds = folds;
     for (int side = 0; side < SideCount; ++side) {
         m_collapsed[side] = sides[side];
@@ -655,6 +657,7 @@ void MainWindow::toggleWorkspacePreview()
     QRect const window = geometry();
     preview->state["clientRect"] = QJsonArray{window.x(), window.y(), window.width(), window.height()};
     preview->middleSizes = m_sizesBeforeMiddle;
+    preview->sideSplits = m_splitLengthsBeforeFold;
     preview->focus = focusWidget();
     preview->fittedCamera = m_canvas->viewFitted();
     preview->docks = m_docks;
@@ -729,6 +732,7 @@ bool MainWindow::restoreWorkspacePreview(bool restoreFocus)
         layout()->activate();
     }
     m_sizesBeforeMiddle = saved.middleSizes;
+    m_splitLengthsBeforeFold = saved.sideSplits;
     restoreProjectLayoutNavigation(saved.state);
     QPointer<QWidget> const focus = saved.focus;
     m_workspacePreview.reset();

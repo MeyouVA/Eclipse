@@ -8,6 +8,7 @@
 #include <QJsonObject>
 #include <QPointer>
 #include <QElapsedTimer>
+#include <array>
 #include <functional>
 #include <memory>
 #include <QMainWindow>
@@ -1064,13 +1065,15 @@ private:
     void placeBetweenArrows();
     void pressSide(int side, bool second);
     void pressBetween(int spot, bool second);
-    void toggleSide(int side);
+    void toggleSide(int side, bool keepSplit = false);
     void setMiddleCollapsed(bool collapsed, bool cameraStaysOut = false);
     void expandFoldedSides();
     void expandAllSides();
     class CollapseHandle* m_collapse[SideCount] = {nullptr, nullptr, nullptr, nullptr};
     QList<QDockWidget*> m_collapsed[SideCount];        // the panels a press hid, to bring back
     QList<QDockWidget*> m_collapsedFront[SideCount];   // and which of them were in front of their tabs
+    using SideSplitLengths = std::array<QList<int>, SideCount>;
+    SideSplitLengths m_splitLengthsBeforeFold;
     bool m_middleCollapsed = false;
     QWidget* m_cameraPanel = nullptr;      // the view in the middle, strip of tabs and all
     QWidget* m_cameraWindow = nullptr;     // the window it is in while it floats
@@ -1089,6 +1092,7 @@ private:
         QByteArray settledLayout;
         QList<QDockWidget*> docks, unplaced;
         QHash<QDockWidget*, QSize> middleSizes;
+        SideSplitLengths sideSplits;
         QPointer<QWidget> focus;
         bool fittedCamera = false;
     };

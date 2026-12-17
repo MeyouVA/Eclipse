@@ -7,6 +7,8 @@
 #include <QToolButton>
 #include <QMenu>
 #include <QToolBar>
+#include <algorithm>
+#include <numeric>
 
 #include "actions/manager/ActionManager.h"
 #include "audio/sound/Sound.h"
@@ -78,6 +80,64 @@ static Qt::DockWidgetArea areaOfSide(int side)
     return side == 0 ? Qt::LeftDockWidgetArea : side == 1 ? Qt::RightDockWidgetArea : side == 2 ? Qt::TopDockWidgetArea : Qt::BottomDockWidgetArea;
 }
 
+static QList<int> sideSplitLengths(QList<QDockWidget*> const& front, bool vertical)
+{
+    if (front.size() < 2)
+        return {};
+    QRect const first = front.first()->geometry();
+    QList<int> lengths;
+    for (QDockWidget const* const dock : front) {
+        QRect const r = dock->geometry();
+        // Only restore a single line of peers, not a nested grid or a hidden tab.
+        if (r.isEmpty() || dock->visibleRegion().isEmpty()
+            || (vertical ? r.left() != first.left() || r.width() != first.width()
+                         : r.top() != first.top() || r.height() != first.height()))
+            return {};
+        lengths << (vertical ? r.height() : r.width());
+    }
+    return lengths;
+}
+
+static void restoreSideSplit(QMainWindow& window, QList<QDockWidget*> const& front, QList<int> wanted, bool vertical)
+{
+    window.layout()->activate();
+    QList<int> const current = sideSplitLengths(front, vertical);
+    if (current.size() != wanted.size() || current == wanted)
+        return;
+
+    // If the available length changed while folded, restore the proportions within the new space.
+    int const oldTotal = std::accumulate(wanted.cbegin(), wanted.cend(), 0);
+    int const available = std::accumulate(current.cbegin(), current.cend(), 0);
+    int running = 0, previous = 0;
+    for (int& length : wanted) {
+        running += length;
+        int const scaled = qRound(running * (available / double(oldTotal)));
+        length = scaled - previous;
+        previous = scaled;
+    }
+    if (current == wanted)
+        return;
+    Qt::Orientation const direction = vertical ? Qt::Vertical : Qt::Horizontal;
+    window.resizeDocks(front, wanted, direction);
+    window.layout()->activate();
+
+    // Correct Qt's rounding once so repeated folds do not move the separator a pixel each time.
+    QList<int> const applied = sideSplitLengths(front, vertical);
+    if (applied.size() != wanted.size() || applied == wanted)
+        return;
+    QList<int> corrected;
+    for (qsizetype i = 0; i < wanted.size(); ++i) {
+        int const difference = wanted[i] - applied[i];
+        if (qAbs(difference) > 1 || wanted[i] + difference < 1)
+            return;
+        corrected << wanted[i] + difference;
+    }
+    if (std::accumulate(corrected.cbegin(), corrected.cend(), 0) == available) {
+        window.resizeDocks(front, corrected, direction);
+        window.layout()->activate();
+    }
+}
+
 void MainWindow::createCollapseArrows()
 {
     static char const* const kNames[SideCount] = {"CollapseLeft", "CollapseRight", "CollapseTop", "CollapseBottom"};
@@ -113,6 +173,7 @@ void MainWindow::placeCollapseArrows()
         if (open) {
             m_collapsed[side].clear();
             m_collapsedFront[side].clear();
+            m_splitLengthsBeforeFold[side].clear();
         }
         CollapseHandle* const handle = m_collapse[side];
         bool const folded = !m_collapsed[side].isEmpty();
@@ -287,11 +348,11 @@ void MainWindow::pressSide(int side, bool second)
         if (m_middleCollapsed)
             setMiddleCollapsed(false);
         else if (open)
-            toggleSide(side);
+            toggleSide(side, true);
     } else {
         // Towards the middle view: the panels come back, or the middle view goes.
         if (!open && !m_collapsed[side].isEmpty())
-            toggleSide(side);
+            toggleSide(side, true);
         else if (!m_middleCollapsed && open)
             setMiddleCollapsed(true);
     }
@@ -382,13 +443,15 @@ void MainWindow::pressBetween(int spot, bool second)
     placeCollapseArrows();
 }
 
-void MainWindow::toggleSide(int side)
+void MainWindow::toggleSide(int side, bool keepSplit)
 {
     if (side < 0 || side >= SideCount)
         return;
+    Qt::DockWidgetArea const area = areaOfSide(side);
+    bool const vertical = side == LeftSide || side == RightSide;
     QList<QDockWidget*> there, front;
     for (QDockWidget* const d : std::as_const(m_docks)) {
-        if (dockWidgetArea(d) != areaOfSide(side) || d->isHidden() || d->isFloating())
+        if (dockWidgetArea(d) != area || d->isHidden() || d->isFloating())
             continue;
         there << d;
         if (!d->visibleRegion().isEmpty())
@@ -396,12 +459,15 @@ void MainWindow::toggleSide(int side)
     }
     m_collapsing = true;
     if (!there.isEmpty()) {
+        m_splitLengthsBeforeFold[side] = keepSplit ? sideSplitLengths(front, vertical) : QList<int>{};
         for (QDockWidget* const d : std::as_const(there))
             d->hide();
         m_collapsed[side] = there;
         m_collapsedFront[side] = front;
     } else {
         QList<QDockWidget*> const back = m_collapsed[side], inFront = m_collapsedFront[side];
+        QList<int> wanted;
+        wanted.swap(m_splitLengthsBeforeFold[side]);
         m_collapsed[side].clear();
         m_collapsedFront[side].clear();
         for (QDockWidget* const d : back)
@@ -410,6 +476,12 @@ void MainWindow::toggleSide(int side)
         for (QDockWidget* const d : inFront)
             if (m_docks.contains(d) && !d->isFloating())
                 d->raise();
+        // Save/switch normalization still uses Qt's historical reopened layout.
+        if (keepSplit && wanted.size() == inFront.size() && !wanted.isEmpty()
+            && std::all_of(inFront.cbegin(), inFront.cend(), [this, area](QDockWidget* d) {
+                   return m_docks.contains(d) && !d->isHidden() && !d->isFloating() && dockWidgetArea(d) == area;
+               }))
+            restoreSideSplit(*this, inFront, std::move(wanted), vertical);
     }
     m_collapsing = false;
     placeCollapseArrows();

@@ -187,6 +187,7 @@ bool MainWindow::restoreProjectLayout(QJsonObject const& state, bool requireSave
     for (int side = 0; side < SideCount; ++side) {
         m_collapsed[side] = docks(state["collapsed"].toArray().at(side).toArray());
         m_collapsedFront[side] = docks(state["front"].toArray().at(side).toArray());
+        m_splitLengthsBeforeFold[side].clear();
     }
     m_folds.clear();
     for (QJsonValue const& value : state["folds"].toArray()) {
