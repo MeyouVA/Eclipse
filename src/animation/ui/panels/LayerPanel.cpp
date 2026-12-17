@@ -1,5 +1,5 @@
 #include "animation/ui/panels/LayerPanel.h"
-#include "animation/ui/panels/NumberScrub.h"
+#include "canvas/NumberScrub.h"
 
 #include <QApplication>
 #include <QKeyEvent>
@@ -37,7 +37,7 @@ QDoubleSpinBox* LayerPanel::number(double min, double max, double step, int deci
     // Only a finished entry counts: every digit typed would otherwise be an undo step.
     box->setKeyboardTracking(false);
     box->installEventFilter(this);
-    NumberScrub::attach(box, [this, box](std::function<void()> const& change) { keyed(box, change); });
+    NumberScrub::attach(box, NumberScrub::Live, [this, box](quint64, std::function<void()> const& change) { keyed(box, change); });
     return box;
 }
 

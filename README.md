@@ -64,7 +64,7 @@ The Camera view's toolbar and the top of the Storyboard Stage have snapping cont
 
 Layer Properties shows **Art Position** under Position: where the art itself sits in the layer (the centre of the selection, or of the whole drawing when nothing is selected). Moving art with the Select tool changes Art Position, not the layer's own Position. Type a number to move the art there.
 
-Drag left or right on a number box in Layer Properties to change its value (**Shift** for bigger steps, **Alt** for smaller). Changes made to one box by dragging, the mouse wheel or the arrow keys are one step of undo while the pointer stays on that box.
+Drag left or right on a number box in Tool Properties or Layer Properties to change its value (**Shift** for bigger steps, **Alt** for smaller). In Tool Properties, settings change as you drag. Selection moves, scaling, rotation and Reposition offsets apply once when you release the mouse. In Layer Properties, changes made to one box by dragging, the mouse wheel or the arrow keys are one step of undo while the pointer stays on that box.
 
 ## Lines and their paint
 

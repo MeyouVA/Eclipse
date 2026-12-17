@@ -19,6 +19,7 @@
 #include "actions/manager/ActionManager.h"
 #include "model/document/Commands.h"
 #include "canvas/Canvas.h"
+#include "canvas/NumberScrub.h"
 #include "render/images/ImageFiles.h"
 #include "animation/ui/window/MainWindowPrivate.h"
 #include <QCheckBox>
@@ -234,6 +235,22 @@ ToolProperties::ToolProperties(Document* document, Canvas* canvas, ActionManager
     addZoomRows();
     addTransformRows();
     addPresetRows();
+
+    // Live settings can also edit selected artwork. Keep those edits together for each drag.
+    for (QSpinBox* box : findChildren<QSpinBox*>()) {
+        NumberScrub::attach(box, NumberScrub::Live, [this, box](quint64 drag, std::function<void()> const& change) {
+            QString const was = m_document->editKey();
+            m_document->setEditKey(QStringLiteral("ToolProperties/%1/%2/%3/%4/%5/%6")
+                                       .arg(quintptr(box)).arg(drag).arg(int(m_canvas->tool()))
+                                       .arg(m_canvas->currentLayer()).arg(m_canvas->currentFrame()).arg(int(m_canvas->art())));
+            change();
+            m_document->setEditKey(was);
+        });
+    }
+    NumberScrub::attach(m_weightSize);
+    for (QWidget* group : {m_selection, m_repositionRow})
+        for (QDoubleSpinBox* box : group->findChildren<QDoubleSpinBox*>())
+            NumberScrub::attach(box, NumberScrub::OnRelease);
 
     connect(m_canvas, &Canvas::toolChanged, this, [this](int tool) { showFor(tool); });
     connect(m_size, &QSlider::valueChanged, this, [this](int v) { m_preview->set(v, m_canvas->tool() == Canvas::Brush); });

@@ -3,6 +3,7 @@
 #include "board/ui/BoardPreview.h"
 #include "board/model/BoardDocument.h"
 #include "model/document/Commands.h"
+#include "canvas/NumberScrub.h"
 #include "canvas/SnapControls.h"
 
 #include <QApplication>
@@ -323,6 +324,7 @@ QWidget* BoardStage::createToolProperties(QWidget* parent)
     auto* panel = new QWidget(parent);
     auto* form = new QFormLayout(panel);
     auto* width = new QDoubleSpinBox(panel);
+    NumberScrub::attach(width);
     width->setRange(0.1, 512.0);
     width->setDecimals(1);
     width->setValue(m_canvas->brushWidth());

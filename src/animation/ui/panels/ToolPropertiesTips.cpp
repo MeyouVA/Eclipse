@@ -1,6 +1,7 @@
 // Eclipse - Tool Properties: thickness stencils, bitmap brush tips and their shapes, snapping rows.
 // options, the Rigging tool's mode, the ends and corners of lines, the thickness of a point.
 #include "animation/ui/panels/ToolProperties.h"
+#include "canvas/NumberScrub.h"
 #include "render/images/ImageFiles.h"
 
 #include <algorithm>
@@ -176,6 +177,7 @@ void ToolProperties::editTipShape()
     QFormLayout* const form = new QFormLayout(&dialog);
     auto number = [&](QString const& name, int low, int high, int value, QString const& suffix) {
         QSpinBox* const box = new QSpinBox(&dialog);
+        NumberScrub::attach(box);
         box->setObjectName(name);
         box->setRange(low, high);
         box->setValue(value);
