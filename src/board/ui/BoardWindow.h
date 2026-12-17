@@ -148,8 +148,12 @@ private:
     QTabWidget* m_inspectorTabs = nullptr;
     QListView* m_outline = nullptr;
     QWidget* m_toolProperties = nullptr;
-    QList<QDockWidget*> m_collapsedSide;
-    QList<QDockWidget*> m_collapsedBottom;
+    struct CollapsedViews {
+        QList<QDockWidget*> docks;
+        QList<QDockWidget*> frontTabs;
+    };
+    CollapsedViews m_collapsedSide;
+    CollapsedViews m_collapsedBottom;
     bool m_cameraPreview = false;
     bool m_customPanelNames = false;
     bool m_exporting = false;

@@ -88,12 +88,12 @@ void BoardWindow::buildViewMenus()
         connect(dock->toggleViewAction(), &QAction::toggled, this, [this, id, dock](bool on) {
             m_actions->setChecked(id, on);
             // Opening a view of a collapsed region by hand ends the collapse.
-            if (on && m_collapsedSide.contains(dock)) {
-                m_collapsedSide.clear();
+            if (on && m_collapsedSide.docks.contains(dock)) {
+                m_collapsedSide = {};
                 m_actions->setChecked(QStringLiteral("BoardCollapseSide"), false);
             }
-            if (on && m_collapsedBottom.contains(dock)) {
-                m_collapsedBottom.clear();
+            if (on && m_collapsedBottom.docks.contains(dock)) {
+                m_collapsedBottom = {};
                 m_actions->setChecked(QStringLiteral("BoardCollapseBottom"), false);
             }
         });
@@ -114,37 +114,55 @@ void BoardWindow::collapseViews(QString const& region)
 {
     bool const side = region == QLatin1String("side");
     QString const id = side ? QStringLiteral("BoardCollapseSide") : QStringLiteral("BoardCollapseBottom");
-    QList<QDockWidget*>& collapsed = side ? m_collapsedSide : m_collapsedBottom;
+    CollapsedViews& collapsed = side ? m_collapsedSide : m_collapsedBottom;
+    auto inRegion = [this, side](QDockWidget* dock) {
+        if (dock->isFloating())
+            return false;
+        Qt::DockWidgetArea const area = dockWidgetArea(dock);
+        return side ? (area == Qt::LeftDockWidgetArea || area == Qt::RightDockWidgetArea)
+                    : (area == Qt::TopDockWidgetArea || area == Qt::BottomDockWidgetArea);
+    };
     QAction* action = m_actions->action(id);
     if (action && action->isChecked()) {
-        collapsed.clear();
+        collapsed = {};
+        CollapsedViews hiding;
         for (auto* dock : {m_thumbnailDock, m_layerDock, m_objectsDock, m_captionDock, m_timelineDock}) {
-            Qt::DockWidgetArea const area = dockWidgetArea(dock);
-            bool const inRegion = side ? (area == Qt::LeftDockWidgetArea || area == Qt::RightDockWidgetArea)
-                                       : (area == Qt::TopDockWidgetArea || area == Qt::BottomDockWidgetArea);
-            if (inRegion && !dock->isFloating() && !dock->isHidden())
-                collapsed << dock;
+            if (!inRegion(dock) || dock->isHidden())
+                continue;
+            hiding.docks << dock;
+            // Background tabs stay open, but only the front tab has a visible region.
+            if (!dock->visibleRegion().isEmpty() && !tabifiedDockWidgets(dock).isEmpty())
+                hiding.frontTabs << dock;
         }
-        QList<QDockWidget*> const hiding = collapsed;
-        for (auto* dock : hiding)
+        for (auto* dock : hiding.docks)
             dock->hide();
         collapsed = hiding;
-        if (collapsed.isEmpty())
+        if (collapsed.docks.isEmpty())
             m_actions->setChecked(id, false);
     } else {
-        QList<QDockWidget*> const showing = collapsed;
-        collapsed.clear();
-        for (auto* dock : showing)
-            dock->show();
-        if (showing.contains(m_thumbnailDock))
+        CollapsedViews const showing = collapsed;
+        collapsed = {};
+        for (auto* dock : showing.docks)
+            if (inRegion(dock))
+                dock->show();
+        auto const thumbnailTabs = tabifiedDockWidgets(m_thumbnailDock);
+        bool thumbnailFrontRestored = false;
+        for (auto* dock : showing.frontTabs) {
+            if (!inRegion(dock) || dock->isHidden())
+                continue;
+            dock->raise();
+            if (dock == m_thumbnailDock || thumbnailTabs.contains(dock))
+                thumbnailFrontRestored = true;
+        }
+        if (!thumbnailFrontRestored && showing.docks.contains(m_thumbnailDock) && inRegion(m_thumbnailDock) && !m_thumbnailDock->isHidden())
             m_thumbnailDock->raise();
     }
 }
 
 void BoardWindow::clearCollapsed()
 {
-    m_collapsedSide.clear();
-    m_collapsedBottom.clear();
+    m_collapsedSide = {};
+    m_collapsedBottom = {};
     m_actions->setChecked(QStringLiteral("BoardCollapseSide"), false);
     m_actions->setChecked(QStringLiteral("BoardCollapseBottom"), false);
 }
