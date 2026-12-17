@@ -184,7 +184,7 @@ void Canvas::paintInside(std::function<bool(QPointF)> const& within, QRectF cons
         bool inside = false;
         for (StrokePoint const& point : stroke.points)
             inside = inside || within(point.pos);
-        inside = inside && !keepsColour(stroke.swatch);      // a protected colour is left as it is
+        inside = inside && !stroke.locked && !keepsColour(stroke.swatch);      // a protected colour is left as it is
         if (inside && m_tool == Unpaint && stroke.width > 0.0f) {
             stroke.unpaintedWidth = stroke.width;
             stroke.width = 0.0f;
@@ -208,7 +208,7 @@ void Canvas::paintInside(std::function<bool(QPointF)> const& within, QRectF cons
         for (QPolygonF const& outline : fill.outlines)
             for (QPointF const& q : outline)
                 inside = inside || within(q);
-        inside = inside && !keepsColour(fill.swatch);
+        inside = inside && !fill.locked && !keepsColour(fill.swatch);
         if (inside && m_tool == Unpaint) {
             any = true;
             continue;       // the paint goes

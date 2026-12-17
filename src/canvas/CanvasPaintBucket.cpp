@@ -76,6 +76,8 @@ void Canvas::paintAt(QPointF p)
         // On a line: it loses its paint - it is there still, to bound areas, but is not seen.
         for (int i = int(edited.strokes.size()) - 1; i >= 0; --i) {
             if (edited.strokes[i].width > 0.0f && edited.strokes[i].hit(p, 0.5 / m_zoom)) {
+                if (edited.strokes[i].locked)
+                    return;
                 if (keepsColour(edited.strokes[i].swatch)) {
                     emit message(kept);
                     return;
@@ -89,6 +91,8 @@ void Canvas::paintAt(QPointF p)
         // Otherwise the paint under the point goes.
         for (int i = int(edited.fills.size()) - 1; i >= 0; --i) {
             if (edited.fills[i].contains(p)) {
+                if (edited.fills[i].locked)
+                    return;
                 if (keepsColour(edited.fills[i].swatch)) {
                     emit message(kept);
                     return;
@@ -101,10 +105,15 @@ void Canvas::paintAt(QPointF p)
         return;
     }
     bool paintUnder = false;
-    for (Fill const& fill : std::as_const(edited.fills))
-        paintUnder = paintUnder || fill.contains(p);
+    for (int i = int(edited.fills.size()) - 1; i >= 0 && !paintUnder; --i) {
+        paintUnder = edited.fills[i].contains(p);
+        if (paintUnder && edited.fills[i].locked)
+            return;     // Do not replace a locked area with new paint inside a closed line.
+    }
     for (int i = int(edited.strokes.size()) - 1; i >= 0 && !paintUnder; --i) {
         if (edited.strokes[i].hit(p, 0.5 / m_zoom)) {
+            if (edited.strokes[i].locked)
+                return;
             if ((m_tool == PaintUnpainted && edited.strokes[i].width > 0.0f) || (m_tool == Repaint && edited.strokes[i].width <= 0.0f))
                 return;  // it has its colour already
             if (keepsColour(edited.strokes[i].swatch)) {
@@ -161,7 +170,7 @@ void Canvas::paintAt(QPointF p)
                 if (edited.fills[i].link == line.link)
                     painted = i;
             if (painted >= 0) {
-                if (m_tool == PaintUnpainted)
+                if (edited.fills[painted].locked || m_tool == PaintUnpainted)
                     return;
                 if (keepsColour(edited.fills[painted].swatch)) {
                     emit message(kept);
@@ -179,7 +188,8 @@ void Canvas::paintAt(QPointF p)
                     setSelection({}, {painted});
                 return;
             }
-            if (m_tool != Repaint) {
+            // A locked line still bounds paint below, but cannot be given a new link.
+            if (m_tool != Repaint && !line.locked) {
                 int next = 1;
                 for (Stroke const& s : std::as_const(edited.strokes))
                     next = std::max(next, s.link + 1);
@@ -203,7 +213,7 @@ void Canvas::paintAt(QPointF p)
                 reachOf.setFillRule(Qt::WindingFill);
                 for (int i = int(edited.fills.size()) - 1; i >= 0; --i) {
                     Fill const& old = edited.fills[i];
-                    if (old.link != 0 || !old.contours.isEmpty() || keepsColour(old.swatch))
+                    if (old.locked || old.link != 0 || !old.contours.isEmpty() || keepsColour(old.swatch))
                         continue;
                     bool within = !old.outlines.isEmpty();
                     for (QPolygonF const& o : old.outlines)

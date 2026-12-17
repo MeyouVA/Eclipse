@@ -208,7 +208,7 @@ Drawing Canvas::followLines(Drawing whole, Drawing const* before, bool quick) co
         QVector<int> gone;      // paint whose lines went with it
         for (int f = 0; f < fills.size(); ++f) {
             Fill& fill = fills[f];
-            if (!fill.follows || !fill.contours.isEmpty())
+            if (fill.locked || !fill.follows || !fill.contours.isEmpty())
                 continue;
             // Paint inside a line of its own (Auto Fill): that line alone says where it is - while it is still there.
             if (fill.link != 0) {

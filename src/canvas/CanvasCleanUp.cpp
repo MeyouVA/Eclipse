@@ -78,7 +78,7 @@ void Canvas::onActionSelectionArt(QString const& how)
         for (int i : paints) {
             int below = 0;
             for (int k = 0; k < i; ++k)
-                below += !paints.contains(k) && !kept(d->fills[k].swatch);
+                below += !paints.contains(k) && !d->fills[k].locked && !kept(d->fills[k].swatch);
             keptPaints.push_back(i - below);
         }
     }
@@ -385,7 +385,7 @@ void Canvas::inkAt(QPointF p)
     bool const selected = m_inkSelectionMode != bool(QApplication::keyboardModifiers() & Qt::ControlModifier);
     QVector<int> hits;
     for (int i = 0; i < lines.size(); ++i)
-        if (selected ? m_selStrokes.contains(i) : lines[i].hit(p, reach))
+        if (!lines[i].locked && (selected ? m_selStrokes.contains(i) : lines[i].hit(p, reach)))
             hits.push_back(i);
     // Be Smart on Connecting Lines: lines joined end to end with those are inked with them.
     for (int grown = 0; m_inkSmart && grown < hits.size(); ++grown) {
@@ -393,7 +393,7 @@ void Canvas::inkAt(QPointF p)
         if (from.points.isEmpty())
             continue;
         for (int j = 0; j < lines.size(); ++j) {
-            if (hits.contains(j) || lines[j].points.isEmpty())
+            if (lines[j].locked || hits.contains(j) || lines[j].points.isEmpty())
                 continue;
             bool joined = false;
             for (StrokePoint const& a : {from.points.first(), from.points.last()})
@@ -461,7 +461,7 @@ void Canvas::repaintTo(QPointF p, double tolerance)
     art.fills.clear();
     bool any = false;
     for (Fill const& fill : m_repaintFrom.fills) {
-        if ((fill.swatch == m_swatch && fill.color == colour) || keepsColour(fill.swatch)) {
+        if (fill.locked || (fill.swatch == m_swatch && fill.color == colour) || keepsColour(fill.swatch)) {
             art.fills.push_back(fill);
             continue;
         }

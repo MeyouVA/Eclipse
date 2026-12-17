@@ -165,7 +165,7 @@ void Canvas::commitPenStroke(Stroke const& drawn, double tolerance)
             if (m_autoFlatten) {
                 QVector<Fill> kept;
                 for (Fill const& under : std::as_const(art.fills)) {
-                    if (!under.overlaps(shape)) {
+                    if (under.locked || !under.overlaps(shape)) {
                         kept.push_back(under);
                     } else if (under.swatch == shape.swatch && under.color == shape.color && under.texture == shape.texture
                                && (shape.texture == 0 || (!shape.textureAdditive && under.textureAmount == shape.textureAmount && under.textureCrisp == shape.textureCrisp

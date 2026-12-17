@@ -49,8 +49,10 @@ void Canvas::paintIntoBitmap(std::function<void(QPainter&)> const& paint, QStrin
         art.pictures.push_back(pixels);
     }
     Picture& pixels = art.pictures[at];
-    if (pixels.image.isNull() || !pixels.placement.isInvertible())
+    if (pixels.locked || pixels.image.isNull() || !pixels.placement.isInvertible()) {
+        m_paintClip = QPainterPath();
         return;
+    }
     QImage image = pixels.image.convertToFormat(QImage::Format_ARGB32_Premultiplied);
     if (reach.isValid() && !pixels.bounds().contains(reach) && pixels.placement.type() <= QTransform::TxScale) {
         // Paint reaching beyond the pixels: they grow to take it in (and a little more), up to 8192 pixels each way.
@@ -76,9 +78,14 @@ void Canvas::paintIntoBitmap(std::function<void(QPainter&)> const& paint, QStrin
     }
     // Pieces of the pixels cut loose (and perhaps moved) go back into them first, where they now lie.
     QVector<int> pieces;
-    for (int i = at + 1; i < art.pictures.size(); ++i)
-        if (art.pictures[i].painted && art.pictures[i].sheet == sheet && !art.pictures[i].image.isNull())
-            pieces.push_back(i);
+    for (int i = at + 1; i < art.pictures.size(); ++i) {
+        Picture const& piece = art.pictures[i];
+        if (!piece.painted || piece.sheet != sheet || piece.image.isNull())
+            continue;
+        if (piece.locked)
+            break;      // Merging anything above it would move it behind the locked piece.
+        pieces.push_back(i);
+    }
     if (!pieces.isEmpty()) {
         QPainter painter(&image);
         painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
@@ -142,7 +149,7 @@ bool Canvas::erasePictures(Drawing& art, QVector<QPolygonF> const& rubbed) const
     QRectF const reach = area.boundingRect();
     bool any = false;
     for (Picture& picture : art.pictures) {
-        if (picture.linked || picture.image.isNull() || !picture.placement.isInvertible() || !picture.bounds().intersects(reach) || !pictureHere(picture))
+        if (picture.locked || picture.linked || picture.image.isNull() || !picture.placement.isInvertible() || !picture.bounds().intersects(reach) || !pictureHere(picture))
             continue;
         QImage image = picture.image.convertToFormat(QImage::Format_ARGB32_Premultiplied);
         {
@@ -198,12 +205,12 @@ void Canvas::eraseArtAt(QPointF p, double radius)
     Drawing art = *d;
     art.strokes.clear();
     for (Stroke const& s : d->strokes)
-        if (!s.hit(p, radius))
+        if (s.locked || !s.hit(p, radius))
             art.strokes.push_back(s);
     // Brush shapes go as lines do; paint from the bucket stays.
     art.fills.clear();
     for (Fill const& f : d->fills)
-        if (f.contours.isEmpty() || !f.hit(p, radius))
+        if (f.locked || f.contours.isEmpty() || !f.hit(p, radius))
             art.fills.push_back(f);
     if (art.strokes.size() != d->strokes.size() || art.fills.size() != d->fills.size())
         commitDrawing(art, tr("Erase"));
@@ -227,7 +234,7 @@ void Canvas::eraseStretch(int from)
     QVector<Fill> fills;
     for (Fill const& fill : std::as_const(m_eraseArt.fills)) {
         bool changed = false;
-        if (fill.bounds().intersects(reach))
+        if (!fill.locked && fill.bounds().intersects(reach))
             fills += fill.minus(rubbed, -1.0, &changed);
         else
             fills.push_back(fill);
@@ -236,7 +243,7 @@ void Canvas::eraseStretch(int from)
     QVector<Stroke> strokes;
     for (Stroke const& stroke : std::as_const(m_eraseArt.strokes)) {
         bool changed = false;
-        if (stroke.bounds().intersects(reach))
+        if (!stroke.locked && stroke.bounds().intersects(reach))
             strokes += stroke.minus(rubbed, fine, &changed);
         else
             strokes.push_back(stroke);
@@ -280,13 +287,19 @@ void Canvas::cutWithEraser()
         art.fills.clear();
         for (Fill const& fill : from.fills) {
             bool changed = false;
-            art.fills += fill.minus(rubbed, fine, &changed);
+            if (fill.locked)
+                art.fills.push_back(fill);
+            else
+                art.fills += fill.minus(rubbed, fine, &changed);
             any = any || changed;
         }
         art.strokes.clear();
         for (Stroke const& stroke : from.strokes) {
             bool changed = false;
-            art.strokes += stroke.minus(rubbed, fine, &changed);
+            if (stroke.locked)
+                art.strokes.push_back(stroke);
+            else
+                art.strokes += stroke.minus(rubbed, fine, &changed);
             any = any || changed;
         }
         if ((m_art == LineArt || bitmapNow()) && erasePictures(art, rubbed))

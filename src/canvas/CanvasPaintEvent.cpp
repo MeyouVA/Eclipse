@@ -644,7 +644,7 @@ void Canvas::paintViewLayer(QPainter& painter, int l, QRectF const& frameRect, Q
             QPen dashed(QColor(80, 220, 255, 220), 1.5, Qt::DashLine);
             painter.setPen(dashed);
             for (Stroke const& stroke : d->strokes) {
-                if (stroke.width <= 0.0f || keepsColour(stroke.swatch) || (stroke.swatch == m_swatch && stroke.color == colour))
+                if (stroke.locked || stroke.width <= 0.0f || keepsColour(stroke.swatch) || (stroke.swatch == m_swatch && stroke.color == colour))
                     continue;
                 QPolygonF centre;
                 for (StrokePoint const& sp : stroke.path())

@@ -39,7 +39,7 @@ inline bool changeArt(QVector<Stroke>& strokes, QVector<Fill>& fills, std::funct
         if (what == RemoveArt) {
             strokes.removeAt(i);
             changed = true;
-        } else if (kept(stroke.swatch)) {
+        } else if (stroke.locked || kept(stroke.swatch)) {
             continue;       // a protected colour is left as it is
         } else if (what == UnpaintArt && stroke.width > 0.0f) {
             stroke.width = 0.0f;        // there still, to bound paint, but not seen
@@ -57,7 +57,7 @@ inline bool changeArt(QVector<Stroke>& strokes, QVector<Fill>& fills, std::funct
         if (what == RemoveArt) {
             fills.removeAt(i);
             changed = true;
-        } else if (kept(fill.swatch)) {
+        } else if (fill.locked || kept(fill.swatch)) {
             continue;
         } else if (what == UnpaintArt) {
             fills.removeAt(i);
