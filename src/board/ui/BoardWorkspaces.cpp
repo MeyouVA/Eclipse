@@ -40,14 +40,36 @@ bool BoardWindow::saveWorkspaceSettings()
     QByteArray const geometry = m_workspacePreview ? m_workspacePreview->geometry : saveGeometry();
     QByteArray const state = m_workspacePreview ? m_workspacePreview->layout : saveState(layoutVersion);
     int const inspector = m_workspacePreview ? m_workspacePreview->inspectorPage : m_inspectorTabs->currentIndex();
+    CollapsedViews const side = m_workspacePreview ? m_workspacePreview->side : m_collapsedSide;
+    CollapsedViews const bottom = m_workspacePreview ? m_workspacePreview->bottom : m_collapsedBottom;
     if (!restoreWorkspacePreview())
         return false;
     QSettings prefs = settings();
     prefs.beginGroup(QStringLiteral("board/workspace"));
     prefs.setValue(QStringLiteral("geometry"), geometry);
     prefs.setValue(QStringLiteral("active"), m_workspace);
-    prefs.setValue(workspaceKey(m_workspace) + QStringLiteral("/layout"), state);
-    prefs.setValue(workspaceKey(m_workspace) + QStringLiteral("/inspector"), inspector);
+    QString const preset = workspaceKey(m_workspace);
+    prefs.setValue(preset + QStringLiteral("/layout"), state);
+    prefs.setValue(preset + QStringLiteral("/inspector"), inspector);
+    // Qt records which docks are hidden, but not whether they were closed or
+    // temporarily folded. Keep that distinction beside the unchanged layout.
+    auto saveCollapsed = [&](QString const& region, CollapsedViews const& folded) {
+        QString const key = preset + QStringLiteral("/collapsed/") + region;
+        if (folded.docks.isEmpty()) {
+            prefs.remove(key);
+            return;
+        }
+        auto names = [](QList<QDockWidget*> const& docks) {
+            QStringList result;
+            for (auto const* dock : docks)
+                result << dock->objectName();
+            return result;
+        };
+        prefs.setValue(key + QStringLiteral("/docks"), names(folded.docks));
+        prefs.setValue(key + QStringLiteral("/frontTabs"), names(folded.frontTabs));
+    };
+    saveCollapsed(QStringLiteral("side"), side);
+    saveCollapsed(QStringLiteral("bottom"), bottom);
     if (m_workspace == QLatin1String("horizontal"))
         prefs.setValue(QStringLiteral("layout"), state);
     return true;
@@ -74,11 +96,38 @@ void BoardWindow::loadWorkspace()
     QSettings prefs = settings();
     prefs.beginGroup(QStringLiteral("board/workspace"));
     auto const fallback = m_workspace == QLatin1String("horizontal") ? prefs.value(QStringLiteral("layout")) : QVariant();
-    auto const state = prefs.value(workspaceKey(m_workspace) + QStringLiteral("/layout"), fallback).toByteArray();
+    QString const preset = workspaceKey(m_workspace);
+    auto const state = prefs.value(preset + QStringLiteral("/layout"), fallback).toByteArray();
     if (restoreState(state, layoutVersion)) {
         m_sizeDefaultOnMaximize = false;
-        int const tab = prefs.value(workspaceKey(m_workspace) + QStringLiteral("/inspector"), m_inspectorTabs->currentIndex()).toInt();
+        int const tab = prefs.value(preset + QStringLiteral("/inspector"), m_inspectorTabs->currentIndex()).toInt();
         m_inspectorTabs->setCurrentIndex(std::clamp(tab, 0, m_inspectorTabs->count() - 1));
+
+        auto restoreCollapsed = [&](QString const& region, bool side) {
+            QString const key = preset + QStringLiteral("/collapsed/") + region;
+            QStringList const names = prefs.value(key + QStringLiteral("/docks")).toStringList();
+            QStringList const fronts = prefs.value(key + QStringLiteral("/frontTabs")).toStringList();
+            CollapsedViews folded;
+            for (auto* dock : {m_thumbnailDock, m_layerDock, m_objectsDock, m_captionDock, m_timelineDock}) {
+                if (!dock->isHidden() || dock->isFloating() || !names.contains(dock->objectName()))
+                    continue;
+                Qt::DockWidgetArea const area = dockWidgetArea(dock);
+                bool const inRegion = side ? area == Qt::LeftDockWidgetArea || area == Qt::RightDockWidgetArea
+                                           : area == Qt::TopDockWidgetArea || area == Qt::BottomDockWidgetArea;
+                if (!inRegion)
+                    continue;
+                folded.docks << dock;
+                // Qt doesn't expose tab partners while the whole group is hidden.
+                // Only a dock we will actually expand may be brought to the front.
+                if (fronts.contains(dock->objectName()))
+                    folded.frontTabs << dock;
+            }
+            return folded;
+        };
+        m_collapsedSide = restoreCollapsed(QStringLiteral("side"), true);
+        m_collapsedBottom = restoreCollapsed(QStringLiteral("bottom"), false);
+        m_actions->setChecked(QStringLiteral("BoardCollapseSide"), !m_collapsedSide.docks.isEmpty());
+        m_actions->setChecked(QStringLiteral("BoardCollapseBottom"), !m_collapsedBottom.docks.isEmpty());
     }
     syncViewActions();
 }
