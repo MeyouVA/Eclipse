@@ -5,6 +5,7 @@
 
 #include "EclipseExport.h"
 
+#include <QJsonObject>
 #include <QPointer>
 #include <QElapsedTimer>
 #include <functional>
@@ -1036,8 +1037,12 @@ private:
     void applyBuiltinWorkspace(QString const& name);
     bool restoreSavedDockLayout(QByteArray const& state);
     void loadWorkspace(QString const& name);
+    void toggleWorkspacePreview();
+    bool restoreWorkspacePreview(bool restoreFocus = false);
+    bool restoreProjectLayout(QJsonObject const& state, bool requireSavedLayout = false);
+    void restoreProjectLayoutNavigation(QJsonObject const& state);
     // (`force`: even when workspaces are not saved by themselves - Save Workspace.)
-    void saveCurrentWorkspace(bool force = false);
+    void saveCurrentWorkspace(bool force = false, QByteArray const& settledLayout = {});
     // The arrangement as it was opened or last saved, to tell whether it has changed since.
     void markWorkspaceClean();
     QByteArray m_cleanWorkspace;
@@ -1077,6 +1082,15 @@ private:
         int size = 0, anchorSize = 0;       // how much room the two had along the way they lie
     };
     QList<Fold> m_folds;
+    struct WorkspacePreview {
+        QJsonObject state;
+        QByteArray settledLayout;
+        QList<QDockWidget*> docks, unplaced;
+        QHash<QDockWidget*, QSize> middleSizes;
+        QPointer<QWidget> focus;
+        bool fittedCamera = false;
+    };
+    std::unique_ptr<WorkspacePreview> m_workspacePreview;
     // What each pair of arrows between panels stands for: two panels there to be seen, or a fold.
     struct BetweenSpot {
         QDockWidget* a = nullptr;

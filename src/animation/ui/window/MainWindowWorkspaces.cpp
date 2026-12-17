@@ -2,6 +2,8 @@
 #include "animation/ui/window/MainWindow.h"
 #include "model/geometry/Deform.h"
 
+#include <QApplication>
+#include <QJsonArray>
 #include <QDockWidget>
 #include <QShowEvent>
 
@@ -34,10 +36,12 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QScopeGuard>
 #include <QScreen>
 #include <QStatusBar>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <QWindow>
 
 QStringList MainWindow::builtinWorkspaces()
 {
@@ -121,6 +125,8 @@ QString MainWindow::duplicateWorkspace(QString const& name)
         copy = tr("%1 Copy %2").arg(name).arg(k);
     QSettings s = settings();
     if (name == m_workspace) {
+        if (!restoreWorkspacePreview())
+            return QString();
         // The one in use: as it is now.
         s.setValue(QStringLiteral("workspaces/") + copy, saveState(kLayoutVersion));
         saveWorkspaceExtras(copy);
@@ -172,16 +178,24 @@ bool MainWindow::moveWorkspace(QString const& name, int by)
 
 bool MainWindow::workspaceChanged() const
 {
-    return !m_cleanWorkspace.isEmpty() && const_cast<MainWindow*>(this)->saveState(kLayoutVersion) != m_cleanWorkspace;
+    if (m_cleanWorkspace.isEmpty())
+        return false;
+    QByteArray const layout = m_workspacePreview
+        ? QByteArray::fromBase64(m_workspacePreview->state["layout"].toString().toLatin1())
+        : saveState(kLayoutVersion);
+    return layout != m_cleanWorkspace;
 }
 
 void MainWindow::markWorkspaceClean()
 {
-    m_cleanWorkspace = saveState(kLayoutVersion);
+    if (!m_workspacePreview)
+        m_cleanWorkspace = saveState(kLayoutVersion);
 }
 
 void MainWindow::onActionSaveWorkspace()
 {
+    if (m_workspacePreview)
+        return;
     saveCurrentWorkspace(true);
     statusBar()->showMessage(tr("Workspace %1 saved.").arg(m_workspace), 4000);
 }
@@ -464,21 +478,25 @@ void MainWindow::loadWorkspaceExtras(QString const& name)
         window->restoreGeometry(s.value(at + QStringLiteral("drawingGeometry")).toByteArray());
 }
 
-void MainWindow::saveCurrentWorkspace(bool force)
+void MainWindow::saveCurrentWorkspace(bool force, QByteArray const& settledLayout)
 {
-    if (!m_persistWorkspaces || (!force && !m_autoSaveWorkspace))
+    if (m_workspacePreview || !m_persistWorkspaces || (!force && !m_autoSaveWorkspace))
         return;
     expandAllSides();
-    settings().setValue(QStringLiteral("workspaces/") + m_workspace, saveState(kLayoutVersion));
+    settings().setValue(QStringLiteral("workspaces/") + m_workspace, settledLayout.isEmpty() ? saveState(kLayoutVersion) : settledLayout);
     saveWorkspaceExtras(m_workspace);
     markWorkspaceClean();
 }
 
 void MainWindow::switchWorkspace(QString const& name)
 {
-    if (name == m_workspace || !workspaces().contains(name))
+    if (!workspaces().contains(name))
         return;
-    saveCurrentWorkspace();
+    QByteArray const settled = m_workspacePreview ? m_workspacePreview->settledLayout : QByteArray();
+    bool const returning = name == m_workspace;
+    if (!restoreWorkspacePreview(returning) || returning)
+        return;
+    saveCurrentWorkspace(false, settled);
     m_workspace = name;
     loadWorkspace(name);
     refreshWorkspaceBox();
@@ -497,6 +515,121 @@ void MainWindow::refreshWorkspaceBox()
     m_workspaceBox->setCurrentText(m_workspace);
 }
 
+
+void MainWindow::toggleWorkspacePreview()
+{
+    if (m_workspacePreview) {
+        if (restoreWorkspacePreview(true))
+            statusBar()->showMessage(tr("Your workspace layout is restored."), 4000);
+        return;
+    }
+    if (!builtinWorkspaces().contains(m_workspace))
+        return;
+
+    auto preview = std::make_unique<WorkspacePreview>();
+    preview->state = projectUiState();
+    QRect const window = geometry();
+    preview->state["clientRect"] = QJsonArray{window.x(), window.y(), window.width(), window.height()};
+    preview->middleSizes = m_sizesBeforeMiddle;
+    preview->focus = focusWidget();
+    preview->fittedCamera = m_canvas->viewFitted();
+    preview->docks = m_docks;
+    for (QDockWidget* const dock : std::as_const(m_docks))
+        if (!dock->isFloating() && dockWidgetArea(dock) == Qt::NoDockWidgetArea)
+            preview->unplaced << dock;
+    m_workspacePreview = std::move(preview);
+
+    expandAllSides();
+    // Save-on-switch or close uses this original, normally expanded arrangement, not Qt's
+    // in-flight layout while the main window is being resized back from a preview.
+    m_workspacePreview->settledLayout = saveState(kLayoutVersion);
+    setDrawingWindowShown(false);
+    applyBuiltinWorkspace(m_workspace);
+    statusBar()->showMessage(tr("Previewing preset defaults. Windows > Workspace > Restore My Layout returns to your layout."), 9000);
+}
+
+bool MainWindow::restoreWorkspacePreview(bool restoreFocus)
+{
+    if (!m_workspacePreview)
+        return true;
+    auto const& saved = *m_workspacePreview;
+    // Restoring floated panes should not queue a new window activation over the
+    // editor (or another view) that had the keyboard before the preview.
+    QList<QPointer<QWidget>> quiet;
+    auto showQuietly = [&](QWidget* widget) {
+        if (widget && !widget->testAttribute(Qt::WA_ShowWithoutActivating)) {
+            widget->setAttribute(Qt::WA_ShowWithoutActivating);
+            quiet << widget;
+        }
+    };
+    for (QDockWidget* const dock : std::as_const(m_docks))
+        showQuietly(dock);
+    showQuietly(findChild<QWidget*>(QStringLiteral("DrawingWindow"), Qt::FindDirectChildrenOnly));
+    auto const resetActivation = qScopeGuard([&] {
+        for (QPointer<QWidget> const& widget : std::as_const(quiet))
+            if (widget)
+                widget->setAttribute(Qt::WA_ShowWithoutActivating, false);
+    });
+    expandAllSides();
+    if (!restoreProjectLayout(saved.state, true)) {
+        statusBar()->showMessage(tr("Could not restore your workspace layout. Your saved layout was not changed."), 6500);
+        return false;
+    }
+    auto putAsideUnusedDocks = [&] {
+        // Qt may put an unused dock back on its remembered side.
+        for (QDockWidget* const dock : std::as_const(m_docks))
+            if (!saved.docks.contains(dock) || saved.unplaced.contains(dock)) {
+                dock->hide();
+                dock->setFloating(false);
+                removeDockWidget(dock);
+            }
+    };
+    putAsideUnusedDocks();
+    layout()->activate();
+    QByteArray const geometry = QByteArray::fromBase64(saved.state["geometry"].toString().toLatin1());
+    if (geometry != saveGeometry() && restoreGeometry(geometry)) {
+        // The preview's larger minimum can resize even a maximized window. Once its
+        // original minimum is back, correct that client rectangle on the same screen.
+        QJsonArray const rect = saved.state["clientRect"].toArray();
+        QRect const original(rect.at(0).toInt(), rect.at(1).toInt(), rect.at(2).toInt(), rect.at(3).toInt());
+        if (original != this->geometry() && screen()->availableGeometry().contains(original)
+            && original.width() >= minimumWidth() && original.height() >= minimumHeight()) {
+            Qt::WindowStates const state = windowState();
+            setGeometry(original);
+            if (windowState() != state)
+                setWindowState(state);
+        }
+        layout()->activate();
+        restoreSavedDockLayout(QByteArray::fromBase64(saved.state["layout"].toString().toLatin1()));
+        putAsideUnusedDocks();
+        layout()->activate();
+    }
+    m_sizesBeforeMiddle = saved.middleSizes;
+    restoreProjectLayoutNavigation(saved.state);
+    QPointer<QWidget> const focus = saved.focus;
+    m_workspacePreview.reset();
+    if (restoreFocus && focus)
+        QTimer::singleShot(0, this, [this, focus] {
+            if (m_workspacePreview || !focus || !focus->isVisible() || QApplication::activeModalWidget() || QApplication::activePopupWidget())
+                return;
+            QWidget* const active = QApplication::activeWindow();
+            QWidget* const target = focus->window();
+            // Floating docks can take activation while Qt puts them back. Return the
+            // keyboard to the old view without activating Eclipse over another app.
+            bool const owned = active && (active == this || active->parentWidget() == this
+                                          || m_docks.contains(qobject_cast<QDockWidget*>(active)));
+            if (owned) {
+                if (active != target)
+                    target->activateWindow();
+                if (auto* const handle = target->windowHandle())
+                    handle->requestActivate();
+            }
+            focus->setFocus(Qt::OtherFocusReason);
+        });
+    statusBar()->clearMessage();
+    return true;
+}
+
 void MainWindow::onShowWorkspaces(QMenu* menu)
 {
     menu->clear();
@@ -507,10 +640,20 @@ void MainWindow::onShowWorkspaces(QMenu* menu)
         connect(a, &QAction::triggered, this, [this, name] { switchWorkspace(name); });
     }
     menu->addSeparator();
+    if (builtinWorkspaces().contains(m_workspace)) {
+        QAction* const preview = menu->addAction(m_workspacePreview ? tr("&Restore My Layout") : tr("&Preview Preset Defaults"));
+        preview->setObjectName(QStringLiteral("PreviewPresetDefaults"));
+        preview->setToolTip(m_workspacePreview ? tr("Return to your arrangement without saving the preview")
+                                             : tr("Try this workspace's defaults without replacing your arrangement"));
+        connect(preview, &QAction::triggered, this, &MainWindow::toggleWorkspacePreview);
+    }
     QAction* const save = menu->addAction(tr("Save Workspace"));
     save->setObjectName(QStringLiteral("SaveWorkspace"));
+    save->setEnabled(!m_workspacePreview);
     connect(save, &QAction::triggered, this, &MainWindow::onActionSaveWorkspace);
-    connect(menu->addAction(tr("Save Workspace As...")), &QAction::triggered, this, &MainWindow::onActionSaveWorkspaceAs);
+    QAction* const saveAs = menu->addAction(tr("Save Workspace As..."));
+    saveAs->setEnabled(!m_workspacePreview);
+    connect(saveAs, &QAction::triggered, this, &MainWindow::onActionSaveWorkspaceAs);
     connect(menu->addAction(tr("Workspace Manager...")), &QAction::triggered, this, &MainWindow::onActionWorkspaceManager);
     QAction* const remove = menu->addAction(tr("Delete Workspace"));
     remove->setEnabled(!builtinWorkspaces().contains(m_workspace));
@@ -519,6 +662,8 @@ void MainWindow::onShowWorkspaces(QMenu* menu)
 
 void MainWindow::onActionSaveWorkspaceAs()
 {
+    if (m_workspacePreview)
+        return;
     bool ok = false;
     QString const name = QInputDialog::getText(this, tr("Save Workspace As"), tr("Name:"), QLineEdit::Normal, QString(), &ok).trimmed();
     if (!ok || name.isEmpty() || name.contains(QLatin1Char('/')))
@@ -541,6 +686,8 @@ void MainWindow::onActionDeleteWorkspace()
 
 void MainWindow::restoreWorkspace()
 {
+    if (!restoreWorkspacePreview())
+        return;
     QSettings s = settings();
     // The first time, the window fills the screen.
     if (!restoreGeometry(s.value(QStringLiteral("window/geometry")).toByteArray()))
@@ -595,6 +742,10 @@ void MainWindow::showEvent(QShowEvent* event)
 
 void MainWindow::onActionRestoreDefaultWorkspace()
 {
+    if (m_workspacePreview) {
+        statusBar()->showMessage(tr("Restore My Layout before resetting the workspace."), 4500);
+        return;
+    }
     expandAllSides();
     // Forget what the user did to the current workspace.
     settings().remove(QStringLiteral("workspaces/") + m_workspace);

@@ -120,43 +120,56 @@ QJsonObject MainWindow::projectUiState() const
     state["titles"] = titles;
     state["splitters"] = splitters;
     state["tabs"] = tabs;
+    if (m_workspacePreview) {
+        QJsonObject const& saved = m_workspacePreview->state;
+        // A scene Save, including autosave, uses the original layout but keeps live scene navigation.
+        for (char const* key : {"layout", "geometry", "workspace", "middleCollapsed", "cameraFloating", "cameraDock", "cameraGeometry",
+                                "drawingWindow", "drawingGeometry", "collapsed", "front", "folds", "activeView", "splitters", "tabs", "scrolls"}) {
+            if (saved.contains(QLatin1String(key)))
+                state[key] = saved[key];
+            else
+                state.remove(QLatin1String(key));
+        }
+        // A fitted Camera resizes with the preview. Do not save that temporary scale for the old layout.
+        if (m_workspacePreview->fittedCamera && m_canvas->viewFitted()) {
+            QJsonObject canvas = state["canvas"].toObject();
+            QJsonObject const oldCamera = saved["canvas"].toObject();
+            for (char const* key : {"zoom", "panX", "panY"})
+                canvas[key] = oldCamera[key];
+            state["canvas"] = canvas;
+        }
+    }
     return state;
 }
 
-void MainWindow::restoreProjectUi(QJsonObject const& state)
+bool MainWindow::restoreProjectLayout(QJsonObject const& state, bool requireSavedLayout)
 {
-    m_canvas->setViewHidden({});
-    if (state["version"].toInt() != 1) {
-        bool const outlines = settings().value(QStringLiteral("prefs/outlineLocked"), false).toBool();
-        bool const bbox = settings().value(QStringLiteral("prefs/bboxSelection"), false).toBool();
-        m_canvas->onActionOutlineLocked(outlines);
-        m_canvas->onActionBBoxSelectionStyle(bbox);
-        m_actions->setChecked(QStringLiteral("OutlineLocked"), outlines);
-        m_actions->setChecked(QStringLiteral("BBoxSelectionStyle"), bbox);
-        m_canvas->onActionShowControl(false);
-        m_canvas->onActionShowStrokes(false);
-        m_canvas->onActionShowStrokesWash(false);
-        for (char const* id : {"ShowControl", "ShowStrokes", "ShowStrokesWash"})
-            m_actions->setChecked(QLatin1String(id), false);
-        return;
-    }
-    expandAllSides();
-    QString const workspace = state["workspace"].toString();
-    if (workspaces().contains(workspace))
-        m_workspace = workspace;
-    refreshWorkspaceBox();
-    restoreGeometry(QByteArray::fromBase64(state["geometry"].toString().toLatin1()));
+    QByteArray const geometry = QByteArray::fromBase64(state["geometry"].toString().toLatin1());
+    if (!geometry.isEmpty() && geometry != saveGeometry())
+        restoreGeometry(geometry);
     int const docked = state["cameraDock"].toInt();
     setCameraDocked(docked == Qt::LeftDockWidgetArea || docked == Qt::RightDockWidgetArea || docked == Qt::TopDockWidgetArea || docked == Qt::BottomDockWidgetArea
         ? Qt::DockWidgetArea(docked) : Qt::NoDockWidgetArea);
     setCameraFloating(state["cameraFloating"].toBool());
     if (m_cameraWindow)
         m_cameraWindow->restoreGeometry(QByteArray::fromBase64(state["cameraGeometry"].toString().toLatin1()));
-    setDrawingWindowShown(state["drawingWindow"].toBool());
-    if (QWidget* drawing = findChild<QWidget*>(QStringLiteral("DrawingWindow"), Qt::FindDirectChildrenOnly))
-        drawing->restoreGeometry(QByteArray::fromBase64(state["drawingGeometry"].toString().toLatin1()));
-    if (state["layoutVersion"].toInt() == kLayoutVersion)
-        restoreSavedDockLayout(QByteArray::fromBase64(state["layout"].toString().toLatin1()));
+    bool const drawingShown = state["drawingWindow"].toBool();
+    QWidget* const existingDrawing = findChild<QWidget*>(QStringLiteral("DrawingWindow"), Qt::FindDirectChildrenOnly);
+    if (requireSavedLayout && existingDrawing)
+        existingDrawing->setVisible(drawingShown);
+    else
+        setDrawingWindowShown(drawingShown);
+    if (QWidget* drawing = findChild<QWidget*>(QStringLiteral("DrawingWindow"), Qt::FindDirectChildrenOnly)) {
+        QByteArray const drawingGeometry = QByteArray::fromBase64(state["drawingGeometry"].toString().toLatin1());
+        // Hiding a floating Drawing view does not change its placement. Do not let Qt
+        // constrain an already correct position when returning from the temporary layout.
+        if (!drawingGeometry.isEmpty() && (!requireSavedLayout || drawingGeometry != drawing->saveGeometry()))
+            drawing->restoreGeometry(drawingGeometry);
+    }
+    bool const restored = state["layoutVersion"].toInt() == kLayoutVersion
+        && restoreSavedDockLayout(QByteArray::fromBase64(state["layout"].toString().toLatin1()));
+    if (requireSavedLayout && !restored)
+        return false;
     QJsonObject const splitters = state["splitters"].toObject(), tabs = state["tabs"].toObject();
     for (QSplitter* splitter : findChildren<QSplitter*>())
         if (QString const stateBytes = splitters[widgetKey(splitter, this)].toString(); !stateBytes.isEmpty())
@@ -190,6 +203,56 @@ void MainWindow::restoreProjectUi(QJsonObject const& state)
             m_folds << fold;
     }
     setMiddleCollapsed(state["middleCollapsed"].toBool());
+    return true;
+}
+
+void MainWindow::restoreProjectLayoutNavigation(QJsonObject const& state)
+{
+    QJsonObject const scrolls = state["scrolls"].toObject();
+    for (QAbstractScrollArea* area : findChildren<QAbstractScrollArea*>()) {
+        QJsonArray const value = scrolls[widgetKey(area, this)].toArray();
+        if (value.size() == 2) {
+            area->horizontalScrollBar()->setValue(value[0].toInt());
+            area->verticalScrollBar()->setValue(value[1].toInt());
+        }
+    }
+    QString const activeKey = state["activeView"].toString();
+    if (!activeKey.isEmpty())
+        for (QWidget* active : findChildren<QWidget*>())
+            if (widgetKey(active, this) == activeKey) {
+                setActiveView(active);
+                break;
+            }
+    refreshViewTabs();
+    placeCollapseArrows();
+    placeBetweenArrows();
+}
+
+void MainWindow::restoreProjectUi(QJsonObject const& state)
+{
+    if (!restoreWorkspacePreview())
+        return;
+    m_canvas->setViewHidden({});
+    if (state["version"].toInt() != 1) {
+        bool const outlines = settings().value(QStringLiteral("prefs/outlineLocked"), false).toBool();
+        bool const bbox = settings().value(QStringLiteral("prefs/bboxSelection"), false).toBool();
+        m_canvas->onActionOutlineLocked(outlines);
+        m_canvas->onActionBBoxSelectionStyle(bbox);
+        m_actions->setChecked(QStringLiteral("OutlineLocked"), outlines);
+        m_actions->setChecked(QStringLiteral("BBoxSelectionStyle"), bbox);
+        m_canvas->onActionShowControl(false);
+        m_canvas->onActionShowStrokes(false);
+        m_canvas->onActionShowStrokesWash(false);
+        for (char const* id : {"ShowControl", "ShowStrokes", "ShowStrokesWash"})
+            m_actions->setChecked(QLatin1String(id), false);
+        return;
+    }
+    expandAllSides();
+    QString const workspace = state["workspace"].toString();
+    if (workspaces().contains(workspace))
+        m_workspace = workspace;
+    refreshWorkspaceBox();
+    restoreProjectLayout(state);
     Scene const& scene = m_document->scene();
     int chosen = -1;
     for (int i = 0; i < scene.layers.size(); ++i)
@@ -252,7 +315,6 @@ void MainWindow::restoreProjectUi(QJsonObject const& state)
     for (QDockWidget* dock : m_docks)
         if (titles.contains(dock->objectName()))
             dock->setWindowTitle(titles[dock->objectName()].toString());
-    QJsonObject const scrolls = state["scrolls"].toObject();
     m_timeline->setCellWidth(state["timelineZoom"].toInt(8));
     QJsonArray const parameters = state["timelineParameters"].toArray();
     for (int i = 0; i < scene.layers.size(); ++i)
@@ -268,22 +330,6 @@ void MainWindow::restoreProjectUi(QJsonObject const& state)
             m_xsheet->setGrouping(x["grouping"].toBool());
         }
     }
-    for (QAbstractScrollArea* area : findChildren<QAbstractScrollArea*>()) {
-        QJsonArray const value = scrolls[widgetKey(area, this)].toArray();
-        if (value.size() == 2) {
-            area->horizontalScrollBar()->setValue(value[0].toInt());
-            area->verticalScrollBar()->setValue(value[1].toInt());
-        }
-    }
-    QString const activeKey = state["activeView"].toString();
-    if (!activeKey.isEmpty())
-        for (QWidget* active : findChildren<QWidget*>())
-            if (widgetKey(active, this) == activeKey) {
-                setActiveView(active);
-                break;
-            }
-    refreshViewTabs();
-    placeCollapseArrows();
-    placeBetweenArrows();
+    restoreProjectLayoutNavigation(state);
     markWorkspaceClean();
 }

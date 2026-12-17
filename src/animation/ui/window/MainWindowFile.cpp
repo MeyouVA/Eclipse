@@ -76,7 +76,7 @@ void MainWindow::onActionCloseScene()
         statusBar()->showMessage(tr("A template is being edited: use File > Close Template Edition."), 5000);
         return;
     }
-    if (!confirmDiscard())
+    if (!confirmDiscard() || !restoreWorkspacePreview())
         return;
     stop();
     leaveDatabaseScene();
@@ -90,6 +90,8 @@ void MainWindow::onActionCloseScene()
 
 bool MainWindow::createScene(QString const& path, int width, int height, double fps, double fov)
 {
+    if (!restoreWorkspacePreview())
+        return false;
     if (!QDir().mkpath(QFileInfo(path).absolutePath())) {
         QMessageBox::critical(this, tr("Eclipse"), tr("Could not make the folder %1.").arg(QDir::toNativeSeparators(QFileInfo(path).absolutePath())));
         return false;
@@ -143,6 +145,8 @@ bool MainWindow::openFile(QString const& path)
         QMessageBox::critical(this, tr("Eclipse"), tr("Could not open %1:\n%2").arg(QDir::toNativeSeparators(path), error));
         return false;
     }
+    if (!restoreWorkspacePreview())
+        return false;
     bool const oldFile = !Scene::lastLoadUsedFolder();
     QStringList const missing = Scene::lastMissingFiles();
     stop();
@@ -542,8 +546,17 @@ void MainWindow::closeEvent(QCloseEvent* event)
         event->ignore();
         return;
     }
+    bool const previewing = bool(m_workspacePreview);
+    bool const priorLayoutChanged = previewing && workspaceChanged();
+    QByteArray const settled = previewing ? m_workspacePreview->settledLayout : QByteArray();
+    QByteArray const geometry = m_workspacePreview
+        ? QByteArray::fromBase64(m_workspacePreview->state["geometry"].toString().toLatin1()) : QByteArray();
+    if (!restoreWorkspacePreview()) {
+        event->ignore();
+        return;
+    }
     leaveDatabaseScene();
-    if (!m_autoSaveWorkspace && m_persistWorkspaces && workspaceChanged()) {
+    if (!m_autoSaveWorkspace && m_persistWorkspaces && (previewing ? priorLayoutChanged : workspaceChanged())) {
         QMessageBox::StandardButton const answer
             = QMessageBox::question(this, tr("Eclipse"), tr("Some workspace have been changed. Do you wish to save them?"),
                                     QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel);
@@ -552,11 +565,11 @@ void MainWindow::closeEvent(QCloseEvent* event)
             return;
         }
         if (answer == QMessageBox::Yes)
-            saveCurrentWorkspace(true);
+            saveCurrentWorkspace(true, settled);
     }
     QSettings s = settings();
-    s.setValue(QStringLiteral("window/geometry"), saveGeometry());
+    s.setValue(QStringLiteral("window/geometry"), geometry.isEmpty() ? saveGeometry() : geometry);
     s.setValue(QStringLiteral("window/workspace"), m_workspace);
-    saveCurrentWorkspace();
+    saveCurrentWorkspace(false, settled);
     event->accept();
 }
