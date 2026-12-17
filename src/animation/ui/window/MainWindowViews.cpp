@@ -14,6 +14,7 @@
 #include <QDockWidget>
 #include <QFrame>
 #include <QHBoxLayout>
+#include <QKeyEvent>
 #include <QToolButton>
 #include <QLabel>
 #include <QLineEdit>
@@ -24,7 +25,9 @@
 #include <QStatusBar>
 #include <QStyleOptionToolButton>
 #include <QStylePainter>
+#include <QStyledItemDelegate>
 #include <QToolBar>
+#include <QTreeWidget>
 #include <QVBoxLayout>
 #include <algorithm>
 
@@ -83,6 +86,26 @@ protected:
         option.text.clear();
         QStylePainter painter(this);
         painter.drawComplexControl(QStyle::CC_ToolButton, option);
+    }
+};
+
+class ObjectNameDelegate final : public QStyledItemDelegate {
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+protected:
+    bool eventFilter(QObject* editor, QEvent* event) override
+    {
+        // The inline name editor owns its submit key while it has focus, not Animation playback.
+        if (event->type() == QEvent::ShortcutOverride && qobject_cast<QLineEdit*>(editor)) {
+            auto const* const key = static_cast<QKeyEvent const*>(event);
+            if ((key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter)
+                && (key->modifiers() == Qt::NoModifier || key->modifiers() == Qt::KeypadModifier)) {
+                event->accept();
+                return true;
+            }
+        }
+        return QStyledItemDelegate::eventFilter(editor, event);
     }
 };
 
@@ -282,6 +305,8 @@ void MainWindow::createViews()
     addView(tr("Message Log"), QStringLiteral("MessageLogDock"), createMessageLogView(), Qt::RightDockWidgetArea)->hide();
     // Objects: the things of the current drawing, one row each, to show, hide, lock, name and stack.
     auto* const objects = new ObjectsPanel(this);
+    QTreeWidget* const objectList = objects->list();
+    objectList->setItemDelegateForColumn(objectList->treePosition(), new ObjectNameDelegate(objectList));
     objects->setCanvas(m_canvas);
     connect(objects, &ObjectsPanel::message, this, [this](QString const& text) { statusBar()->showMessage(text, 4000); });
     addView(tr("Objects"), QStringLiteral("ObjectsDock"), objects, Qt::RightDockWidgetArea)->hide();
