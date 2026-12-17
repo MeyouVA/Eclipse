@@ -164,6 +164,13 @@ Fill Fill::fromStroke(Stroke const& stroke, double tolerance)
     shape.textureHigh = stroke.textureHigh;
     for (QPolygonF const& polygon : stroke.outlinePolygons()) {
         Stroke contour = contourOf(polygon, tolerance);
+        if (contour.points.size() == 2 && contour.path().size() < 4) {
+            // Keep the raw painted outline if the fitted loop is only two points and its closing sample.
+            contour = contourOf(polygon, -1.0);
+            contour.curve = true;
+            for (StrokePoint& point : contour.points)
+                point.corner = true;
+        }
         contour.sourceIdentity = stroke.sourceIdentity;
         shape.contours.push_back(contour);
     }
