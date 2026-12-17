@@ -39,12 +39,14 @@ bool NodeView::pictureless(GraphNode const& node) const
     return l >= 0 && (scene.layers[l].kind == Layer::Peg || scene.layers[l].kind == Layer::Group);
 }
 
-double NodeView::graphNodeWidth(GraphNode const& node) const
+QSizeF NodeView::graphNodeSize(GraphNode const& node) const
 {
     if (node.kind == GraphNode::Waypoint)
-        return 16.0;
-    // (Wide enough for its ports to stand apart.)
-    return std::max(kNodeWidth, 18.0 * std::max(node.inputs(), node.outputs()) + 30.0);
+        return QSizeF(16.0, 16.0);
+    if (node.kind == GraphNode::Note)
+        return QSizeF(180.0, 60.0);
+    // Leave enough width for the ports to stand apart.
+    return QSizeF(std::max(kNodeWidth, 18.0 * std::max(node.inputs(), node.outputs()) + 30.0), kNodeHeight);
 }
 
 QString NodeView::graphNodeName(GraphNode const& node) const
@@ -91,7 +93,7 @@ QRectF NodeView::graphNodeRect(int id) const
     GraphNode const* const n = m_document->scene().graph.node(id);
     if (!n || n->group != m_graphGroup)
         return QRectF();
-    return QRectF(toWidget(n->at), QSizeF(graphNodeWidth(*n) * m_zoom, (n->kind == GraphNode::Waypoint ? 16.0 : kNodeHeight) * m_zoom));
+    return QRectF(toWidget(n->at), graphNodeSize(*n) * m_zoom);
 }
 
 QPointF NodeView::graphInPort(int id, int port) const
@@ -151,7 +153,7 @@ QRectF NodeView::graphLevelBounds() const
     QRectF all;
     for (GraphNode const& n : m_document->scene().graph.nodes)
         if (n.group == m_graphGroup)
-            all = all.united(QRectF(n.at, QSizeF(graphNodeWidth(n), kNodeHeight)));
+            all = all.united(QRectF(n.at, graphNodeSize(n)));
     return all;
 }
 
@@ -333,19 +335,7 @@ void NodeView::pickGraphCable(int index)
 
 void NodeView::resetGraphView()
 {
-    NodeGraph const& g = m_document->scene().graph;
-    QRectF all;
-    for (GraphNode const& n : g.nodes)
-        if (n.group == m_graphGroup)
-            all = all.united(QRectF(n.at, QSizeF(graphNodeWidth(n), kNodeHeight)));
-    if (all.isNull()) {
-        update();
-        return;
-    }
-    all.adjust(-40, -40, 40, 40);
-    m_zoom = std::clamp(std::min(width() / all.width(), height() / all.height()), 0.2, 1.5);
-    m_pan = QPointF(width() / 2.0, height() / 2.0) - all.center() * m_zoom;
-    update();
+    onActionResetView();
 }
 
 void NodeView::onActionWireGraph()

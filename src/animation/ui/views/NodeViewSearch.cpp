@@ -8,6 +8,8 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QPushButton>
+#include <QScreen>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -17,6 +19,46 @@
 #include "animation/ui/views/NodeLibraryView.h"
 
 namespace {
+
+class NodeFilterEdit final : public QLineEdit {
+public:
+    using QLineEdit::QLineEdit;
+    std::function<void(int)> moveSelection;
+    std::function<void()> cancel;
+
+protected:
+    bool event(QEvent* event) override
+    {
+        if (event->type() == QEvent::ShortcutOverride && handles(static_cast<QKeyEvent*>(event)->key())) {
+            event->accept();
+            return true;
+        }
+        return QLineEdit::event(event);
+    }
+
+    void keyPressEvent(QKeyEvent* event) override
+    {
+        int const key = event->key();
+        if (!handles(key)) {
+            QLineEdit::keyPressEvent(event);
+            return;
+        }
+        event->accept();
+        if (key == Qt::Key_Return || key == Qt::Key_Enter)
+            emit returnPressed();
+        else if (key == Qt::Key_Escape)
+            cancel();
+        else
+            moveSelection(key == Qt::Key_Down ? 1 : -1);
+    }
+
+private:
+    bool handles(int key) const
+    {
+        return key == Qt::Key_Return || key == Qt::Key_Enter || (key == Qt::Key_Escape && cancel)
+            || ((key == Qt::Key_Up || key == Qt::Key_Down) && moveSelection);
+    }
+};
 
 // The nodes only a graph wired by hand has, offered by name.
 QStringList graphKinds()
@@ -82,24 +124,65 @@ bool NodeView::insertByName(QString const& name, QPointF graphPos)
     return false;
 }
 
+QLineEdit* NodeView::createFindField(QWidget* parent)
+{
+    auto* const typed = new NodeFilterEdit(parent);
+    typed->setObjectName(QStringLiteral("NodeSearch"));
+    typed->setPlaceholderText(tr("Find existing nodes…"));
+    typed->setAccessibleName(tr("Find existing nodes"));
+    typed->setToolTip(tr("Type part of a node’s name. Enter brings it into view, then moves to the next match. Escape returns to the graph."));
+    typed->setClearButtonEnabled(true);
+    typed->cancel = [this] { setFocus(Qt::ShortcutFocusReason); };
+    connect(typed, &QLineEdit::returnPressed, this, [this, typed] {
+        QString const wanted = typed->text().trimmed();
+        if (wanted.isEmpty())
+            return;
+        int const found = find(wanted);
+        if (found < 0) {
+            emit statusMessage(tr("No node matches “%1”.").arg(wanted));
+            return;
+        }
+        Scene const& scene = m_document->scene();
+        GraphNode const* const node = graphMode() ? scene.graph.node(found) : nullptr;
+        QString const name = node ? graphNodeName(*node) : scene.layers.value(found).name;
+        emit statusMessage(tr("Found %1. Press Enter for the next match.").arg(name));
+    });
+    return typed;
+}
+
 void NodeView::onActionFindAndInsert()
 {
-    // A list of what can be added, narrowed as one types; Enter adds the one chosen where the pointer is.
-    QPointF const at = rect().contains(m_hover.toPoint()) ? m_hover : QPointF(width() / 2.0, height() / 2.0);
+    QPointF const at = rect().contains(m_hover.toPoint()) ? m_hover : QPointF(width() / 2.0, (height() - m_navigation->height()) / 2.0);
+    showAddPicker(at);
+}
+
+void NodeView::showAddPicker(QPointF at)
+{
     QDialog popup(this, Qt::Popup);
     popup.setObjectName(QStringLiteral("NodeFindInsert"));
-    QVBoxLayout* const layout = new QVBoxLayout(&popup);
-    layout->setContentsMargins(4, 4, 4, 4);
-    QLineEdit* const typed = new QLineEdit(&popup);
+    popup.setWindowTitle(tr("Add Node"));
+    popup.setAccessibleName(tr("Add node"));
+    auto* const layout = new QVBoxLayout(&popup);
+    layout->setContentsMargins(8, 8, 8, 8);
+    auto* const typed = new NodeFilterEdit(&popup);
     typed->setObjectName(QStringLiteral("NodeFindInsertText"));
-    typed->setPlaceholderText(tr("Find and insert a node"));
-    QListWidget* const list = new QListWidget(&popup);
+    typed->setPlaceholderText(tr("Search node types…"));
+    typed->setAccessibleName(tr("Search node types to add"));
+    typed->setClearButtonEnabled(true);
+    auto* const list = new QListWidget(&popup);
     list->setObjectName(QStringLiteral("NodeFindInsertList"));
+    list->setAccessibleName(tr("Node types"));
     list->addItems(insertableNames());
-    list->setCurrentRow(0);
+    auto* const empty = new QLabel(tr("No matching node types."), &popup);
+    auto* const actions = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &popup);
+    auto* const add = actions->button(QDialogButtonBox::Ok);
+    add->setText(tr("Add Node"));
+    add->setAutoDefault(false);
     layout->addWidget(typed);
-    layout->addWidget(list);
-    connect(typed, &QLineEdit::textChanged, &popup, [list](QString const& text) {
+    layout->addWidget(list, 1);
+    layout->addWidget(empty);
+    layout->addWidget(actions);
+    auto filter = [list, empty, add](QString const& text) {
         int first = -1;
         for (int i = 0; i < list->count(); ++i) {
             bool const shown = list->item(i)->text().contains(text.trimmed(), Qt::CaseInsensitive);
@@ -108,18 +191,43 @@ void NodeView::onActionFindAndInsert()
                 first = i;
         }
         list->setCurrentRow(first);
-    });
+        empty->setVisible(first < 0);
+        add->setEnabled(first >= 0);
+    };
+    filter(QString());
+    connect(typed, &QLineEdit::textChanged, &popup, filter);
+    typed->moveSelection = [list](int step) {
+        int const count = list->count();
+        if (count == 0)
+            return;
+        int row = list->currentRow();
+        for (int tried = 0; tried < count; ++tried) {
+            row = (row + step + count) % count;
+            if (!list->item(row)->isHidden()) {
+                list->setCurrentRow(row);
+                return;
+            }
+        }
+    };
+    typed->cancel = [&popup] { popup.reject(); };
     QString chosen;
     auto choose = [&] {
-        if (QListWidgetItem* const item = list->currentItem(); item && !item->isHidden())
+        if (QListWidgetItem* const item = list->currentItem(); item && !item->isHidden()) {
             chosen = item->text();
-        popup.accept();
+            popup.accept();
+        }
     };
     connect(typed, &QLineEdit::returnPressed, &popup, choose);
     connect(list, &QListWidget::itemActivated, &popup, choose);
-    popup.resize(240, 280);
-    popup.move(mapToGlobal(at.toPoint()));
-    typed->setFocus();
+    connect(actions, &QDialogButtonBox::accepted, &popup, choose);
+    connect(actions, &QDialogButtonBox::rejected, &popup, &QDialog::reject);
+    popup.resize(270, 310);
+    QPoint pos = mapToGlobal(at.toPoint());
+    QRect const screenBounds = screen()->availableGeometry();
+    pos.setX(std::clamp(pos.x(), screenBounds.left(), std::max(screenBounds.left(), screenBounds.right() - popup.width() + 1)));
+    pos.setY(std::clamp(pos.y(), screenBounds.top(), std::max(screenBounds.top(), screenBounds.bottom() - popup.height() + 1)));
+    popup.move(pos);
+    typed->setFocus(Qt::PopupFocusReason);
     popup.exec();
     if (!chosen.isEmpty())
         insertByName(chosen, toGraph(at));

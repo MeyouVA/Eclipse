@@ -1961,7 +1961,8 @@
    <item id="NodeViewResetView" icon="view/resetview" text="Reset View" responder="nodeView" slot="onActionResetView()"/>
    <item id="NodeViewGlueSelection" text="Glue Selection" responder="nodeView" slot="onActionGlueSelection()" tooltip="The two nodes picked joined by a Glue node."/>
    <item id="NodeViewCentreOnSelection" icon="timeline/viewselected" text="Centre on Selection" responder="nodeView" slot="onActionCentreOnSelection()"/>
-   <item id="NodeViewShowAll" text="Show All Nodes" responder="nodeView" slot="onActionResetView()"/>
+   <item id="NodeViewShowAll" text="Frame All Nodes" responder="nodeView" slot="onActionResetView()"/>
+   <item id="NodeViewFrameSelection" text="Frame Selection" responder="nodeView" slot="onActionFrameSelection()"/>
    <separator/>
    <item id="NodeShowSelectedThumbnails" text="Show Selected Thumbnails" responder="nodeView" slot="onActionShowSelectedThumbnails()"/>
    <item id="NodeHideSelectedThumbnails" text="Hide Selected Thumbnails" responder="nodeView" slot="onActionHideSelectedThumbnails()"/>

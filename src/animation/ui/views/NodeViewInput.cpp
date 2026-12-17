@@ -30,6 +30,7 @@ void NodeView::paintView(QPainter& p)
 {
     p.fillRect(QRect(0, 0, p.device()->width(), p.device()->height()), InterfaceColours::get("nodeBackground"));
     p.setRenderHint(QPainter::Antialiasing, true);
+    paintEmptyHint(p);
     paintBackdrops(p);
     if (graphMode())
         paintGraphMode(p);
@@ -449,12 +450,13 @@ void NodeView::mouseDoubleClickEvent(QMouseEvent* event)
 
 void NodeView::wheelEvent(QWheelEvent* event)
 {
-    // About the pointer: the graph point under it stays under it.
-    QPointF const anchor = event->position();
-    QPointF const graph = toGraph(anchor);
-    m_zoom = std::clamp(m_zoom * std::pow(1.0015, event->angleDelta().y()), 0.2, 3.0);
-    m_pan = anchor - graph * m_zoom;
-    update();
+    double const steps = event->angleDelta().y() ? event->angleDelta().y() : 3.0 * event->pixelDelta().y();
+    if (steps == 0.0) {
+        event->ignore();
+        return;
+    }
+    zoomAround(event->position(), std::pow(1.0015, steps));
+    event->accept();
 }
 
 void NodeView::contextMenuEvent(QContextMenuEvent* event)

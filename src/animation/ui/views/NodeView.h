@@ -25,6 +25,7 @@ class Document;
 class QLineEdit;
 class QMenu;
 class QKeyEvent;
+class QToolButton;
 
 class ECLIPSE_UI_API NodeView : public QWidget {
     Q_OBJECT
@@ -64,7 +65,7 @@ public:
     QPointF graphPoint(QPointF widgetPos) const { return toGraph(widgetPos); }
     double zoom() const { return m_zoom; }
     QPointF pan() const { return m_pan; }
-    void restoreView(double zoom, QPointF pan) { m_zoom = std::clamp(zoom, 0.1, 4.0); m_pan = pan; m_centred = true; update(); }
+    void restoreView(double zoom, QPointF pan);
     QJsonObject viewState() const;
     void restoreViewState(QJsonObject const& state);
     QVector<int> pickedLayers() const;
@@ -267,6 +268,7 @@ public slots:
     void deselectAll();
     void onActionInvertSelection();
     void onActionCentreOnSelection();
+    void onActionFrameSelection();
     void setCurrentCell(int layer, int frame);
     void deleteSelection();
     void onActionResetView();
@@ -316,6 +318,19 @@ protected:
 private:
     static constexpr double kNodeWidth = 124.0;
     static constexpr double kNodeHeight = 30.0;
+    static constexpr double kMinZoom = 0.01;
+    static constexpr double kMaxZoom = 4.0;
+
+    void createNavigation();
+    QLineEdit* createFindField(QWidget* parent);
+    void showAddPicker(QPointF at);
+    void updateZoomReadout();
+    void zoomAround(QPointF anchor, double factor);
+    void fitBounds(QRectF bounds, double preferredZoom);
+    QRectF contentBounds() const;
+    QRectF nodeWithDetails(QRectF bounds, int thumb, double below) const;
+    void frameSearchResult(QRectF widgetBounds);
+    void paintEmptyHint(QPainter& painter);
 
     QVector<QPointF> positions() const;
     QPointF compositePos(QVector<QPointF> const& positions) const;
@@ -394,7 +409,11 @@ private:
     QPointF nodeDragDelta(QPointF widgetPos) const;
 
     Document* m_document;
-    QLineEdit* m_search = nullptr;     // along the bottom: type a name, Enter goes to the next node of it
+    QWidget* m_navigation = nullptr;
+    QLineEdit* m_search = nullptr;
+    QToolButton* m_zoomReset = nullptr;
+    QToolButton* m_frameAll = nullptr;
+    QToolButton* m_frameSelection = nullptr;
     int m_layer = 0;
     int m_frame = 0;
     int m_groupId = 0;      // the id of the group the view is inside; 0 at the top
@@ -421,7 +440,7 @@ private:
     };
     GraphPort graphPortAt(QPointF widgetPos) const;
     int graphCableAt(QPointF widgetPos) const;
-    double graphNodeWidth(GraphNode const& node) const;
+    QSizeF graphNodeSize(GraphNode const& node) const;
     bool pictureless(GraphNode const& node) const;
     QString graphNodeName(GraphNode const& node) const;
     QRectF graphPathRect() const;

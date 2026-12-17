@@ -43,18 +43,7 @@ NodeView::NodeView(Document* document, QWidget* parent) : QWidget(parent), m_doc
         m_layerPicked.removeIf([&](int id) { return m_document->scene().layerIndex(id) < 0; });
         update();
     });
-    m_search = new QLineEdit(this);
-    m_search->setObjectName(QStringLiteral("NodeSearch"));
-    m_search->setPlaceholderText(tr("Search"));
-    m_search->setClearButtonEnabled(true);
-    m_search->setToolTip(tr("Type part of a layer's name and press Enter: its node is brought into view. Enter again goes to the next."));
-    connect(m_search, &QLineEdit::returnPressed, this, [this] { find(m_search->text()); });
-}
-
-void NodeView::resizeEvent(QResizeEvent*)
-{
-    int const tall = m_search->sizeHint().height();
-    m_search->setGeometry(6, height() - tall - 6, std::min(200, width() - 12), tall);
+    createNavigation();
 }
 
 int NodeView::find(QString const& text)
@@ -74,7 +63,7 @@ int NodeView::find(QString const& text)
             if (group != m_graphGroup)
                 enterGraphGroup(group);
             pickGraphNode(id);
-            onActionCentreOnSelection();
+            frameSearchResult(graphNodeRect(id));
             return id;
         }
         return -1;
@@ -94,12 +83,8 @@ int NodeView::find(QString const& text)
                 group = up;
         m_groupId = group < 0 ? 0 : scene.layers[group].id;
         m_layerPicked = {scene.layers[i].id};
-        // Its node in the middle of the view.
-        QPointF const middle = positions()[i] + QPointF(kNodeWidth / 2.0, kNodeHeight / 2.0);
-        m_pan = QPointF(width() / 2.0, height() / 2.0) - middle * m_zoom;
-        m_centred = true;
+        frameSearchResult(nodeRect(i));
         emit layerPicked(i);
-        update();
         return i;
     }
     return -1;
@@ -496,7 +481,7 @@ QRectF NodeView::graphBounds() const
 QRectF NodeView::navigatorRect() const
 {
     return QRectF(m_navigatorCorner == 0 || m_navigatorCorner == 3 ? 6.0 : width() - 136.0,
-                  m_navigatorCorner >= 2 ? std::max(6.0, height() - m_search->height() - 102.0) : 6.0, 130.0, 84.0);
+                  m_navigatorCorner >= 2 ? std::max(6.0, height() - m_navigation->height() - 92.0) : 6.0, 130.0, 84.0);
 }
 
 QPointF NodeView::navigatorPoint(QPointF graph) const
@@ -505,28 +490,6 @@ QPointF NodeView::navigatorPoint(QPointF graph) const
     QRectF const map = navigatorRect().adjusted(5, 5, -5, -5), all = graphBounds();
     double const k = std::min(map.width() / std::max(all.width(), 1.0), map.height() / std::max(all.height(), 1.0));
     return map.center() + (graph - all.center()) * k;
-}
-
-void NodeView::onActionResetView()
-{
-    if (graphMode()) {
-        resetGraphView();
-        return;
-    }
-    // The whole graph, centred, at its natural size (smaller when it does not fit).
-    QRectF const all = graphBounds();
-    m_zoom = std::clamp(std::min((width() - 40.0) / all.width(), (height() - 40.0) / all.height()), 0.25, 1.0);
-    m_pan = QPointF(width() / 2.0, height() / 2.0) - all.center() * m_zoom;
-    update();
-}
-
-void NodeView::zoomBy(double factor)
-{
-    QPointF const middle(width() / 2.0, height() / 2.0);
-    QPointF const graph = toGraph(middle);
-    m_zoom = std::clamp(m_zoom * factor, 0.2, 3.0);
-    m_pan = middle - graph * m_zoom;
-    update();
 }
 
 void NodeView::onActionResetPan()

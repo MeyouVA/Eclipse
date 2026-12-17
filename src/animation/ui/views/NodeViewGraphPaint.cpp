@@ -569,12 +569,11 @@ void NodeView::paintGraphMode(QPainter& p)
         QRectF const r = graphNodeRect(n.id).translated(shift(n.id));
         if (n.kind == GraphNode::Note) {
             // A note: what it says, on a pale card.
-            QRectF const card(r.topLeft(), QSizeF(std::max(r.width(), 180.0 * m_zoom), std::max(r.height(), 60.0 * m_zoom)));
             p.setPen(QPen(n.id == m_graphNode || m_graphPicked.contains(n.id) ? QColor(255, 255, 255) : QColor(120, 110, 60), 1.2));
             p.setBrush(QColor(240, 225, 140));
-            p.drawRect(card);
+            p.drawRect(r);
             p.setPen(QColor(40, 36, 20));
-            p.drawText(card.adjusted(6 * m_zoom, 4 * m_zoom, -6 * m_zoom, -4 * m_zoom), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, graphNodeName(n));
+            p.drawText(r.adjusted(6 * m_zoom, 4 * m_zoom, -6 * m_zoom, -4 * m_zoom), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, graphNodeName(n));
             continue;
         }
         int const shownLayer = n.kind == GraphNode::LayerNode ? m_document->scene().layerIndex(n.layer) : -1;
@@ -711,7 +710,7 @@ void NodeView::paintGraphMode(QPainter& p)
             if (n.group != m_graphGroup)
                 continue;
             p.setBrush(n.id == m_graphNode ? QColor(72, 190, 200) : QColor(150, 152, 158));
-            p.drawRect(QRectF(onMap(n.at), QSizeF(std::max(3.0, graphNodeWidth(n) * k), std::max(2.0, kNodeHeight * k))));
+            p.drawRect(QRectF(onMap(n.at), QSizeF(std::max(3.0, graphNodeSize(n).width() * k), std::max(2.0, graphNodeSize(n).height() * k))));
         }
         p.setPen(QPen(QColor(235, 235, 235), 1));
         p.setBrush(Qt::NoBrush);
