@@ -56,7 +56,7 @@ void BoardWindow::editProjectSettings()
     start->setObjectName(QStringLiteral("BoardStartFrame"));
     start->setRange(0, BoardProject::maxStartFrame);
     start->setValue(project.startFrame);
-    start->setToolTip(tr("Offsets frame numbers in the timeline and start times in caption exports. Timing does not move."));
+    start->setToolTip(tr("Adds this offset to displayed frame numbers and caption export start times. Timing does not move."));
     auto* startTime = new QLabel(settingsTab);
     auto showStart = [&project, start, startTime] {
         startTime->setText(Storyboard::duration(start->value(), project.fps, true));

@@ -1,5 +1,6 @@
 #include "board/ui/BoardWindow.h"
 #include "board/model/BoardArchive.h"
+#include "board/ui/BoardFrameNumbers.h"
 #include "board/ui/BoardPlayback.h"
 #include "board/ui/BoardPreview.h"
 
@@ -74,7 +75,7 @@ std::optional<bool> BoardWindow::viewUnwritableProject(QString const& path)
 
     auto* slider = new QSlider(Qt::Horizontal, &viewer);
     slider->setObjectName(QStringLiteral("BoardViewFrame"));
-    slider->setAccessibleName(tr("Project frame"));
+    slider->setAccessibleName(tr("Scrub timeline"));
     slider->setRange(0, spans.last().start + spans.last().length - 1);
     layout->addWidget(slider);
     auto* controls = new QHBoxLayout;
@@ -113,7 +114,9 @@ std::optional<bool> BoardWindow::viewUnwritableProject(QString const& path)
         slider->setValue(frame);
         previous->setEnabled(span != spans.cbegin());
         next->setEnabled(std::next(span) != spans.cend());
-        position->setText(tr("%1 · Panel %2 · Frame %3").arg(shot.name).arg(span->panel + 1).arg(qint64(project.startFrame) + frame));
+        qint64 const number = BoardFrameNumbers::display(project.startFrame, frame);
+        slider->setAccessibleDescription(tr("Frame %1").arg(number));
+        position->setText(tr("%1 · Panel %2 · Frame %3").arg(shot.name).arg(span->panel + 1).arg(number));
     });
     connect(&playback, &BoardPlayback::playingChanged, play, [play](bool playing) { play->setText(playing ? tr("Pause") : tr("Play")); });
     connect(&playback, &BoardPlayback::message, notice, [notice](QString const& message) {

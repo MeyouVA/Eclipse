@@ -32,8 +32,11 @@ protected:
     void keyPressEvent(QKeyEvent* event) override;
 
 private:
-    double xAt(qint64 frame) const;
-    int frameAt(double x) const;
+    QString frameLabel(int frame) const;
+    void updateFrameDescription();
+    int rulerGutter() const;
+    double xAt(qint64 frame, int gutter) const;
+    int frameAt(double x, int gutter) const;
     int visibleFrames() const;
     void updateScrollBar();
     QVector<BoardSpan> m_spans;

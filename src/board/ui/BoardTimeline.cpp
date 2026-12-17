@@ -1,4 +1,5 @@
 #include "board/ui/BoardTimeline.h"
+#include "board/ui/BoardFrameNumbers.h"
 #include "board/model/BoardProject.h"
 
 #include <QKeyEvent>
@@ -12,7 +13,8 @@ namespace {
 constexpr int rulerHeight = 25;
 constexpr int panelHeight = 44;
 constexpr int audioHeight = 29;
-constexpr int gutter = 65;
+constexpr int minimumGutter = 65;
+constexpr int rulerInset = 6;
 }
 
 BoardTimeline::BoardTimeline(QWidget* parent) : QAbstractScrollArea(parent)
@@ -61,6 +63,7 @@ void BoardTimeline::setProject(BoardProject const& project)
         m_dissolves.push_back(shot.dissolve);
     m_length = m_spans.isEmpty() ? 0 : m_spans.last().start + m_spans.last().length;
     m_frame = std::clamp(m_frame, 0, std::max(0, m_length - 1));
+    updateFrameDescription();
     updateScrollBar();
     viewport()->update();
 }
@@ -85,6 +88,7 @@ int BoardTimeline::panelStart(int shot, int panel) const
 void BoardTimeline::setFrame(int frame, bool follow)
 {
     m_frame = std::clamp(frame, 0, std::max(0, m_length - 1));
+    updateFrameDescription();
     if (follow) {
         int const first = horizontalScrollBar()->value();
         if (m_frame < first)
@@ -102,15 +106,35 @@ void BoardTimeline::zoom(int direction)
     setFrame(m_frame, true);
 }
 
-double BoardTimeline::xAt(qint64 frame) const { return gutter + double(frame - horizontalScrollBar()->value()) * m_scale; }
+QString BoardTimeline::frameLabel(int frame) const { return tr("Frame %1").arg(BoardFrameNumbers::display(m_startFrame, frame)); }
 
-int BoardTimeline::frameAt(double x) const
+void BoardTimeline::updateFrameDescription()
+{
+    QString const label = m_length > 0 ? frameLabel(m_frame) : QString();
+    if (accessibleDescription() != label)
+        setAccessibleDescription(label);
+}
+
+int BoardTimeline::rulerGutter() const
+{
+    if (!m_length)
+        return minimumGutter;
+    int const width = viewport()->fontMetrics().horizontalAdvance(frameLabel(m_length - 1));
+    return std::max(minimumGutter, width + 2 * rulerInset);
+}
+
+double BoardTimeline::xAt(qint64 frame, int gutter) const
+{
+    return gutter + double(frame - horizontalScrollBar()->value()) * m_scale;
+}
+
+int BoardTimeline::frameAt(double x, int gutter) const
 {
     double const frame = horizontalScrollBar()->value() + std::floor((x - gutter) / m_scale);
     return int(std::clamp(frame, 0.0, double(std::max(0, m_length - 1))));
 }
 
-int BoardTimeline::visibleFrames() const { return std::max(1, int((viewport()->width() - gutter) / m_scale)); }
+int BoardTimeline::visibleFrames() const { return std::max(1, int((viewport()->width() - rulerGutter()) / m_scale)); }
 
 void BoardTimeline::updateScrollBar()
 {
@@ -136,27 +160,30 @@ void BoardTimeline::paintEvent(QPaintEvent*)
     painter.fillRect(0, rulerHeight + panelHeight, area.width(), audioHeight, colors.alternateBase());
     painter.setPen(colors.text().color());
     if (m_length > 0)
-        painter.drawText(6, 16, tr("Frame %1").arg(qint64(m_startFrame) + m_frame + 1));
+        painter.drawText(rulerInset, 16, frameLabel(m_frame));
     painter.drawText(6, rulerHeight + 25, tr("Panels"));
     painter.drawText(6, rulerHeight + panelHeight + 19, tr("Sound"));
+    int const gutter = rulerGutter();
     painter.setClipRect(QRect(gutter, 0, std::max(0, area.width() - gutter), area.height()));
     int const first = horizontalScrollBar()->value();
-    int const step = std::max(1, int(std::ceil(68.0 / m_scale)));
-    for (qint64 at = (first / step) * qint64(step); at < m_length && xAt(at) < area.width(); at += step) {
-        double const x = xAt(at);
+    QString const lastNumber = QString::number(BoardFrameNumbers::display(m_startFrame, m_length - 1));
+    int const tickSpacing = std::max(68, painter.fontMetrics().horizontalAdvance(lastNumber) + 10);
+    int const step = std::max(1, int(std::ceil(tickSpacing / m_scale)));
+    for (qint64 at = (first / step) * qint64(step); at < m_length && xAt(at, gutter) < area.width(); at += step) {
+        double const x = xAt(at, gutter);
         painter.drawLine(QLineF(x, rulerHeight - 5, x, rulerHeight));
-        painter.drawText(QPointF(x + 3, 15), QString::number(m_startFrame + at + 1));
+        painter.drawText(QPointF(x + 3, 15), QString::number(BoardFrameNumbers::display(m_startFrame, at)));
     }
     if (auto const* start = spanAt(first))
-        for (auto const* span = start; span != m_spans.constData() + m_spans.size() && xAt(span->start) < area.width(); ++span) {
-            double const left = std::max(double(gutter), xAt(span->start));
+        for (auto const* span = start; span != m_spans.constData() + m_spans.size() && xAt(span->start, gutter) < area.width(); ++span) {
+            double const left = std::max(double(gutter), xAt(span->start, gutter));
             int const length = qMakePair(span->shot, span->panel) == m_resizing ? m_resizeLength : span->length;
-            double const right = std::min(double(area.width()), xAt(qint64(span->start) + length));
+            double const right = std::min(double(area.width()), xAt(qint64(span->start) + length, gutter));
             QRectF const rect(left, rulerHeight + 3, std::max(1.0, right - left - 1.0), panelHeight - 6);
             bool const selected = m_frame >= span->start && m_frame - span->start < span->length;
             painter.fillRect(rect, selected ? colors.highlight() : QBrush(inactive));
             if (span->panel == 0 && span->shot > 0 && m_dissolves[span->shot] > 0) {
-                double const end = xAt(span->start + std::min(span->length, m_dissolves[span->shot]));
+                double const end = xAt(span->start + std::min(span->length, m_dissolves[span->shot]), gutter);
                 painter.fillRect(QRectF(rect.left(), rect.top(), std::max(0.0, std::min(end, rect.right()) - rect.left()), 4),
                                  QColor(221, 168, 80));
             }
@@ -166,8 +193,8 @@ void BoardTimeline::paintEvent(QPaintEvent*)
                     .arg(length), Qt::ElideRight, std::max(0, int(rect.width()) - 8)));
         }
     if (!m_sound.asset.isEmpty()) {
-        double const left = std::max(double(gutter), xAt(m_sound.start));
-        double const right = std::min(double(area.width()), xAt(std::min(m_length, m_sound.start + m_sound.length)));
+        double const left = std::max(double(gutter), xAt(m_sound.start, gutter));
+        double const right = std::min(double(area.width()), xAt(std::min(m_length, m_sound.start + m_sound.length), gutter));
         if (right > left) {
             QRectF const clip(left, rulerHeight + panelHeight + 3, right - left - 1, audioHeight - 6);
             painter.fillRect(clip, m_sound.muted ? inactive : QColor(37, 117, 99));
@@ -179,17 +206,18 @@ void BoardTimeline::paintEvent(QPaintEvent*)
     painter.setPen(Qt::NoPen);
     painter.setBrush(QColor(95, 192, 245));
     auto const firstKey = std::lower_bound(m_cameraKeys.cbegin(), m_cameraKeys.cend(), first);
-    for (auto key = firstKey; key != m_cameraKeys.cend() && xAt(*key) < area.width(); ++key) {
-        double const x = xAt(*key);
+    for (auto key = firstKey; key != m_cameraKeys.cend() && xAt(*key, gutter) < area.width(); ++key) {
+        double const x = xAt(*key, gutter);
         double const y = rulerHeight + panelHeight - 8;
         painter.drawPolygon(QPolygonF(QList<QPointF>{{x, y - 4}, {x + 4, y}, {x, y + 4}, {x - 4, y}}));
     }
     if (m_length > 0) {
         painter.setPen(QColor(246, 115, 80));
-        painter.drawLine(QLineF(xAt(m_frame), 0, xAt(m_frame), area.height()));
+        double const x = xAt(m_frame, gutter);
+        painter.drawLine(QLineF(x, 0, x, area.height()));
     }
     if (m_resizing.first >= 0) {
-        double const edge = xAt(qint64(m_resizeStart) + m_resizeLength);
+        double const edge = xAt(qint64(m_resizeStart) + m_resizeLength, gutter);
         painter.setPen(colors.highlight().color());
         painter.drawLine(QLineF(edge, rulerHeight, edge, rulerHeight + panelHeight));
     }
@@ -197,12 +225,13 @@ void BoardTimeline::paintEvent(QPaintEvent*)
 
 void BoardTimeline::mousePressEvent(QMouseEvent* event)
 {
+    int const gutter = rulerGutter();
     if (event->button() != Qt::LeftButton || m_length == 0 || event->position().x() < gutter)
         return;
-    int const frame = frameAt(event->position().x());
+    int const frame = frameAt(event->position().x(), gutter);
     if (auto const* span = spanAt(frame); span && event->position().y() >= rulerHeight
         && event->position().y() < rulerHeight + panelHeight && m_scale * span->length >= 12
-        && std::abs(xAt(span->start + span->length) - event->position().x()) <= 6) {
+        && std::abs(xAt(span->start + span->length, gutter) - event->position().x()) <= 6) {
         m_resizing = {span->shot, span->panel};
         m_resizeStart = span->start;
         m_resizeLength = span->length;
@@ -215,12 +244,13 @@ void BoardTimeline::mouseMoveEvent(QMouseEvent* event)
 {
     if (!(event->buttons() & Qt::LeftButton))
         return;
+    int const gutter = rulerGutter();
     if (m_resizing.first >= 0) {
         double const edge = horizontalScrollBar()->value() + (event->position().x() - gutter) / m_scale;
         m_resizeLength = int(std::clamp(std::round(edge - m_resizeStart), 1.0, 1000000.0));
         viewport()->update();
     } else {
-        emit seek(frameAt(event->position().x()));
+        emit seek(frameAt(event->position().x(), gutter));
     }
 }
 

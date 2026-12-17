@@ -1,4 +1,5 @@
 #include "board/ui/BoardWindow.h"
+#include "board/ui/BoardFrameNumbers.h"
 #include "board/ui/BoardPlayback.h"
 #include "board/ui/BoardStage.h"
 #include "board/ui/BoardTimeline.h"
@@ -8,6 +9,7 @@
 #include <QDockWidget>
 #include <QInputDialog>
 #include <QStatusBar>
+#include <limits>
 
 void BoardWindow::buildTimeline()
 {
@@ -166,10 +168,19 @@ void BoardWindow::navigateBoard(QString const& operation)
     } else if (operation == QLatin1String("go-to-frame")) {
         m_playback->stop();
         bool accepted = false;
-        int const number = QInputDialog::getInt(this, tr("Go to Frame"), tr("Project frame:"),
-            m_timeline->frame() + 1, 1, m_timeline->length(), 1, &accepted);
+        int const offset = project.startFrame;
+        int const length = m_timeline->length();
+        qint64 const first = BoardFrameNumbers::display(offset, 0);
+        qint64 const last = BoardFrameNumbers::display(offset, length - 1);
+        qint64 const current = BoardFrameNumbers::display(offset, m_timeline->frame());
+        QString const label = tr("Project frame (%1 to %2):").arg(first).arg(last);
+        // A zero-decimal double spin box represents even the largest project frame number exactly.
+        qint64 const number = last <= std::numeric_limits<int>::max()
+            ? QInputDialog::getInt(this, tr("Go to Frame"), label, int(current), int(first), int(last), 1, &accepted)
+            : qint64(QInputDialog::getDouble(this, tr("Go to Frame"), label,
+                double(current), double(first), double(last), 0, &accepted));
         if (accepted)
-            frame = number - 1;
+            frame = BoardFrameNumbers::index(offset, length, number);
     } else if (operation == QLatin1String("go-to-scene")) {
         m_playback->stop();
         QStringList choices;
