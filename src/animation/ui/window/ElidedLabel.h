@@ -12,9 +12,10 @@ class ElidedLabel : public QLabel {
 public:
     using QLabel::QLabel;
     enum class WidthMode { Message, CompactMessage, Readout };
-    void setWidthMode(WidthMode mode)
+    void setWidthMode(WidthMode mode, QString const& compactReference = {})
     {
         m_widthMode = mode;
+        m_compactReference = compactReference;
         if (mode == WidthMode::Readout)
             QLabel::setText(m_full);
         setAccessibleName(mode == WidthMode::Message ? QString() : m_full);
@@ -41,9 +42,9 @@ public:
         int const height = QLabel::minimumSizeHint().height();
         if (m_widthMode == WidthMode::Message)
             return QSize(160, height);
-        int const natural = fontMetrics().horizontalAdvance(m_full);
         if (m_widthMode == WidthMode::CompactMessage)
-            return QSize(std::min(160, natural + textInsets()), height);
+            return QSize(std::min(160, fontMetrics().horizontalAdvance(m_compactReference) + textInsets()), height);
+        int const natural = fontMetrics().horizontalAdvance(m_full);
         // Keep a useful prefix (such as the frame number) and an ellipsis, not the full readout.
         int const ellipsis = fontMetrics().horizontalAdvance(QChar(0x2026));
         int const prefix = fontMetrics().horizontalAdvance(m_minimumText);
@@ -52,7 +53,7 @@ public:
     QSize sizeHint() const override
     {
         int const height = QLabel::sizeHint().height();
-        int const textWidth = fontMetrics().horizontalAdvance(m_full);
+        int const textWidth = fontMetrics().horizontalAdvance(m_widthMode == WidthMode::CompactMessage ? m_compactReference : m_full);
         // Readouts keep their native preferred width whenever the row has the room.
         return m_widthMode == WidthMode::Readout ? QLabel::sizeHint() : QSize(std::min(textWidth + 8, 360), height);
     }
@@ -97,8 +98,9 @@ private:
     }
     void refit()
     {
-        int const insets = m_widthMode == WidthMode::Message ? 4 : textInsets();
-        QString const shown = fontMetrics().elidedText(m_full, Qt::ElideRight, std::max(0, width() - insets));
+        int const room = m_widthMode == WidthMode::CompactMessage ? contentsRect().width() - 2 * margin()
+            : width() - (m_widthMode == WidthMode::Message ? 4 : textInsets());
+        QString const shown = fontMetrics().elidedText(m_full, Qt::ElideRight, std::max(0, room));
         if (m_widthMode == WidthMode::Readout) {
             if (m_painted != shown) {
                 m_painted = shown;
@@ -114,4 +116,5 @@ private:
     QString m_minimumText;
     QString m_painted;
     WidthMode m_widthMode = WidthMode::Message;
+    QString m_compactReference;
 };

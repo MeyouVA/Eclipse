@@ -565,7 +565,8 @@ void MainWindow::createCameraView()
     m_messageLabel = new ElidedLabel(status);
     m_messageLabel->setObjectName(QStringLiteral("MessageLabel"));
     m_messageLabel->setAlignment(Qt::AlignCenter);
-    m_messageLabel->setWidthMode(ElidedLabel::WidthMode::CompactMessage);
+    // Keep the resting tool width when temporary messages change, so they cannot resize the workspace.
+    m_messageLabel->setWidthMode(ElidedLabel::WidthMode::CompactMessage, tr("Brush"));
     auto readout = [status](char const* name) {
         auto* const label = new ElidedLabel(status);
         label->setObjectName(QLatin1String(name));
