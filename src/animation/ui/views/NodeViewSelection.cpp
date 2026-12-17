@@ -132,7 +132,7 @@ void NodeView::onActionCentreOnSelection()
             selected = nodeRect(m_layer);
     }
     if (!selected.isEmpty()) {
-        m_pan += QPointF(width() / 2.0, height() / 2.0) - selected.center();
+        m_pan += graphPlacement(selected.size() / m_zoom, m_zoom, false).centre - selected.center();
         m_centred = true;
         update();
     }

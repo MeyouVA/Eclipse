@@ -327,6 +327,8 @@ private:
     void showAddPicker(QPointF at);
     void updateZoomReadout();
     void zoomAround(QPointF anchor, double factor);
+    struct GraphPlacement { QPointF centre; double zoom; };
+    GraphPlacement graphPlacement(QSizeF size, double zoom, bool fitToView) const;
     void fitBounds(QRectF bounds, double preferredZoom);
     QRectF contentBounds() const;
     QRectF nodeWithDetails(QRectF bounds, int thumb, double below) const;
