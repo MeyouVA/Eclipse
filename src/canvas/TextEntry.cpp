@@ -17,6 +17,15 @@ TextEntry::TextEntry(QWidget* parent)
     document()->setDocumentMargin(2.0);
 }
 
+QString TextEntry::text() const
+{
+    // Keep the authored whitespace. Qt's plain-text conversion also changes no-break spaces.
+    QString words = document()->toRawText();
+    words.replace(QChar::ParagraphSeparator, QLatin1Char('\n'));
+    words.replace(QChar::LineSeparator, QLatin1Char('\n'));
+    return words;
+}
+
 void TextEntry::setText(QString const& words)
 {
     setPlainText(words);
@@ -26,7 +35,7 @@ void TextEntry::setText(QString const& words)
 void TextEntry::setCursorPosition(int position)
 {
     QTextCursor cursor = textCursor();
-    cursor.setPosition(std::clamp(position, 0, int(toPlainText().size())));
+    cursor.setPosition(std::clamp(position, 0, int(text().size())));
     setTextCursor(cursor);
 }
 
@@ -35,7 +44,7 @@ void TextEntry::fit(int least)
     QFontMetrics const metrics(font());
     int const lines = std::max(1, int(document()->blockCount()));
     int widest = 0;
-    for (QString const& line : toPlainText().split(QLatin1Char('\n')))
+    for (QString const& line : text().split(QLatin1Char('\n')))
         widest = std::max(widest, metrics.horizontalAdvance(line));
     resize(std::max(least, widest + metrics.averageCharWidth() * 3 + 8), lines * metrics.lineSpacing() + 6);
 }

@@ -11,7 +11,7 @@ class ECLIPSE_CANVAS_API TextEntry : public QPlainTextEdit {
 public:
     explicit TextEntry(QWidget* parent = nullptr);
 
-    QString text() const { return toPlainText(); }
+    QString text() const;
     void setText(QString const& words);
     // Where the next letter typed goes: so many letters into the words.
     void setCursorPosition(int position);
