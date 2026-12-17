@@ -84,6 +84,8 @@ BoardWindow::BoardWindow(QWidget* parent) : QMainWindow(parent), m_actions(new A
 
 void BoardWindow::updateProjectState()
 {
+    if (m_workspacePreview && m_workspacePreview->projectPath != m_document.path())
+        restoreWorkspacePreview(false);
     bool const loaded = !m_document.path().isEmpty();
     auto* history = m_document.undoStack();
     auto enabled = [this](char const* id, bool on) {
@@ -129,11 +131,10 @@ void BoardWindow::updateProjectState()
 void BoardWindow::closeEvent(QCloseEvent* event)
 {
     BoardPackCache::Entry drop;
-    if (!confirmDiscard() || !settlePack(&drop)) {
+    if (!confirmDiscard() || !settlePack(&drop) || !saveWorkspaceSettings()) {
         event->ignore();
         return;
     }
-    saveWorkspaceSettings();
     m_document.close();
     dropPackCache(drop);
     QMainWindow::closeEvent(event);
@@ -155,8 +156,8 @@ void BoardWindow::sizeDefaultLayoutSoon()
 {
     if (!m_sizeDefaultOnMaximize)
         return;
-    QTimer::singleShot(0, this, [this] {
-        if (!m_sizeDefaultOnMaximize)
+    QTimer::singleShot(0, this, [this, previewing = m_workspacePreview.has_value()] {
+        if (!m_sizeDefaultOnMaximize || previewing != m_workspacePreview.has_value())
             return;
         sizeReferenceLayout();
         // Done once the window really has its maximized size; until then the next resize sizes it again.

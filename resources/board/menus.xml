@@ -167,6 +167,8 @@
    <item id="workspace.vertical" icon="view/guidevertical" text="Vertical" checkable="true" group="BoardWorkspaces" shortcut="shortcut.workspace.vertical" responder="window" slot="switchWorkspace(QString)" itemParameter="vertical"/>
    <item id="workspace.drawing" icon="view/drawingontop" text="Drawing" checkable="true" group="BoardWorkspaces" shortcut="shortcut.workspace.drawing" responder="window" slot="switchWorkspace(QString)" itemParameter="drawing"/>
    <item id="workspace.timeline" icon="play/views" text="Timeline" checkable="true" group="BoardWorkspaces" shortcut="shortcut.workspace.timeline" responder="window" slot="switchWorkspace(QString)" itemParameter="timeline"/>
+   <separator/>
+   <item id="BoardPreviewPresetDefaults" text="&amp;Preview Preset Defaults" tooltip="Try this workspace's defaults without saving a layout" responder="window" slot="toggleWorkspacePreview()"/>
    </menu>
    <separator/>
    <menu id="BoardViewsMenu" text="&amp;Views">

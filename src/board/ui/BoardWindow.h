@@ -40,6 +40,7 @@ private slots:
     void showRecent(QMenu* menu);
     void restoreDefaultLayout();
     void switchWorkspace(QString const& name);
+    void toggleWorkspacePreview();
     void editPreferences();
     void editShortcuts();
     void saveProject();
@@ -113,7 +114,9 @@ private:
     void sizeReferenceLayout();
     void sizeDefaultLayoutSoon();
     void loadWorkspaceSettings();
-    void saveWorkspaceSettings();
+    bool saveWorkspaceSettings();
+    bool restoreWorkspacePreview(bool restoreStageView = true);
+    void syncWorkspacePreviewAction();
     void loadWorkspace();
     void applyWorkspacePreset();
     void applyPreferences();
@@ -152,8 +155,23 @@ private:
         QList<QDockWidget*> docks;
         QList<QDockWidget*> frontTabs;
     };
+    struct WorkspacePreview {
+        QByteArray layout;
+        QByteArray geometry;
+        QString projectPath;
+        BoardView stageView;
+        QString timelineStyle;
+        CollapsedViews side;
+        CollapsedViews bottom;
+        int timelineMinimum;
+        int inspectorPage;
+        bool stageHidden;
+        bool thumbnailsVertical;
+        bool sizeDefaultOnMaximize;
+    };
     CollapsedViews m_collapsedSide;
     CollapsedViews m_collapsedBottom;
+    std::optional<WorkspacePreview> m_workspacePreview;
     bool m_cameraPreview = false;
     bool m_customPanelNames = false;
     bool m_exporting = false;

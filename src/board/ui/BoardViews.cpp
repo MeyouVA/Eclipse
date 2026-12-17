@@ -268,14 +268,18 @@ void BoardWindow::storeView()
 {
     if (m_document.path().isEmpty())
         return;
-    BoardView view = m_stage->view();
-    view.shot = std::max(0, m_selected.first);
-    view.panel = std::max(0, m_selected.second);
+    bool const previewing = m_workspacePreview && m_workspacePreview->projectPath == m_document.path();
+    BoardView view = previewing ? m_workspacePreview->stageView : m_stage->view();
+    if (!previewing || !m_document.panel(view.shot, view.panel)) {
+        view.shot = std::max(0, m_selected.first);
+        view.panel = std::max(0, m_selected.second);
+    }
     m_document.setView(view);
 }
 
 void BoardWindow::restoreView()
 {
+    restoreWorkspacePreview(false);
     BoardView const view = m_document.project().view;
     selectPanel(view.shot, view.panel, false);
     m_actions->setChecked(QStringLiteral("BoardStageMirror"), view.mirror);

@@ -6,6 +6,7 @@
 #include "actions/manager/ActionManager.h"
 #include "actions/theme/AppSettings.h"
 
+#include <QAction>
 #include <QDockWidget>
 #include <QLayout>
 #include <QStatusBar>
@@ -33,24 +34,35 @@ void BoardWindow::loadWorkspaceSettings()
     loadWorkspace();
 }
 
-void BoardWindow::saveWorkspaceSettings()
+bool BoardWindow::saveWorkspaceSettings()
 {
+    // Use the original bytes even if Qt clamps the restored window to the current screen.
+    QByteArray const geometry = m_workspacePreview ? m_workspacePreview->geometry : saveGeometry();
+    QByteArray const state = m_workspacePreview ? m_workspacePreview->layout : saveState(layoutVersion);
+    int const inspector = m_workspacePreview ? m_workspacePreview->inspectorPage : m_inspectorTabs->currentIndex();
+    if (!restoreWorkspacePreview())
+        return false;
     QSettings prefs = settings();
     prefs.beginGroup(QStringLiteral("board/workspace"));
-    prefs.setValue(QStringLiteral("geometry"), saveGeometry());
+    prefs.setValue(QStringLiteral("geometry"), geometry);
     prefs.setValue(QStringLiteral("active"), m_workspace);
-    QByteArray const state = saveState(layoutVersion);
     prefs.setValue(workspaceKey(m_workspace) + QStringLiteral("/layout"), state);
-    prefs.setValue(workspaceKey(m_workspace) + QStringLiteral("/inspector"), m_inspectorTabs->currentIndex());
+    prefs.setValue(workspaceKey(m_workspace) + QStringLiteral("/inspector"), inspector);
     if (m_workspace == QLatin1String("horizontal"))
         prefs.setValue(QStringLiteral("layout"), state);
+    return true;
 }
 
 void BoardWindow::switchWorkspace(QString const& name)
 {
-    if (m_workspace == name || !workspaceIds.contains(name))
+    if (!workspaceIds.contains(name))
         return;
-    saveWorkspaceSettings();
+    if (m_workspace == name) {
+        restoreWorkspacePreview();
+        return;
+    }
+    if (!saveWorkspaceSettings())
+        return;
     m_workspace = name;
     loadWorkspace();
     settings().setValue(QStringLiteral("board/workspace/active"), name);
@@ -73,11 +85,83 @@ void BoardWindow::loadWorkspace()
 
 void BoardWindow::restoreDefaultLayout()
 {
-    if (m_workspace != QLatin1String("horizontal"))
-        saveWorkspaceSettings();
+    bool const horizontal = m_workspace == QLatin1String("horizontal");
+    if (horizontal ? !restoreWorkspacePreview() : !saveWorkspaceSettings())
+        return;
     m_workspace = QStringLiteral("horizontal");
     applyWorkspacePreset();
     saveWorkspaceSettings();
+}
+
+void BoardWindow::toggleWorkspacePreview()
+{
+    if (m_workspacePreview) {
+        if (restoreWorkspacePreview())
+            statusBar()->showMessage(tr("Your workspace layout is restored."), 4000);
+        return;
+    }
+    m_workspacePreview = WorkspacePreview{
+        .layout = saveState(layoutVersion),
+        .geometry = saveGeometry(),
+        .projectPath = m_document.path(),
+        .stageView = m_stage->view(),
+        .timelineStyle = m_timeline->styleSheet(),
+        .side = m_collapsedSide,
+        .bottom = m_collapsedBottom,
+        .timelineMinimum = m_timeline->minimumHeight(),
+        .inspectorPage = m_inspectorTabs->currentIndex(),
+        .stageHidden = m_stage->isHidden(),
+        .thumbnailsVertical = m_thumbnails->flow() == QListView::TopToBottom,
+        .sizeDefaultOnMaximize = m_sizeDefaultOnMaximize
+    };
+    applyWorkspacePreset();
+    syncWorkspacePreviewAction();
+    statusBar()->showMessage(tr("Previewing preset defaults. Windows > Workspace > Restore My Layout returns to your layout."), 9000);
+}
+
+bool BoardWindow::restoreWorkspacePreview(bool restoreStageView)
+{
+    if (!m_workspacePreview)
+        return true;
+    auto const& saved = *m_workspacePreview;
+    if (!restoreState(saved.layout, layoutVersion)) {
+        statusBar()->showMessage(tr("Could not restore your workspace layout. Your saved layout was not changed."), 6500);
+        return false;
+    }
+
+    m_sizeDefaultOnMaximize = false;
+    m_stage->setVisible(!saved.stageHidden);
+    m_thumbnails->setVertical(saved.thumbnailsVertical);
+    if (m_timeline->styleSheet() != saved.timelineStyle)
+        m_timeline->setStyleSheet(saved.timelineStyle);
+    m_timeline->setMinimumHeight(saved.timelineMinimum);
+    m_inspectorTabs->setCurrentIndex(saved.inspectorPage);
+    if (saveGeometry() != saved.geometry)
+        restoreGeometry(saved.geometry);
+    m_sizeDefaultOnMaximize = saved.sizeDefaultOnMaximize;
+    m_collapsedSide = saved.side;
+    m_collapsedBottom = saved.bottom;
+    m_actions->setChecked(QStringLiteral("BoardCollapseSide"), !m_collapsedSide.docks.isEmpty());
+    m_actions->setChecked(QStringLiteral("BoardCollapseBottom"), !m_collapsedBottom.docks.isEmpty());
+    syncViewActions();
+    if (restoreStageView && saved.projectPath == m_document.path()) {
+        layout()->activate();
+        m_stage->applyView(saved.stageView);
+    }
+    m_workspacePreview.reset();
+    syncWorkspacePreviewAction();
+    statusBar()->clearMessage();
+    return true;
+}
+
+void BoardWindow::syncWorkspacePreviewAction()
+{
+    auto* action = m_actions->action(QStringLiteral("BoardPreviewPresetDefaults"));
+    if (!action)
+        return;
+    action->setText(m_workspacePreview ? tr("&Restore My Layout") : tr("&Preview Preset Defaults"));
+    action->setToolTip(m_workspacePreview ? tr("Return to your workspace without saving the preview")
+                                          : tr("Try this workspace's defaults without saving a layout"));
 }
 
 void BoardWindow::applyWorkspacePreset()
