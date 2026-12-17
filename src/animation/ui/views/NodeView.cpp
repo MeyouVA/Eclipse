@@ -479,8 +479,48 @@ QRectF NodeView::graphBounds() const
 
 QRectF NodeView::navigatorRect() const
 {
-    return QRectF(m_navigatorCorner == 0 || m_navigatorCorner == 3 ? 6.0 : width() - 136.0,
-                  m_navigatorCorner >= 2 ? std::max(6.0, height() - m_navigation->height() - 92.0) : 6.0, 130.0, 84.0);
+    int const graphHeight = height() - m_navigation->height();
+    bool const room = hasNavigatorRoom();
+    // A compact map leaves room for the graph and stays above the navigation controls.
+    bool const compact = room && (width() <= 320 || height() <= 200);
+    double const wide = compact ? std::min(130.0, width() - 36.0) : 130.0;
+    double const tall = compact ? std::clamp(graphHeight / 4.0, 24.0, 56.0) : 84.0;
+    bool const left = m_navigatorCorner == 0 || m_navigatorCorner == 3;
+    QRectF map(left ? 6.0 : width() - wide - 6.0, m_navigatorCorner >= 2 ? std::max(6.0, graphHeight - tall - 8.0) : 6.0, wide, tall);
+    if (room) {
+        QRectF const path = graphMode() ? graphPathRect() : pathRect();
+        if (map.intersects(path))
+            map.moveTop(path.bottom() + 6.0);
+    }
+    return map;
+}
+
+bool NodeView::hasNavigatorRoom() const
+{
+    return width() >= 156 && height() - m_navigation->height() >= 92;
+}
+
+QRectF NodeView::visibleNavigatorRect() const
+{
+    if (!m_navigator || !hasNavigatorRoom())
+        return {};
+    QRectF const map = navigatorRect();
+    return map.bottom() <= height() - m_navigation->height() - 8.0 ? map : QRectF();
+}
+
+bool NodeView::panFromNavigator(QPointF const& at)
+{
+    QRectF const map = visibleNavigatorRect();
+    if (!map.contains(at))
+        return false;
+    QRectF const inner = map.adjusted(5, 5, -5, -5);
+    QRectF const all = graphMode() ? graphLevelBounds().adjusted(-20, -20, 20, 20) : graphBounds();
+    double const scale = std::min(inner.width() / std::max(all.width(), 1.0), inner.height() / std::max(all.height(), 1.0));
+    QPointF const graph = all.center() + (at - inner.center()) / scale;
+    m_pan = QPointF(width() / 2.0, height() / 2.0) - graph * m_zoom;
+    m_drag = DragNavigator;
+    update();
+    return true;
 }
 
 QPointF NodeView::navigatorPoint(QPointF graph) const

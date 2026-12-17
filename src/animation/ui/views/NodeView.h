@@ -39,6 +39,7 @@ public:
     // The middle of the cable into `child` from its parent (for picking it).
     QPointF cableMiddle(int child) const;
     int find(QString const& text);
+    // The configured minimap bounds, even when the map is not displayed.
     QRectF navigatorRect() const;
     int enteredGroup() const;
     void enterGroup(int layer);
@@ -331,6 +332,9 @@ private:
     QRectF nodeWithDetails(QRectF bounds, int thumb, double below) const;
     void frameSearchResult(QRectF widgetBounds);
     void paintEmptyHint(QPainter& painter);
+    bool hasNavigatorRoom() const;
+    QRectF visibleNavigatorRect() const;
+    bool panFromNavigator(QPointF const& at);
 
     QVector<QPointF> positions() const;
     QPointF compositePos(QVector<QPointF> const& positions) const;
@@ -421,7 +425,7 @@ private:
     QPointF m_pan = QPointF(40, 150);
     bool m_centred = false;   // the graph is brought into view the first time it is shown
 
-    enum Drag { DragNone, DragNode, DragCable, DragPan, DragWire, DragGraphNode, DragPeg, DragBox, DragDisconnect, DragCut, DragBackdrop, DragThumb } m_drag = DragNone;
+    enum Drag { DragNone, DragNode, DragCable, DragPan, DragWire, DragGraphNode, DragPeg, DragBox, DragDisconnect, DragCut, DragBackdrop, DragThumb, DragNavigator } m_drag = DragNone;
 
     // The graph, wired by hand: drawn and worked with in the widget.
     int m_graphGroup = 0;

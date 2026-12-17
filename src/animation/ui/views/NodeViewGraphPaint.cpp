@@ -719,8 +719,7 @@ void NodeView::paintGraphMode(QPainter& p)
     if (m_printing || m_inLens)
         return;
     // The map in the corner: the nodes of this level as small blocks, and what the view shows as a frame.
-    if (m_navigator && width() > 320 && height() > 200) {
-        QRectF const map = navigatorRect();
+    if (QRectF const map = visibleNavigatorRect(); !map.isEmpty()) {
         p.setFont(this->font());
         p.setPen(QPen(QColor(24, 24, 24), 1));
         p.setBrush(QColor(44, 44, 46, 230));

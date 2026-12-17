@@ -222,8 +222,7 @@ void NodeView::paintLayerMode(QPainter& p)
         p.setFont(font);
     }
     // The map in the corner: every node as a small block, and what the view shows as a frame.
-    if (m_navigator && width() > 320 && height() > 200) {
-        QRectF const map = navigatorRect();
+    if (QRectF const map = visibleNavigatorRect(); !map.isEmpty()) {
         p.setPen(QPen(QColor(24, 24, 24), 1));
         p.setBrush(QColor(44, 44, 46, 230));
         p.drawRect(map);
@@ -249,13 +248,15 @@ void NodeView::paintLayerMode(QPainter& p)
 
 void NodeView::mousePressEvent(QMouseEvent* event)
 {
-    if (m_drag == DragWire || m_drag == DragPeg)
+    if (m_drag == DragWire || m_drag == DragPeg || m_drag == DragNavigator)
         return;     // Another button must not replace the left-button gesture.
     if (event->button() == Qt::LeftButton && m_spacePan) {
         m_pressPos = m_dragNow = event->position();
         m_drag = DragPan;
         return;
     }
+    if (event->button() == Qt::LeftButton && !cableCutter() && panFromNavigator(event->position()))
+        return;
     if (commonPress(event))
         return;
     if (graphMode()) {
@@ -264,15 +265,6 @@ void NodeView::mousePressEvent(QMouseEvent* event)
     }
     if (event->button() == Qt::LeftButton && pathRect().contains(event->position())) {
         leaveGroup();
-        return;
-    }
-    if (event->button() == Qt::LeftButton && m_navigator && width() > 320 && height() > 200 && navigatorRect().contains(event->position())) {
-        // On the map: that part of the graph comes to the middle of the view.
-        QRectF const map = navigatorRect().adjusted(5, 5, -5, -5), all = graphBounds();
-        double const k = std::min(map.width() / std::max(all.width(), 1.0), map.height() / std::max(all.height(), 1.0));
-        QPointF const graph = all.center() + (event->position() - map.center()) / k;
-        m_pan = QPointF(width() / 2.0, height() / 2.0) - graph * m_zoom;
-        update();
         return;
     }
     m_pressPos = m_dragNow = event->position();
@@ -368,7 +360,7 @@ void NodeView::mousePressEvent(QMouseEvent* event)
 
 void NodeView::mouseMoveEvent(QMouseEvent* event)
 {
-    if (commonMove(event))
+    if (commonMove(event) || m_drag == DragNavigator)
         return;
     if (graphMode()) {
         graphMove(event);
@@ -389,6 +381,11 @@ void NodeView::mouseMoveEvent(QMouseEvent* event)
 
 void NodeView::mouseReleaseEvent(QMouseEvent* event)
 {
+    if (m_drag == DragNavigator) {
+        if (event->button() == Qt::LeftButton)
+            m_drag = DragNone;
+        return;
+    }
     if ((m_drag == DragWire || m_drag == DragPeg) && event->button() != Qt::LeftButton)
         return;
     if (commonRelease(event))
@@ -432,6 +429,8 @@ void NodeView::mouseReleaseEvent(QMouseEvent* event)
 
 void NodeView::mouseDoubleClickEvent(QMouseEvent* event)
 {
+    if (event->button() == Qt::LeftButton && !cableCutter() && panFromNavigator(event->position()))
+        return;
     if (graphMode()) {
         graphDoubleClick(event);
         return;

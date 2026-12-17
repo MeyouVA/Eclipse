@@ -162,8 +162,7 @@ void NodeView::onActionFindAndInsert()
     QPointF at(width() / 2.0, graphHeight / 2.0);
     if (QRect(0, 0, width(), graphHeight).contains(local) && QApplication::widgetAt(global) == this) {
         QRectF const path = graphMode() ? graphPathRect() : pathRect();
-        bool const onNavigator = m_navigator && width() > 320 && height() > 200 && navigatorRect().contains(local);
-        if (!path.contains(local) && !onNavigator)
+        if (!path.contains(local) && !visibleNavigatorRect().contains(local))
             at = local;
     }
     showAddPicker(at);

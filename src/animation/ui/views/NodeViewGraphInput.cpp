@@ -44,15 +44,6 @@ void NodeView::graphPress(QMouseEvent* event)
         enterGraphGroup(n ? n->group : 0);
         return;
     }
-    if (m_navigator && width() > 320 && height() > 200 && navigatorRect().contains(m_pressPos)) {
-        // On the map: that part of the graph comes to the middle of the view.
-        QRectF const all = graphLevelBounds().adjusted(-20, -20, 20, 20), inner = navigatorRect().adjusted(5, 5, -5, -5);
-        double const k = std::min(inner.width() / std::max(all.width(), 1.0), inner.height() / std::max(all.height(), 1.0));
-        QPointF const graph = all.center() + (m_pressPos - inner.center()) / k;
-        m_pan = QPointF(width() / 2.0, height() / 2.0) - graph * m_zoom;
-        update();
-        return;
-    }
     NodeGraph const& g = m_document->scene().graph;
     GraphPort const port = graphPortAt(m_pressPos);
     // Nearby pins share their hit halos at low zoom: start with the closest eligible pin.
