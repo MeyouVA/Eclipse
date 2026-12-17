@@ -13,6 +13,7 @@
 #include "audio/sound/Sound.h"
 #include "model/document/Commands.h"
 #include "canvas/Canvas.h"
+#include "canvas/TextEntry.h"
 #include "animation/ui/panels/LayerPanel.h"
 #include "animation/ui/io/MovieExport.h"
 #include "animation/ui/timeline/Timeline.h"
@@ -238,7 +239,9 @@ bool MainWindow::eventFilter(QObject* object, QEvent* event)
     default:
         break;
     }
-    if (m_focusOnEnter && event->type() == QEvent::Enter && !QApplication::activePopupWidget() && !QApplication::activeModalWidget())
+    // A passive hover must not send keystrokes from a live drawing text entry to view shortcuts.
+    if (m_focusOnEnter && event->type() == QEvent::Enter && !QApplication::activePopupWidget() && !QApplication::activeModalWidget()
+        && !qobject_cast<TextEntry*>(QApplication::focusWidget()))
         if (QWidget* const over = qobject_cast<QWidget*>(object))
             for (QWidget* const view : {static_cast<QWidget*>(m_canvas), static_cast<QWidget*>(m_timeline), static_cast<QWidget*>(m_xsheet),
                                         static_cast<QWidget*>(m_nodeView)})
