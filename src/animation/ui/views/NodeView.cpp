@@ -29,8 +29,7 @@ NodeView::NodeView(Document* document, QWidget* parent) : QWidget(parent), m_doc
         m_thumbDrag = 0;
         m_drag = DragNone;
         m_dragLayer = -1;
-        m_unplugged = -1;
-        m_pegChild = 0;
+        clearConnectionDrag();
         m_cable = -1;
         // (The graph changed: a cable picked by its place may be another now; a group gone into may be gone.)
         m_graphCable = -1;

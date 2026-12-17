@@ -1,0 +1,180 @@
+// Eclipse - resolve picture and transform cable drops before changing the graph.
+#include "animation/ui/views/NodeView.h"
+#include "model/document/Commands.h"
+
+#include <QLineF>
+#include <algorithm>
+
+void NodeView::clearConnectionDrag()
+{
+    if (m_drag == DragWire || m_drag == DragPeg)
+        m_drag = DragNone;
+    m_unplugged = -1;
+    m_wireReverse = false;
+    m_pegFrom = m_pegChild = 0;
+}
+
+QString NodeView::connectionError(GraphCable const& c, bool grow) const
+{
+    NodeGraph const& g = m_document->scene().graph;
+    GraphNode const* a = g.node(c.from);
+    GraphNode const* b = g.node(c.to);
+    if (!a || !b || a->group != b->group || c.fromPort < 0 || c.fromPort >= a->outputs()
+        || c.toPort < 0 || (grow ? c.toPort != b->inputs() : c.toPort >= b->inputs()))
+        return tr("Choose an input in the same group.");
+    if (!b->accepts(c.toPort, a->portNames.value(c.fromPort)))
+        return tr("That input takes only outputs named %1.").arg(b->portFilters.value(c.toPort));
+    if (g.feeds(c.to, c.from))
+        return tr("That connection would create a loop.");
+    return {};
+}
+
+NodeView::ConnectionDrop NodeView::connectionDrop(QPointF at) const
+{
+    ConnectionDrop drop;
+    drop.tip = at;
+    Scene const& scene = m_document->scene();
+    NodeGraph const& g = scene.graph;
+    if (m_drag == DragPeg) {
+        // A layer body or its transform input accepts a parent, never an image port or transform output.
+        int onto = graphNodeAt(at);
+        double reach = std::max(6.0, 8.0 * m_zoom);
+        bool atPin = false, wrongPin = false;
+        for (GraphNode const& n : g.nodes) {
+            if (n.kind != GraphNode::LayerNode || n.group != m_graphGroup)
+                continue;
+            for (bool output : {false, true}) {
+                QPointF const pin = output ? graphTransformOut(n.id) : graphTransformIn(n.id);
+                if (double const d = QLineF(at, pin).length(); d <= reach) {
+                    reach = d;
+                    onto = n.id;
+                    atPin = true;
+                    wrongPin = output;
+                }
+            }
+        }
+        GraphNode const* from = g.node(m_pegFrom);
+        GraphNode const* old = g.node(m_pegChild);
+        drop.parent = from ? scene.layerIndex(from->layer) : -1;
+        drop.oldChild = old ? scene.layerIndex(old->layer) : -1;
+        if (wrongPin || (!atPin && graphPortAt(at).node)) {
+            drop.action = ConnectionDrop::Reject;
+            drop.reason = tr("Choose a layer or its transform input.");
+            return drop;
+        }
+        GraphNode const* target = g.node(onto);
+        if (!target) {
+            // The established transform-input-to-empty gesture deliberately detaches the old child.
+            if (drop.oldChild >= 0)
+                drop.action = ConnectionDrop::Detach;
+            return drop;
+        }
+        drop.child = target->kind == GraphNode::LayerNode ? scene.layerIndex(target->layer) : -1;
+        if (drop.parent < 0 || drop.child < 0 || drop.parent == drop.child || scene.isAncestor(drop.child, drop.parent)) {
+            drop.action = ConnectionDrop::Reject;
+            drop.reason = drop.child < 0 ? tr("Choose a layer or its transform input.") : tr("That parent connection would create a loop.");
+            return drop;
+        }
+        drop.action = ConnectionDrop::Attach;
+        drop.tip = graphTransformIn(onto);
+        return drop;
+    }
+
+    GraphPort const pin = graphPortAt(at);
+    if (pin.node && pin.out != m_wireReverse) {
+        drop.action = ConnectionDrop::Reject;
+        drop.reason = m_wireReverse ? tr("Choose an output, not another input.") : tr("Choose an input, not another output.");
+        return drop;
+    }
+    int to = pin.node, slot = pin.port;
+    if (!to) {
+        GraphNode const* body = g.node(graphNodeAt(at));
+        if (!body)
+            return drop;
+        if (m_wireReverse || (body->kind != GraphNode::Composite && body->kind != GraphNode::Group && body->kind != GraphNode::GroupOut)) {
+            drop.action = ConnectionDrop::Reject;
+            drop.reason = m_wireReverse ? tr("Choose an output port.") : tr("Choose an input port.");
+            return drop;
+        }
+        to = body->id;
+        // On a body, use the first free input; the cable being moved does not occupy its own slot.
+        GraphCable const* old = m_unplugged >= 0 ? &g.cables.at(m_unplugged) : nullptr;
+        for (slot = 0; slot < body->inputs(); ++slot) {
+            GraphCable const* used = g.into(to, slot);
+            if (!used || used == old)
+                break;
+        }
+        drop.grow = slot == body->inputs();
+    }
+    drop.cable = m_wireReverse ? GraphCable{to, slot, m_wireFrom, m_wireFromPort} : GraphCable{m_wireFrom, m_wireFromPort, to, slot};
+    drop.reason = connectionError(drop.cable, drop.grow);
+    drop.action = drop.reason.isEmpty() ? ConnectionDrop::Connect : ConnectionDrop::Reject;
+    if (drop.action == ConnectionDrop::Connect)
+        drop.tip = m_wireReverse ? graphOutPort(to, slot) : drop.grow ? graphNodeRect(to).center() : graphInPort(to, slot);
+    return drop;
+}
+
+void NodeView::commitPictureCable(GraphCable const& cable, bool grow, int oldIndex)
+{
+    NodeGraph const& original = m_document->scene().graph;
+    GraphCable const* occupied = original.into(cable.to, cable.toPort);
+    if ((oldIndex >= 0 && original.cables.at(oldIndex) == cable) || (oldIndex < 0 && occupied && *occupied == cable))
+        return;   // Including its order: dropping a cable back is not an edit.
+    NodeGraph g = original;
+    if (grow) {
+        GraphNode& target = g.nodes[g.nodeIndex(cable.to)];
+        ++target.ports;
+        int const mirror = target.kind == GraphNode::Group ? g.groupIn(target.id) : target.kind == GraphNode::GroupOut ? target.group : 0;
+        if (int const index = g.nodeIndex(mirror); mirror && index >= 0)
+            g.nodes[index].outPorts = target.ports;
+    }
+    if (oldIndex >= 0)
+        g.cables.removeAt(oldIndex);
+    auto target = std::find_if(g.cables.begin(), g.cables.end(), [&](GraphCable const& c) { return c.to == cable.to && c.toPort == cable.toPort; });
+    if (target == g.cables.end())
+        g.cables.push_back(cable);
+    else
+        *target = cable;
+    m_document->setGraph(g, oldIndex >= 0 ? tr("Move Cable") : tr("Connect"));
+}
+
+bool NodeView::connectGraph(int from, int fromPort, int to, int toPort)
+{
+    GraphCable const cable{from, fromPort, to, toPort};
+    if (QString const why = connectionError(cable, false); !why.isEmpty()) {
+        emit statusMessage(why);
+        return false;
+    }
+    commitPictureCable(cable, false, -1);
+    return true;
+}
+
+void NodeView::finishConnectionDrag(QPointF at)
+{
+    ConnectionDrop const drop = connectionDrop(at);
+    int const oldIndex = m_unplugged;
+    clearConnectionDrag();
+    if (drop.action == ConnectionDrop::Connect) {
+        commitPictureCable(drop.cable, drop.grow, oldIndex);
+    } else if (drop.action == ConnectionDrop::Attach) {
+        bool const moveOld = drop.oldChild >= 0 && drop.oldChild != drop.child;
+        bool const attach = m_document->scene().parentIndex(drop.child) != drop.parent;
+        if (attach && moveOld) {
+            m_document->beginMacro(tr("Move Parent Connection"));
+            if (m_document->setParent(drop.child, drop.parent))
+                m_document->setParent(drop.oldChild, -1);
+            m_document->endMacro();
+        } else if (attach) {
+            m_document->setParent(drop.child, drop.parent);
+        } else if (moveOld) {
+            m_document->setParent(drop.oldChild, -1);
+        }
+    } else if (drop.action == ConnectionDrop::Detach) {
+        m_document->setParent(drop.oldChild, -1);
+    } else if (!drop.reason.isEmpty()) {
+        emit statusMessage(drop.reason);
+    } else if (oldIndex >= 0) {
+        emit statusMessage(tr("No input chosen. The original cable is unchanged."));
+    }
+    update();
+}

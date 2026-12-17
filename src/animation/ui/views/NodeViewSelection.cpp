@@ -258,7 +258,7 @@ void NodeView::keyPressEvent(QKeyEvent* event)
             onActionMagnifier(false);
         }
         m_drag = DragNone;
-        m_unplugged = -1;
+        clearConnectionDrag();
         m_backdropDrag = -1;
         m_thumbDrag = 0;
         m_backdropCarry.clear();
@@ -303,6 +303,10 @@ void NodeView::keyReleaseEvent(QKeyEvent* event)
 
 void NodeView::focusOutEvent(QFocusEvent* event)
 {
+    if (m_drag == DragWire || m_drag == DragPeg) {
+        clearConnectionDrag();
+        update();
+    }
     m_spacePan = false;
     m_cutterHeld = false;
     if (m_cutter)

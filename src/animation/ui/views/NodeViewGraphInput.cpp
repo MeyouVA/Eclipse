@@ -90,7 +90,7 @@ void NodeView::graphPress(QMouseEvent* event)
         return;
     }
     if (port.node && !port.out) {
-        // An input with a cable in it: the cable taken off, to be plugged in elsewhere (or let go of: unplugged).
+        // An input with a cable in it: preview a move, keeping the original until a compatible drop.
         for (int c = 0; c < g.cables.size(); ++c)
             if (g.cables[c].to == port.node && g.cables[c].toPort == port.port) {
                 m_drag = DragWire;
@@ -151,24 +151,21 @@ void NodeView::graphMove(QMouseEvent* event)
 
 void NodeView::graphRelease(QMouseEvent* event)
 {
+    if (m_drag == DragWire || m_drag == DragPeg) {
+        QPointF const at = event->position();
+        if (m_drag == DragWire && QLineF(m_pressPos, at).length() < 4.0) {
+            // A port clicked, not pulled: select it to name or filter.
+            clearConnectionDrag();
+            pickPort(m_portPress, event->modifiers() & Qt::ControlModifier);
+            update();
+        } else {
+            finishConnectionDrag(at);
+        }
+        return;
+    }
     Drag const drag = m_drag;
     m_drag = DragNone;
     QPointF const at = event->position();
-    if (drag == DragWire && QLineF(m_pressPos, at).length() < 4.0) {
-        // A port clicked, not pulled: it is picked (Ctrl: added), to name or filter.
-        m_unplugged = -1;
-        m_wireReverse = false;
-        pickPort(m_portPress, event->modifiers() & Qt::ControlModifier);
-        return;
-    }
-    if (drag == DragWire && m_wireReverse) {
-        m_wireReverse = false;
-        GraphPort const port = graphPortAt(at);
-        if (port.node && port.out)
-            connectGraph(port.node, port.port, m_wireFrom, m_wireFromPort);
-        update();
-        return;
-    }
     if (drag == DragDisconnect && QLineF(m_pressPos, at).length() >= 4 && !graphNodeAt(at) && graphCableAt(at) < 0) {
         deleteGraphSelection();
         return;
@@ -187,71 +184,6 @@ void NodeView::graphRelease(QMouseEvent* event)
             if (int const i = g.nodeIndex(id); i >= 0)
                 g.nodes[i].at += delta;
         m_document->setGraph(g, moving.size() > 1 ? tr("Move Nodes") : tr("Move Node"));
-    } else if (drag == DragPeg) {
-        Scene const& scene = m_document->scene();
-        NodeGraph const& g = scene.graph;
-        GraphNode const* const from = g.node(m_pegFrom);
-        GraphNode const* const onto = g.node(graphNodeAt(at));
-        int const parent = from ? scene.layerIndex(from->layer) : -1;
-        GraphNode const* const child = g.node(m_pegChild);
-        int const was = child ? scene.layerIndex(child->layer) : -1;
-        int const target = onto && onto->kind == GraphNode::LayerNode && onto->id != m_pegFrom ? scene.layerIndex(onto->layer) : -1;
-        m_pegChild = 0;
-        if (target >= 0 && parent >= 0) {
-            m_document->beginMacro(tr("Attach Layer"));
-            if (was >= 0 && was != target)
-                m_document->setParent(was, -1);
-            m_document->setParent(target, parent);
-            m_document->endMacro();
-        } else if (was >= 0 && !onto) {
-            m_document->setParent(was, -1);
-        }
-    } else if (drag == DragWire) {
-        NodeGraph g = m_document->scene().graph;
-        int const unplugged = m_unplugged;
-        m_unplugged = -1;
-        if (unplugged >= 0 && unplugged < g.cables.size())
-            g.cables.removeAt(unplugged);
-        // Onto an input; or onto a node that can take one more input (it gets it).
-        GraphPort target = graphPortAt(at);
-        if (!target.node || target.out) {
-            target = GraphPort();
-            if (int const onto = graphNodeAt(at)) {
-                GraphNode const* const n = g.node(onto);
-                if (n && (n->kind == GraphNode::Composite || n->kind == GraphNode::Group || n->kind == GraphNode::GroupOut)) {
-                    int free = -1;
-                    for (int i = 0; i < n->inputs() && free < 0; ++i)
-                        if (!g.into(onto, i))
-                            free = i;
-                    if (free < 0) {
-                        int const k = g.nodeIndex(onto);
-                        g.nodes[k].ports += 1;
-                        free = g.nodes[k].ports - 1;
-                        if (n->kind == GraphNode::Group)
-                            if (int const inside = g.nodeIndex(g.groupIn(onto)); inside >= 0)
-                                g.nodes[inside].outPorts = g.nodes[k].ports;
-                        if (n->kind == GraphNode::GroupOut)
-                            if (int const outer = g.nodeIndex(n->group); outer >= 0)
-                                g.nodes[outer].outPorts = g.nodes[k].ports;
-                    }
-                    target = {onto, free, false};
-                }
-            }
-        }
-        GraphNode const* const from = g.node(m_wireFrom);
-        GraphNode const* const to = g.node(target.node);
-        bool const filtered = from && to && !to->accepts(target.port, from->portNames.value(m_wireFromPort));
-        if (filtered)
-            emit statusMessage(tr("That input takes only outputs named %1.").arg(to->portFilters.value(target.port)));
-        bool const fits = from && to && !filtered && target.node != m_wireFrom && from->group == to->group && !g.feeds(target.node, m_wireFrom);
-        if (fits) {
-            g.cables.erase(std::remove_if(g.cables.begin(), g.cables.end(), [&](GraphCable const& c) { return c.to == target.node && c.toPort == target.port; }),
-                           g.cables.end());
-            g.cables.push_back({m_wireFrom, m_wireFromPort, target.node, target.port});
-            m_document->setGraph(g, unplugged >= 0 ? tr("Move Cable") : tr("Connect"));
-        } else if (unplugged >= 0 && !to) {
-            m_document->setGraph(g, tr("Disconnect"));     // let go of in the open: unplugged
-        }
     }
     update();
 }

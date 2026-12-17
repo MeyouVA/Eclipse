@@ -515,10 +515,12 @@ void NodeView::paintGraphMode(QPainter& p)
     // A node being dragged is drawn where the pointer has it, cables and all.
     QPointF const dragBy = m_drag == DragGraphNode && m_moved ? nodeDragDelta(m_dragNow) * m_zoom : QPointF();
     auto shift = [&](int id) { return id == m_graphNode || m_graphPicked.contains(id) ? dragBy : QPointF(); };
+    bool const wiring = m_drag == DragWire || m_drag == DragPeg;
+    ConnectionDrop const drop = wiring ? connectionDrop(m_dragNow) : ConnectionDrop{};
     // ---- cables ----
     for (int c = 0; c < g.cables.size(); ++c) {
         GraphCable const& k = g.cables[c];
-        if (c == m_unplugged || graphNodeRect(k.from).isNull() || graphNodeRect(k.to).isNull())
+        if ((m_drag == DragWire && c == m_unplugged) || graphNodeRect(k.from).isNull() || graphNodeRect(k.to).isNull())
             continue;
         QPointF const from = graphOutPort(k.from, k.fromPort) + shift(k.from), to = graphInPort(k.to, k.toPort) + shift(k.to);
         GraphNode const* const source = g.node(k.from);
@@ -532,9 +534,9 @@ void NodeView::paintGraphMode(QPainter& p)
     }
     if (m_drag == DragWire) {
         if (m_wireReverse)
-            cable(m_dragNow, graphInPort(m_wireFrom, m_wireFromPort), picked, 1.8);
+            cable(drop.tip, graphInPort(m_wireFrom, m_wireFromPort), picked, 1.8);
         else
-            cable(graphOutPort(m_wireFrom, m_wireFromPort), m_dragNow, picked, 1.8);
+            cable(graphOutPort(m_wireFrom, m_wireFromPort), drop.tip, picked, 1.8);
     }
     // ---- the parenting of the layers: from a node's right end to the left end of each node that hangs from it ----
     {
@@ -542,7 +544,7 @@ void NodeView::paintGraphMode(QPainter& p)
         p.setPen(pegPen);
         p.setBrush(Qt::NoBrush);
         for (GraphNode const& n : g.nodes) {
-            if (n.kind != GraphNode::LayerNode || n.group != m_graphGroup || n.id == m_pegChild)
+            if (n.kind != GraphNode::LayerNode || n.group != m_graphGroup || (m_drag == DragPeg && n.id == m_pegChild))
                 continue;
             int const l = scene.layerIndex(n.layer);
             int const parent = l >= 0 ? scene.parentIndex(l) : -1;
@@ -556,7 +558,7 @@ void NodeView::paintGraphMode(QPainter& p)
             p.drawPath(path);
         }
         if (m_drag == DragPeg) {
-            p.drawLine(graphTransformOut(m_pegFrom), m_dragNow);
+            p.drawLine(graphTransformOut(m_pegFrom), drop.tip);
         }
     }
     // ---- nodes ----
@@ -692,6 +694,28 @@ void NodeView::paintGraphMode(QPainter& p)
         }
     }
     paintThumbnails(p);
+    if (wiring && drop.action != ConnectionDrop::None) {
+        // Ring: snapped. Plus: a port will be added. Minus: detach. Cross: incompatible.
+        QPointF const at = drop.tip;
+        p.save();
+        p.setBrush(Qt::NoBrush);
+        auto marker = [&](QColor color, double width) {
+            p.setPen(QPen(color, width, Qt::SolidLine, Qt::RoundCap));
+            if (drop.action == ConnectionDrop::Reject) {
+                p.drawLine(at - QPointF(4, 4), at + QPointF(4, 4));
+                p.drawLine(at - QPointF(4, -4), at + QPointF(4, -4));
+            } else {
+                p.drawEllipse(at, 7.0, 7.0);
+                if (drop.grow || drop.action == ConnectionDrop::Detach)
+                    p.drawLine(at - QPointF(3.5, 0), at + QPointF(3.5, 0));
+                if (drop.grow)
+                    p.drawLine(at - QPointF(0, 3.5), at + QPointF(0, 3.5));
+            }
+        };
+        marker(InterfaceColours::get("nodeDark"), 4.0);
+        marker(picked, 2.0);
+        p.restore();
+    }
     if (m_printing || m_inLens)
         return;
     // The map in the corner: the nodes of this level as small blocks, and what the view shows as a frame.

@@ -249,6 +249,8 @@ void NodeView::paintLayerMode(QPainter& p)
 
 void NodeView::mousePressEvent(QMouseEvent* event)
 {
+    if (m_drag == DragWire || m_drag == DragPeg)
+        return;     // Another button must not replace the left-button gesture.
     if (event->button() == Qt::LeftButton && m_spacePan) {
         m_pressPos = m_dragNow = event->position();
         m_drag = DragPan;
@@ -387,6 +389,8 @@ void NodeView::mouseMoveEvent(QMouseEvent* event)
 
 void NodeView::mouseReleaseEvent(QMouseEvent* event)
 {
+    if ((m_drag == DragWire || m_drag == DragPeg) && event->button() != Qt::LeftButton)
+        return;
     if (commonRelease(event))
         return;
     bool const picking = m_drag != DragPan;

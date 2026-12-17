@@ -422,25 +422,6 @@ int NodeView::addGraphNode(GraphNode node, QPointF graphPos)
     return node.id;
 }
 
-bool NodeView::connectGraph(int from, int fromPort, int to, int toPort)
-{
-    NodeGraph g = m_document->scene().graph;
-    GraphNode const* const a = g.node(from);
-    GraphNode const* const b = g.node(to);
-    if (!a || !b || from == to || fromPort < 0 || fromPort >= a->outputs() || toPort < 0 || toPort >= b->inputs() || a->group != b->group)
-        return false;
-    if (!b->accepts(toPort, a->portNames.value(fromPort))) {
-        emit statusMessage(tr("That input takes only outputs named %1.").arg(b->portFilters.value(toPort)));
-        return false;
-    }
-    if (g.feeds(to, from))
-        return false;   // (it would go round in a ring)
-    g.cables.erase(std::remove_if(g.cables.begin(), g.cables.end(), [&](GraphCable const& c) { return c.to == to && c.toPort == toPort; }), g.cables.end());
-    g.cables.push_back({from, fromPort, to, toPort});
-    m_document->setGraph(g, tr("Connect"));
-    return true;
-}
-
 void NodeView::changeGraphPorts(int id, bool outputs, int by)
 {
     NodeGraph g = m_document->scene().graph;

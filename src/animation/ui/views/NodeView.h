@@ -438,6 +438,19 @@ private:
         int port = -1;
         bool out = false;
     };
+    struct ConnectionDrop {
+        enum Action { None, Reject, Connect, Attach, Detach } action = None;
+        QPointF tip;                       // widget position where the preview ends
+        GraphCable cable;
+        bool grow = false;                 // picture drop onto a full multi-input body
+        int parent = -1, child = -1, oldChild = -1;    // transform drop: layer indices
+        QString reason;
+    };
+    ConnectionDrop connectionDrop(QPointF at) const;
+    QString connectionError(GraphCable const& cable, bool grow) const;
+    void commitPictureCable(GraphCable const& cable, bool grow, int oldIndex);
+    void finishConnectionDrag(QPointF at);
+    void clearConnectionDrag();
     GraphPort graphPortAt(QPointF widgetPos) const;
     int graphCableAt(QPointF widgetPos) const;
     QSizeF graphNodeSize(GraphNode const& node) const;
