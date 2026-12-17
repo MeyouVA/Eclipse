@@ -465,6 +465,7 @@ private:
         int parent = -1, child = -1, oldChild = -1;    // transform drop: layer indices
         QString reason;
     };
+    bool connectionOverlayCovers(QPointF at) const;
     ConnectionDrop connectionDrop(QPointF at) const;
     QString connectionError(GraphCable const& cable, bool grow) const;
     void commitPictureCable(GraphCable const& cable, bool grow, int oldIndex);

@@ -30,10 +30,22 @@ QString NodeView::connectionError(GraphCable const& c, bool grow) const
     return {};
 }
 
+bool NodeView::connectionOverlayCovers(QPointF at) const
+{
+    return (m_navigation->isVisible() && QRectF(m_navigation->geometry()).contains(at))
+        || visibleNavigatorRect().contains(at)
+        || (graphMode() ? graphPathRect() : pathRect()).contains(at);
+}
+
 NodeView::ConnectionDrop NodeView::connectionDrop(QPointF at) const
 {
     ConnectionDrop drop;
     drop.tip = at;
+    if (!m_printing && connectionOverlayCovers(at))
+        return drop;
+
+    // Snapped pin positions are in the live view's coordinate system only outside the lens or print rendering.
+    auto const coveredPin = [this](QPointF pin) { return !m_printing && !m_inLens && connectionOverlayCovers(pin); };
     Scene const& scene = m_document->scene();
     NodeGraph const& g = scene.graph;
     if (m_drag == DragPeg) {
@@ -44,6 +56,8 @@ NodeView::ConnectionDrop NodeView::connectionDrop(QPointF at) const
         GraphPort const picture = graphPortAt(at);
         bool const onPicturePin = picture.node && picture.distance <= reach;
         TransformPort const transform = transformPortAt(at, onPicturePin ? picture.distance : reach, false);
+        if (transform.node && coveredPin(transform.out ? graphTransformOut(transform.node) : graphTransformIn(transform.node)))
+            return drop;
         int const onto = transform.node ? transform.node : body;
         GraphNode const* from = g.node(m_pegFrom);
         GraphNode const* old = g.node(m_pegChild);
@@ -73,6 +87,9 @@ NodeView::ConnectionDrop NodeView::connectionDrop(QPointF at) const
     }
 
     GraphPort const pin = graphPortAt(at);
+    QPointF const pinAt = !pin.node ? QPointF() : (pin.out ? graphOutPort(pin.node, pin.port) : graphInPort(pin.node, pin.port));
+    if (pin.node && coveredPin(pinAt))
+        return drop;
     if (pin.node && pin.out != m_wireReverse) {
         drop.action = ConnectionDrop::Reject;
         drop.reason = m_wireReverse ? tr("Choose an output, not another input.") : tr("Choose an input, not another output.");
@@ -102,7 +119,7 @@ NodeView::ConnectionDrop NodeView::connectionDrop(QPointF at) const
     drop.reason = connectionError(drop.cable, drop.grow);
     drop.action = drop.reason.isEmpty() ? ConnectionDrop::Connect : ConnectionDrop::Reject;
     if (drop.action == ConnectionDrop::Connect) {
-        drop.tip = m_wireReverse ? graphOutPort(to, slot) : drop.grow ? graphNodeRect(to).center() : graphInPort(to, slot);
+        drop.tip = pin.node ? pinAt : drop.grow ? graphNodeRect(to).center() : graphInPort(to, slot);
         // Under the same four-pixel threshold as graphRelease, this is still a port click.
         if (pin.node && !m_wireReverse && QLineF(m_pressPos, at).length() >= 4.0)
             if (GraphCable const* const previous = g.into(to, slot))

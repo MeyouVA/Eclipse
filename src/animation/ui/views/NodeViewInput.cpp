@@ -420,7 +420,7 @@ void NodeView::mouseReleaseEvent(QMouseEvent* event)
         } else {
             movePickedNodes(nodeDragDelta(event->position()));
         }
-    } else if (drag == DragCable) {
+    } else if (drag == DragCable && !connectionOverlayCovers(event->position())) {
         // Dropped on a node: that layer is attached to the one the cable came from.
         int const target = nodeAt(event->position());
         if (target >= 0 && target != layer)

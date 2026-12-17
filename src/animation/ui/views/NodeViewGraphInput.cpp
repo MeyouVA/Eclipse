@@ -151,7 +151,8 @@ void NodeView::graphRelease(QMouseEvent* event)
     Drag const drag = m_drag;
     m_drag = DragNone;
     QPointF const at = event->position();
-    if (drag == DragDisconnect && QLineF(m_pressPos, at).length() >= 4 && !graphNodeAt(at) && graphCableAt(at) < 0) {
+    if (drag == DragDisconnect && QLineF(m_pressPos, at).length() >= 4 && !connectionOverlayCovers(at)
+        && !graphNodeAt(at) && graphCableAt(at) < 0) {
         deleteGraphSelection();
         return;
     }
