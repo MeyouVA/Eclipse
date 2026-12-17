@@ -54,31 +54,16 @@ void NodeView::graphPress(QMouseEvent* event)
         return;
     }
     NodeGraph const& g = m_document->scene().graph;
-    {
-        Scene const& scene = m_document->scene();
-        double const reach = std::max(6.0, 8.0 * m_zoom);
-        for (GraphNode const& n : g.nodes) {
-            if (n.kind != GraphNode::LayerNode || n.group != m_graphGroup)
-                continue;
-            if (QLineF(graphTransformOut(n.id), m_pressPos).length() <= reach) {
-                m_drag = DragPeg;
-                m_pegFrom = n.id;
-                m_pegChild = 0;
-                return;
-            }
-            int const l = scene.layerIndex(n.layer);
-            int const parent = l >= 0 ? scene.parentIndex(l) : -1;
-            int const from = parent >= 0 ? g.layerNode(scene.layers[parent].id) : 0;
-            if (from && QLineF(graphTransformIn(n.id), m_pressPos).length() <= reach) {
-                m_drag = DragPeg;
-                m_pegFrom = from;
-                m_pegChild = n.id;
-                update();
-                return;
-            }
-        }
-    }
     GraphPort const port = graphPortAt(m_pressPos);
+    // Nearby pins share their hit halos at low zoom: start with the closest eligible pin.
+    double const reach = port.node ? port.distance : std::max(6.0, 8.0 * m_zoom);
+    if (TransformPort const transform = transformPortAt(m_pressPos, reach, true); transform.node) {
+        m_drag = DragPeg;
+        m_pegFrom = transform.out ? transform.node : transform.parent;
+        m_pegChild = transform.out ? 0 : transform.node;
+        update();
+        return;
+    }
     if (port.node)
         m_portPress = {port.node, port.port, port.out};
     if (port.node && port.out) {

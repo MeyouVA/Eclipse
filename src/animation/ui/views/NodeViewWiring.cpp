@@ -37,27 +37,18 @@ NodeView::ConnectionDrop NodeView::connectionDrop(QPointF at) const
     NodeGraph const& g = scene.graph;
     if (m_drag == DragPeg) {
         // A layer body or its transform input accepts a parent, never an image port or transform output.
-        int onto = graphNodeAt(at);
-        double reach = std::max(6.0, 8.0 * m_zoom);
-        bool atPin = false, wrongPin = false;
-        for (GraphNode const& n : g.nodes) {
-            if (n.kind != GraphNode::LayerNode || n.group != m_graphGroup)
-                continue;
-            for (bool output : {false, true}) {
-                QPointF const pin = output ? graphTransformOut(n.id) : graphTransformIn(n.id);
-                if (double const d = QLineF(at, pin).length(); d <= reach) {
-                    reach = d;
-                    onto = n.id;
-                    atPin = true;
-                    wrongPin = output;
-                }
-            }
-        }
+        int const body = graphNodeAt(at);
+        // Keep the screen-space grab margin outside cards; inside a small card it can swallow the entire drop target.
+        double const reach = graphNodeRect(body).contains(at) ? 8.0 * m_zoom : std::max(6.0, 8.0 * m_zoom);
+        GraphPort const picture = graphPortAt(at);
+        bool const onPicturePin = picture.node && picture.distance <= reach;
+        TransformPort const transform = transformPortAt(at, onPicturePin ? picture.distance : reach, false);
+        int const onto = transform.node ? transform.node : body;
         GraphNode const* from = g.node(m_pegFrom);
         GraphNode const* old = g.node(m_pegChild);
         drop.parent = from ? scene.layerIndex(from->layer) : -1;
         drop.oldChild = old ? scene.layerIndex(old->layer) : -1;
-        if (wrongPin || (!atPin && graphPortAt(at).node)) {
+        if (transform.out || (!transform.node && onPicturePin)) {
             drop.action = ConnectionDrop::Reject;
             drop.reason = tr("Choose a layer or its transform input.");
             return drop;

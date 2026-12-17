@@ -162,16 +162,19 @@ QRectF NodeView::nodeRectOf(int key) const
 int NodeView::editorAt(QPointF widgetPos) const
 {
     Scene const& scene = m_document->scene();
+    bool const wired = graphMode();
     for (int key : shownKeys()) {
         QRectF const r = nodeRectOf(key);
-        if (r.isNull())
+        if (r.isNull() || (wired && !r.contains(widgetPos)))
             continue;
-        bool const shows = graphMode() ? [&] {
-            GraphNode const* const n = scene.graph.node(key);
-            return n && showsEditor(n->kind == GraphNode::LayerNode ? scene.layerIndex(n->layer) : -1, n);
-        }()
-                                       : showsEditor(scene.layerIndex(key), nullptr);
-        if (shows && editorButton(r).adjusted(-2, -2, 2, 2).contains(widgetPos))
+        GraphNode const* const node = wired ? scene.graph.node(key) : nullptr;
+        if (wired && !node)
+            continue;
+        bool const hasTransformPins = node && node->kind == GraphNode::LayerNode;
+        int const layer = !wired ? scene.layerIndex(key) : hasTransformPins ? scene.layerIndex(node->layer) : -1;
+        // The gap between a layer editor button and the adjacent transform pin shrinks with zoom.
+        double const padding = hasTransformPins ? std::min(2.0, 1.5 * m_zoom) : 2.0;
+        if (showsEditor(layer, node) && editorButton(r).adjusted(-padding, -padding, padding, padding).contains(widgetPos))
             return key;
     }
     return 0;

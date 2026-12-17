@@ -437,6 +437,12 @@ private:
         int node = 0;
         int port = -1;
         bool out = false;
+        double distance = 0.0;
+    };
+    struct TransformPort {
+        int node = 0;
+        int parent = 0;                    // The source of an existing input connection.
+        bool out = false;
     };
     struct ConnectionDrop {
         enum Action { None, Reject, Connect, Attach, Detach } action = None;
@@ -452,6 +458,7 @@ private:
     void finishConnectionDrag(QPointF at);
     void clearConnectionDrag();
     GraphPort graphPortAt(QPointF widgetPos) const;
+    TransformPort transformPortAt(QPointF widgetPos, double reach, bool connectedInputsOnly) const;
     int graphCableAt(QPointF widgetPos) const;
     QSizeF graphNodeSize(GraphNode const& node) const;
     bool pictureless(GraphNode const& node) const;

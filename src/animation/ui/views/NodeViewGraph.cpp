@@ -271,13 +271,42 @@ NodeView::GraphPort NodeView::graphPortAt(QPointF widgetPos) const
         for (int i = 0; i < n.inputs(); ++i)
             if (double const d = QLineF(graphInPort(n.id, i), widgetPos).length(); d <= nearest) {
                 nearest = d;
-                best = {n.id, i, false};
+                best = {n.id, i, false, d};
             }
         for (int o = 0; o < n.outputs() && !pictureless(n); ++o)
             if (double const d = QLineF(graphOutPort(n.id, o), widgetPos).length(); d <= nearest) {
                 nearest = d;
-                best = {n.id, o, true};
+                best = {n.id, o, true, d};
             }
+    }
+    return best;
+}
+
+NodeView::TransformPort NodeView::transformPortAt(QPointF at, double reach, bool connectedInputsOnly) const
+{
+    Scene const& scene = m_document->scene();
+    NodeGraph const& g = scene.graph;
+    TransformPort best;
+    for (GraphNode const& n : g.nodes) {
+        if (n.kind != GraphNode::LayerNode || n.group != m_graphGroup)
+            continue;
+        if (double const d = QLineF(graphTransformOut(n.id), at).length(); d <= reach) {
+            reach = d;
+            best = {n.id, 0, true};
+        }
+        double const d = QLineF(graphTransformIn(n.id), at).length();
+        if (d > reach)
+            continue;
+        int from = 0;
+        if (connectedInputsOnly) {
+            int const layer = scene.layerIndex(n.layer);
+            int const parent = layer >= 0 ? scene.parentIndex(layer) : -1;
+            from = parent >= 0 ? g.layerNode(scene.layers[parent].id) : 0;
+            if (!from)
+                continue;
+        }
+        reach = d;
+        best = {n.id, from, false};
     }
     return best;
 }
