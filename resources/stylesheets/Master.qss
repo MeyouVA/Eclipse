@@ -115,33 +115,38 @@ QToolButton:checked, QToolButton:focus {
 
 /* ---- views: frames, titles and tabs ---- */
 /* The strip across the top of a panel: its tabs are at the right. */
-#ViewTitleBar {
+#ViewTitleBar, #CameraTitleBar {
     background-color: $[window];
 }
-#ViewTitleBar QToolButton {
+#ViewTitleBar QToolButton, #CameraTitleBar QToolButton {
     background: transparent;
     border: none;
     color: $[textMuted];
     padding: 0;
 }
-#ViewTitleBar QToolButton:hover {
+#ViewTitleBar QToolButton:hover, #CameraTitleBar QToolButton:hover {
     color: $[textStrong];
 }
-#ViewTitleBar QToolButton#ViewTab {
+#ViewTitleBar QToolButton#ViewTab, #CameraTitleBar QToolButton#ViewTab {
     background-color: $[panel];
     color: $[textMuted];
     border: 1px solid $[border];
     border-bottom: none;
     padding: 1px 6px;
 }
-#ViewTitleBar QToolButton#ViewTab[current="true"] {
+#ViewTitleBar QToolButton#ViewTab:checked, #CameraTitleBar QToolButton#ViewTab:checked {
     background-color: $[raised];
     color: $[textStrong];
     border-top: 2px solid $[accent];
     padding-top: 0;
 }
-#ViewTitleBar QToolButton#ViewTab:hover {
+#ViewTitleBar QToolButton#ViewTab:hover, #CameraTitleBar QToolButton#ViewTab:hover {
     background-color: $[hover];
+    color: $[textStrong];
+}
+#ViewTitleBar QToolButton:focus, #CameraTitleBar QToolButton:focus,
+#ViewTitleBar QToolButton#ViewTab:focus, #CameraTitleBar QToolButton#ViewTab:focus {
+    border: 1px solid $[accent];
     color: $[textStrong];
 }
 /* The tabs Qt itself puts over views that share a panel are not shown: the strip has them. */

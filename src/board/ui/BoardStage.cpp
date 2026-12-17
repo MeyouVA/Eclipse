@@ -74,8 +74,9 @@ BoardStage::BoardStage(BoardDocument* document, QWidget* parent)
     title->setAlignment(Qt::AlignCenter);
     title->setFixedSize(120, 22);
     m_viewMenu->setObjectName(QStringLiteral("BoardStageMenu"));
-    m_viewMenu->setText(QStringLiteral("+"));
-    m_viewMenu->setToolTip(tr("Stage View menu"));
+    m_viewMenu->setText(QString(QChar(0x2026)));
+    m_viewMenu->setAccessibleName(tr("Stage View options"));
+    m_viewMenu->setToolTip(tr("Stage View options: navigation, panel visibility and camera guides"));
     m_viewMenu->setAutoRaise(true);
     m_viewMenu->setPopupMode(QToolButton::InstantPopup);
     auto* heading = new QHBoxLayout;

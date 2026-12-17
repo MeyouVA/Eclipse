@@ -2,15 +2,27 @@
 
 #include <algorithm>
 
+#include <QApplication>
 #include <QDockWidget>
 #include <QHBoxLayout>
-#include <QMainWindow>
 #include <QInputDialog>
+#include <QKeyEvent>
+#include <QMainWindow>
 #include <QMenu>
 #include <QSettings>
 
 #include <tuple>
 #include <QToolButton>
+
+namespace {
+// Selection follows the active view, not repeated presses on its button.
+class ViewTabButton final : public QToolButton {
+public:
+    using QToolButton::QToolButton;
+protected:
+    void nextCheckState() override {}
+};
+}
 
 ViewTitleBar::ViewTitleBar(QMainWindow* window, QDockWidget* dock, QList<QDockWidget*> const* all)
     : QWidget(dock), m_window(window), m_dock(dock), m_all(all)
@@ -44,12 +56,13 @@ void ViewTitleBar::build()
         b->setObjectName(QLatin1String(name));
         b->setText(text);
         b->setToolTip(tip);
+        b->setAccessibleName(tip);
         b->setAutoRaise(true);
-        b->setFocusPolicy(Qt::NoFocus);
+        b->setFocusPolicy(Qt::TabFocus);  // clicking a header need not take focus from the drawing
         b->setFixedSize(20, 20);
         return b;
     };
-    m_menu = button("ViewMenuButton", QString(QChar(0x2261)), tr("View Menu"));
+    m_menu = button("ViewMenuButton", QString(QChar(0x2026)), tr("View options"));
     QHBoxLayout* const layout = new QHBoxLayout(this);
     layout->setContentsMargins(4, 3, 4, 0);
     layout->setSpacing(2);
@@ -60,67 +73,159 @@ void ViewTitleBar::build()
     m_tabs->setSpacing(1);
     layout->addLayout(m_tabs);
     connect(m_menu, &QToolButton::clicked, this, [this] { showViewMenu(); });
+    m_close = button("ViewCloseButton", QString(QChar(0x00d7)), tr("Close View"));
     if (m_dock) {
         m_add = button("ViewAddButton", QStringLiteral("+"), tr("Add View"));
-        QToolButton* const close = button("ViewCloseButton", QString(QChar(0x00d7)), tr("Close View"));
         layout->addWidget(m_add);
-        layout->addWidget(close);
         connect(m_add, &QToolButton::clicked, this, [this] { showAddMenu(); });
-        connect(close, &QToolButton::clicked, m_dock, &QDockWidget::close);
+        connect(m_close, &QToolButton::clicked, m_dock, &QDockWidget::close);
     } else {
-        QToolButton* const close = button("ViewCloseButton", QString(QChar(0x00d7)), tr("Close View"));
-        layout->addWidget(close);
-        connect(close, &QToolButton::clicked, this, &ViewTitleBar::closeRequested);
+        connect(m_close, &QToolButton::clicked, this, &ViewTitleBar::closeRequested);
     }
+    layout->addWidget(m_close);
 }
 
-QToolButton* ViewTitleBar::tabButton(QString const& text, bool current)
+QToolButton* ViewTitleBar::makeTab()
 {
-    QToolButton* const b = new QToolButton(this);
+    auto* const b = new ViewTabButton(this);
     b->setObjectName(QStringLiteral("ViewTab"));
-    b->setText(text);
-    b->setProperty("current", current);
-    b->setFocusPolicy(Qt::NoFocus);
+    b->setCheckable(true);
     b->setFixedHeight(23);
-    b->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);  // a name is never cut short
+    b->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    b->installEventFilter(this);
+    connect(b, &QToolButton::clicked, this, [this, b] {
+        chooseTab(m_tabs->indexOf(b), m_tabs->indexOf(QApplication::focusWidget()) >= 0);
+    });
     return b;
 }
 
 void ViewTitleBar::refresh()
 {
-    while (QLayoutItem* const item = m_tabs->takeAt(0)) {
-        // Not deleted on the spot: the tab may be the one whose press brought us here.
-        if (QWidget* const tab = item->widget()) {
-            tab->hide();
-            tab->setObjectName(QString());
-            tab->deleteLater();
+    // Reuse buttons by dock identity or central page index; renamed or duplicate labels must not displace keyboard focus.
+    QList<QToolButton*> old;
+    for (int i = 0; i < m_tabs->count(); ++i)
+        old << qobject_cast<QToolButton*>(m_tabs->itemAt(i)->widget());
+    bool const hadTabFocus = m_tabs->indexOf(QApplication::focusWidget()) >= 0;
+    QToolButton* newTabStop = nullptr;
+    QList<QDockWidget*> const previous = m_tabDocks;
+    m_tabDocks.clear();
+    int index = 0;
+    auto tab = [&](QString const& title, bool active, QDockWidget* dock) {
+        int const prior = dock ? previous.indexOf(dock) : index;
+        auto* b = old.value(prior, nullptr);
+        if (b)
+            old[prior] = nullptr;
+        else
+            b = makeTab();
+        if (dock)
+            m_tabDocks << dock;
+        if (m_tabs->indexOf(b) != index) {
+            m_tabs->removeWidget(b);
+            m_tabs->insertWidget(index, b);
         }
-        delete item;
+        b->setText(title);
+        b->setProperty("current", active);
+        if (active && !b->isChecked())
+            newTabStop = b;
+        b->setChecked(active);
+        b->setFocusPolicy(active ? Qt::TabFocus : Qt::NoFocus);
+        b->setAccessibleName(title);
+        b->setAccessibleDescription(tr("Use the Left and Right arrow keys to switch views."));
+        b->setToolTip(tr("%1: use Left or Right to switch views").arg(title));
+        b->show();
+        ++index;
+    };
+    if (m_dock) {
+        auto const together = m_dock->isFloating() ? QList<QDockWidget*>() : m_window->tabifiedDockWidgets(m_dock);
+        for (auto* d : *m_all)
+            if (d == m_dock || together.contains(d))
+                tab(d->windowTitle(), d == m_dock, d);
+    } else {
+        for (int i = 0; i < m_titles.size(); ++i)
+            tab(m_titles[i], i == m_current, nullptr);
     }
-    if (!m_dock) {
-        for (int i = 0; i < m_titles.size(); ++i) {
-            QToolButton* const b = tabButton(m_titles[i], i == m_current);
-            m_tabs->addWidget(b);
-            b->show();
-            if (i != m_current)
-                connect(b, &QToolButton::clicked, this, [this, i] { emit titleChosen(i); });
-        }
-        return;
-    }
-    // The views of this panel, in the order of the window's list.
-    QList<QDockWidget*> const together = m_dock->isFloating() ? QList<QDockWidget*>() : m_window->tabifiedDockWidgets(m_dock);
-    for (QDockWidget* d : *m_all) {
-        if (d != m_dock && !together.contains(d))
+    for (auto* b : std::as_const(old)) {
+        if (!b)
             continue;
-        QToolButton* const b = tabButton(d->windowTitle(), d == m_dock);
-        m_tabs->addWidget(b);
-        b->show();  // at once: a layout shows what it is given only on the next turn of the event loop
-        if (d != m_dock)
-            connect(b, &QToolButton::clicked, d, [d] {
-                d->show();
-                d->raise();
-            });
+        m_tabs->removeWidget(b);
+        b->hide();
+        b->setObjectName(QString());
+        b->deleteLater();
     }
+    if (newTabStop) {
+        QWidget::setTabOrder(m_menu, newTabStop);
+        QWidget::setTabOrder(newTabStop, m_add ? m_add : m_close);
+        if (m_add)
+            QWidget::setTabOrder(m_add, m_close);
+        if (hadTabFocus)
+            newTabStop->setFocus(Qt::TabFocusReason);
+    }
+    QString const title = m_dock ? m_dock->windowTitle() : m_titles.value(m_current);
+    m_menu->setAccessibleName(tr("%1 options").arg(title));
+    m_menu->setToolTip(tr("%1 options: view commands, floating, docking and closing").arg(title));
+    m_close->setAccessibleName(tr("Close %1").arg(title));
+    m_close->setToolTip(m_close->accessibleName());
+    if (m_add) {
+        m_add->setAccessibleName(tr("Add a view to %1").arg(title));
+        m_add->setToolTip(m_add->accessibleName());
+    }
+}
+
+void ViewTitleBar::focusCurrentTab()
+{
+    for (int i = 0; i < m_tabs->count(); ++i) {
+        auto* b = qobject_cast<QToolButton*>(m_tabs->itemAt(i)->widget());
+        if (b && b->isChecked()) {
+            b->setFocus(Qt::TabFocusReason);
+            return;
+        }
+    }
+}
+
+void ViewTitleBar::chooseTab(int index, bool focus)
+{
+    if (index < 0 || index >= m_tabs->count())
+        return;
+    if (!m_dock) {
+        if (index != m_current)
+            emit titleChosen(index);
+        if (focus)
+            focusCurrentTab();
+    } else if (auto* d = m_tabDocks.value(index)) {
+        if (d != m_dock) {
+            d->show();
+            d->raise();
+        }
+        if (auto* bar = qobject_cast<ViewTitleBar*>(d->titleBarWidget()); focus && bar)
+            bar->focusCurrentTab();
+    }
+}
+
+bool ViewTitleBar::eventFilter(QObject* watched, QEvent* event)
+{
+    if ((event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress) && m_tabs->count() > 1) {
+        auto* key = static_cast<QKeyEvent*>(event);
+        int const i = m_tabs->indexOf(qobject_cast<QWidget*>(watched));
+        if (i >= 0 && key->modifiers() == Qt::NoModifier) {
+            int next = i;
+            switch (key->key()) {
+            case Qt::Key_Left: case Qt::Key_Right: {
+                bool const forward = (key->key() == Qt::Key_Right) != isRightToLeft();
+                next = (i + (forward ? 1 : m_tabs->count() - 1)) % m_tabs->count();
+                break;
+            }
+            case Qt::Key_Home: next = 0; break;
+            case Qt::Key_End: next = m_tabs->count() - 1; break;
+            default: return QWidget::eventFilter(watched, event);
+            }
+            // Navigation belongs to the strip only while a tab is focused, before window-wide playback shortcuts.
+            event->accept();
+            if (event->type() == QEvent::KeyPress)
+                chooseTab(next, true);
+            return true;
+        }
+    }
+    return QWidget::eventFilter(watched, event);
 }
 
 void ViewTitleBar::setTitles(QStringList const& titles, int current)
@@ -189,6 +294,7 @@ void ViewTitleBar::fillViewMenu(QMenu& menu)
         QAction* const floating = menu.addAction(tr("Float"));
         floating->setCheckable(true);
         floating->setChecked(m_dock->isFloating());
+        floating->setStatusTip(m_dock->isFloating() ? tr("Return this view to the workspace") : tr("Open this view in its own window"));
         connect(floating, &QAction::triggered, m_dock, &QDockWidget::setFloating);
         // Its tab's name, as you like it (kept for next time).
         QAction* const rename = menu.addAction(tr("Rename Tab..."));
@@ -218,6 +324,7 @@ void ViewTitleBar::fillViewMenu(QMenu& menu)
         QAction* const floating = menu.addAction(tr("Float"));
         floating->setCheckable(true);
         floating->setChecked(m_floating);
+        floating->setStatusTip(m_floating ? tr("Return this view to the workspace") : tr("Open this view in its own window"));
         connect(floating, &QAction::triggered, this, &ViewTitleBar::floatRequested);
         // Among the panels: at a side of the window, or as a tab of the panels on the right; and back.
         QMenu* const dock = menu.addMenu(tr("Dock"));

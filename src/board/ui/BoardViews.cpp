@@ -184,6 +184,9 @@ void BoardWindow::revealView(QString const& view, bool focus)
         reveal(m_timelineDock, m_timeline);
     } else if (view == QLatin1String("thumbnails")) {
         reveal(m_thumbnailDock, m_thumbnails);
+    } else if (view == QLatin1String("inspector")) {
+        // Reopening the container is not a request to switch its current page.
+        reveal(m_captionDock, m_inspectorTabs->currentWidget());
     } else {
         QWidget* page = m_captions;
         if (view == QLatin1String("library"))
@@ -205,7 +208,7 @@ void BoardWindow::toggleBoardView(QString const& view)
         QAction* action = m_actions->action(QLatin1String(entry.action));
         QDockWidget* dock = dockFor(view);
         if (action && action->isChecked())
-            revealView(view == QLatin1String("inspector") ? QStringLiteral("captions") : view, false);
+            revealView(view, false);
         else
             dock->close();
     }

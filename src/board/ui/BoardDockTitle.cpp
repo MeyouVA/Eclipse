@@ -16,14 +16,12 @@ BoardDockTitle::BoardDockTitle(QDockWidget* dock, std::function<void(QMenu*)> fi
     m_label->setAlignment(Qt::AlignCenter);
     m_label->setMinimumWidth(96);
     m_menuButton->setObjectName(QStringLiteral("BoardDockMenu"));
-    m_menuButton->setText(QStringLiteral("+"));
-    m_menuButton->setToolTip(tr("%1 menu").arg(dock->windowTitle()));
+    m_menuButton->setText(QString(QChar(0x2026)));
     m_menuButton->setAutoRaise(true);
     m_menuButton->setPopupMode(QToolButton::InstantPopup);
     m_menuButton->setMenu(m_menu);
     m_close->setObjectName(QStringLiteral("BoardDockClose"));
-    m_close->setText(QStringLiteral("×"));
-    m_close->setToolTip(tr("Close %1").arg(dock->windowTitle()));
+    m_close->setText(QString(QChar(0x00d7)));
     m_close->setAutoRaise(true);
     auto* row = new QHBoxLayout(this);
     row->setContentsMargins(2, 1, 2, 1);
@@ -34,7 +32,15 @@ BoardDockTitle::BoardDockTitle(QDockWidget* dock, std::function<void(QMenu*)> fi
     row->addWidget(m_close);
     connect(m_menu, &QMenu::aboutToShow, this, &BoardDockTitle::rebuildMenu);
     connect(m_close, &QToolButton::clicked, dock, &QDockWidget::close);
-    connect(dock, &QDockWidget::windowTitleChanged, m_label, &QLabel::setText);
+    auto updateTitle = [this](QString const& title) {
+        m_label->setText(title);
+        m_menuButton->setAccessibleName(tr("%1 options").arg(title));
+        m_menuButton->setToolTip(tr("%1 options: view commands, floating, docking and closing").arg(title));
+        m_close->setAccessibleName(tr("Close %1").arg(title));
+        m_close->setToolTip(m_close->accessibleName());
+    };
+    connect(dock, &QDockWidget::windowTitleChanged, this, updateTitle);
+    updateTitle(dock->windowTitle());
 }
 
 void BoardDockTitle::rebuildMenu()

@@ -56,7 +56,10 @@ public:
 
 private:
     void build();
-    QToolButton* tabButton(QString const& text, bool current);
+    QToolButton* makeTab();
+    void chooseTab(int index, bool focus);
+    void focusCurrentTab();
+    bool eventFilter(QObject* watched, QEvent* event) override;
     void showAddMenu();
     void showViewMenu();
     std::function<QMenu*()> m_makeMenu;
@@ -69,6 +72,8 @@ private:
     bool m_floating = false;
     int m_docked = 0;
     QHBoxLayout* m_tabs = nullptr;
+    QList<QDockWidget*> m_tabDocks;
+    QToolButton* m_close = nullptr;
     QToolButton* m_add = nullptr;
     QToolButton* m_menu = nullptr;
 };

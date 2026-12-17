@@ -309,14 +309,15 @@ void MainWindow::createViews()
         d->setTitleBarWidget(bar);
         m_titleBars << bar;
         // The views that have a menu of their own show it from the menu button of their strip.
-        QString const own = d->windowTitle() == tr("Timeline") ? QStringLiteral("menu.timeline")
-                            : d->windowTitle() == tr("Xsheet") ? QStringLiteral("menu.xsheet")
-                            : d->windowTitle() == tr("Node View") ? QStringLiteral("menu.nodeView")
-                            : d->windowTitle() == tr("Colour") ? QStringLiteral("menu.colourView")
-                            : d->windowTitle() == tr("Onion Skin") ? QStringLiteral("menu.onionSkinView")
-                            : d->windowTitle() == tr("Reference") ? QStringLiteral("menu.referenceView")
-                            : d->windowTitle() == tr("Desk") ? QStringLiteral("menu.deskView")
-                            : d->windowTitle() == tr("Function") ? QStringLiteral("menu.functionView") : QString();
+        QString const id = d->objectName();  // the tab label can be renamed, including to another view's name
+        QString const own = id == QLatin1String("TimelineDock") ? QStringLiteral("menu.timeline")
+                            : id == QLatin1String("XsheetDock") ? QStringLiteral("menu.xsheet")
+                            : id == QLatin1String("NodeViewDock") ? QStringLiteral("menu.nodeView")
+                            : id == QLatin1String("ColourDock") ? QStringLiteral("menu.colourView")
+                            : id == QLatin1String("OnionSkinDock") ? QStringLiteral("menu.onionSkinView")
+                            : id == QLatin1String("ReferenceDock") ? QStringLiteral("menu.referenceView")
+                            : id == QLatin1String("DeskDock") ? QStringLiteral("menu.deskView")
+                            : id == QLatin1String("FunctionDock") ? QStringLiteral("menu.functionView") : QString();
         if (!own.isEmpty())
             bar->setViewMenu([this, own] {
                 if (own == QLatin1String("menu.nodeView"))

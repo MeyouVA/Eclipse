@@ -29,6 +29,10 @@ QMainWindow#BoardWindow::separator {
     font-weight: bold;
 }
 
+#BoardDockMenu:focus, #BoardDockClose:focus, #BoardStageMenu:focus {
+    border: 1px solid palette(highlight);
+}
+
 #BoardDockMenu::menu-indicator, #BoardStageMenu::menu-indicator {
     image: none;
     width: 0px;
