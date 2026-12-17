@@ -195,9 +195,7 @@ private:
     QHBoxLayout* m_shapeRow = nullptr;
     QHBoxLayout* m_textureRow = nullptr;     // the pencil texture, and how much of it shows
     QLayout* m_thicknessRow = nullptr;
-    QWidget* m_fontRow = nullptr;
-    QLayout* m_textRow = nullptr;
-    QLayout* m_paraRow = nullptr;
+    QWidget* m_textOptions = nullptr;
     QWidget* m_selection = nullptr;
     QLabel* m_presetsTitle = nullptr;
     QListWidget* m_presets = nullptr;

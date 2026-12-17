@@ -386,6 +386,7 @@ void ToolProperties::showFor(int tool)
                             : shape ? tr("%1 Tool Properties").arg(name) : Canvas::isPaintTool(Canvas::Tool(tool)) ? tr("Paint Tool Options")
                             : contour ? tr("Contour Editor Options") : tool == T::PencilRetouch ? tr("Pencil Retouch Options") : tr("%1 Tool Options").arg(name.endsWith(tr(" Tool")) ? name.chopped(tr(" Tool").size()) : name);
     m_toolTitle->setText(any ? heading : QString());
+    m_toolTitle->setWordWrap(text);
     m_noOptions->setText(tr("No options for %1.").arg(name));
     m_form->setRowVisible(m_toolTitle, any);
     m_form->setRowVisible(m_noOptions, !any);
@@ -444,9 +445,7 @@ void ToolProperties::showFor(int tool)
     m_form->setRowVisible(m_lineRamp, lines && !brush);
     m_form->setRowVisible(m_thicknessRow, contour);
     m_form->setRowVisible(m_selection, tool == T::Select || tool == T::Cutter || Canvas::isPaintTool(Canvas::Tool(tool)));
-    m_form->setRowVisible(m_fontRow, text);
-    m_form->setRowVisible(m_textRow, text);
-    m_form->setRowVisible(m_paraRow, text);
+    m_form->setRowVisible(m_textOptions, text);
     m_form->setRowVisible(m_applyAll, tool == T::Select);
     m_form->setRowVisible(m_applySynced, tool == T::Select || tool == T::Reposition || tool == T::StrokeTool);
     m_form->setRowVisible(m_applyVisible, tool == T::Select);
