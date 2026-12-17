@@ -1045,6 +1045,12 @@ private:
     // (`force`: even when workspaces are not saved by themselves - Save Workspace.)
     void saveCurrentWorkspace(bool force = false, QByteArray const& settledLayout = {});
     QByteArray expandedWorkspaceSnapshot();
+    QByteArray liveWorkspaceFingerprint() const;
+    struct ExplicitWorkspaceSnapshot {
+        QString name;
+        QByteArray expanded, liveFingerprint;
+    };
+    std::unique_ptr<ExplicitWorkspaceSnapshot> m_explicitWorkspaceSnapshot;
     // The arrangement as it was opened or last saved, to tell whether it has changed since.
     void markWorkspaceClean();
     QByteArray m_cleanWorkspace;
@@ -1067,7 +1073,7 @@ private:
     void pressBetween(int spot, bool second);
     void toggleSide(int side, bool keepSplit = false);
     void setMiddleCollapsed(bool collapsed, bool cameraStaysOut = false);
-    void expandFoldedSides();
+    void expandFoldedSides(bool keepSideSplits = false);
     void expandAllSides();
     class CollapseHandle* m_collapse[SideCount] = {nullptr, nullptr, nullptr, nullptr};
     QList<QDockWidget*> m_collapsed[SideCount];        // the panels a press hid, to bring back

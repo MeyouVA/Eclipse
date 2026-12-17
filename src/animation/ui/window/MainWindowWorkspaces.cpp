@@ -3,10 +3,13 @@
 #include "model/geometry/Deform.h"
 
 #include <QApplication>
+#include <QDataStream>
 #include <QJsonArray>
 #include <QDockWidget>
+#include <QIODevice>
 #include <QShowEvent>
 
+#include <algorithm>
 #include <array>
 #include <utility>
 #include <QInputDialog>
@@ -205,6 +208,11 @@ void MainWindow::onActionSaveWorkspace()
     settings().setValue(QStringLiteral("workspaces/") + m_workspace, layout);
     saveWorkspaceExtras(m_workspace, false);
     markWorkspaceClean();
+    m_explicitWorkspaceSnapshot.reset();
+    if (std::any_of(m_splitLengthsBeforeFold.cbegin(), m_splitLengthsBeforeFold.cend(),
+                    [](QList<int> const& lengths) { return !lengths.isEmpty(); }))
+        m_explicitWorkspaceSnapshot = std::make_unique<ExplicitWorkspaceSnapshot>(
+            ExplicitWorkspaceSnapshot{m_workspace, layout, liveWorkspaceFingerprint()});
     statusBar()->showMessage(tr("Workspace %1 saved.").arg(m_workspace), 4000);
 }
 
@@ -441,6 +449,7 @@ bool MainWindow::restoreSavedDockLayout(QByteArray const& state)
 
 void MainWindow::loadWorkspace(QString const& name)
 {
+    m_explicitWorkspaceSnapshot.reset();
     QByteArray const saved = m_persistWorkspaces ? settings().value(QStringLiteral("workspaces/") + name).toByteArray() : QByteArray();
     if (!restoreSavedDockLayout(saved)) {
         // A copy of a built-in one that has not been changed yet is made as that one is.
@@ -554,7 +563,7 @@ QByteArray MainWindow::expandedWorkspaceSnapshot()
     if (m_cameraDock)
         removeDockWidget(m_cameraDock);
     setMiddleCollapsed(false, true);
-    expandFoldedSides();
+    expandFoldedSides(true);
     QByteArray const expanded = saveState(kLayoutVersion);
 
     m_collapsing = true;
@@ -604,13 +613,49 @@ QByteArray MainWindow::expandedWorkspaceSnapshot()
     return restored ? expanded : QByteArray();
 }
 
+QByteArray MainWindow::liveWorkspaceFingerprint() const
+{
+    auto dockNames = [](QList<QDockWidget*> const& docks) {
+        QStringList names;
+        for (QDockWidget const* dock : docks)
+            names << dock->objectName();
+        return names;
+    };
+    // The layout excludes keyboard focus, editor drafts and view navigation.
+    QByteArray fingerprint;
+    QDataStream stream(&fingerprint, QIODevice::WriteOnly);
+    stream << saveState(kLayoutVersion) << saveGeometry() << m_middleCollapsed << cameraFloating() << int(cameraDockArea());
+    if (m_cameraWindow)
+        stream << m_cameraWindow->saveGeometry();
+    QStringList visibleFronts;
+    for (QDockWidget const* dock : m_docks)
+        if (!dock->isHidden() && !dock->isFloating() && !dock->visibleRegion().isEmpty())
+            visibleFronts << dock->objectName();
+    visibleFronts.sort();
+    stream << visibleFronts;
+    for (int side = 0; side < SideCount; ++side)
+        stream << dockNames(m_collapsed[side]) << dockNames(m_collapsedFront[side]) << m_splitLengthsBeforeFold[side];
+    for (Fold const& fold : m_folds)
+        stream << (fold.anchor ? fold.anchor->objectName() : QString()) << dockNames(fold.docks) << dockNames(fold.front)
+             << fold.before << fold.stacked << fold.size << fold.anchorSize;
+    return fingerprint;
+}
+
 void MainWindow::saveCurrentWorkspace(bool force, QByteArray const& settledLayout)
 {
     if (m_workspacePreview || !m_persistWorkspaces || (!force && !m_autoSaveWorkspace))
         return;
+    QSettings s = settings();
+    QString const key = QStringLiteral("workspaces/") + m_workspace;
+    QByteArray layout = settledLayout;
+    // Don't replace an unchanged explicit save with Qt's automatic fold redistribution.
+    if (auto const& saved = m_explicitWorkspaceSnapshot; saved && saved->name == m_workspace
+        && saved->expanded == s.value(key).toByteArray() && saved->liveFingerprint == liveWorkspaceFingerprint())
+        layout = saved->expanded;
     expandAllSides();
-    settings().setValue(QStringLiteral("workspaces/") + m_workspace, settledLayout.isEmpty() ? saveState(kLayoutVersion) : settledLayout);
+    s.setValue(key, layout.isEmpty() ? saveState(kLayoutVersion) : layout);
     saveWorkspaceExtras(m_workspace);
+    m_explicitWorkspaceSnapshot.reset();
     markWorkspaceClean();
 }
 

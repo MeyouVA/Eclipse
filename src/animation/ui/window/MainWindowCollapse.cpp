@@ -476,7 +476,7 @@ void MainWindow::toggleSide(int side, bool keepSplit)
         for (QDockWidget* const d : inFront)
             if (m_docks.contains(d) && !d->isFloating())
                 d->raise();
-        // Save/switch normalization still uses Qt's historical reopened layout.
+        // Only a user fold or explicit workspace snapshot keeps the remembered lengths.
         if (keepSplit && wanted.size() == inFront.size() && !wanted.isEmpty()
             && std::all_of(inFront.cbegin(), inFront.cend(), [this, area](QDockWidget* d) {
                    return m_docks.contains(d) && !d->isHidden() && !d->isFloating() && dockWidgetArea(d) == area;
@@ -495,11 +495,11 @@ void MainWindow::expandAllSides()
     expandFoldedSides();
 }
 
-void MainWindow::expandFoldedSides()
+void MainWindow::expandFoldedSides(bool keepSideSplits)
 {
     for (int side = 0; side < SideCount; ++side)
         if (!m_collapsed[side].isEmpty())
-            toggleSide(side);
+            toggleSide(side, keepSideSplits);
     while (!m_folds.isEmpty()) {
         Fold const fold = m_folds.takeLast();
         for (QDockWidget* const d : fold.docks)
