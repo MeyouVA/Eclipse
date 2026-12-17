@@ -134,7 +134,6 @@ QToolButton:checked, QToolButton:focus {
 }
 
 /* ---- views: frames, titles and tabs ---- */
-/* The strip across the top of a panel: its tabs are at the right. */
 #ViewTitleBar, #CameraTitleBar {
     background-color: $[window];
 }
@@ -147,27 +146,49 @@ QToolButton:checked, QToolButton:focus {
 #ViewTitleBar QToolButton:hover, #CameraTitleBar QToolButton:hover {
     color: $[textStrong];
 }
-#ViewTitleBar QToolButton#ViewTab, #CameraTitleBar QToolButton#ViewTab {
-    background-color: $[panel];
-    color: $[textMuted];
-    border: 1px solid $[border];
-    border-bottom: none;
-    padding: 1px 6px;
-}
-#ViewTitleBar QToolButton#ViewTab:checked, #CameraTitleBar QToolButton#ViewTab:checked {
-    background-color: $[raised];
+#ViewTitleBar QToolButton:focus, #CameraTitleBar QToolButton:focus {
+    border: 1px solid $[accent];
     color: $[textStrong];
-    border-top: 2px solid $[accent];
-    padding-top: 0;
+}
+/* Give the panel commands an outline even before the pointer finds them. */
+#ViewTitleBar QToolButton[viewUtility="true"], #CameraTitleBar QToolButton[viewUtility="true"] {
+    background-color: $[panel];
+    border: 1px solid $[border];
+    color: $[textStrong];
+}
+#ViewTitleBar QToolButton[viewUtility="true"]:hover, #CameraTitleBar QToolButton[viewUtility="true"]:hover {
+    background-color: $[hover];
+    border-color: $[textMuted];
+}
+#ViewTitleBar QToolButton[viewUtility="true"]:focus, #CameraTitleBar QToolButton[viewUtility="true"]:focus {
+    border-color: $[accent];
+}
+/* Hover and keyboard focus must not replace the selected tab's accent lane. */
+#ViewTitleBar QToolButton#ViewTab, #CameraTitleBar QToolButton#ViewTab {
+    background-color: $[window];
+    color: $[textMuted];
+    border: 1px solid transparent;
+    padding: 1px 6px 0;
 }
 #ViewTitleBar QToolButton#ViewTab:hover, #CameraTitleBar QToolButton#ViewTab:hover {
     background-color: $[hover];
     color: $[textStrong];
 }
-#ViewTitleBar QToolButton:focus, #CameraTitleBar QToolButton:focus,
-#ViewTitleBar QToolButton#ViewTab:focus, #CameraTitleBar QToolButton#ViewTab:focus {
-    border: 1px solid $[accent];
+#ViewTitleBar QToolButton#ViewTab:checked, #CameraTitleBar QToolButton#ViewTab:checked,
+#ViewTitleBar QToolButton#ViewTab:checked:hover, #CameraTitleBar QToolButton#ViewTab:checked:hover {
+    background-color: $[accentSoft];
     color: $[textStrong];
+    border: 1px solid $[border];
+    border-top: 2px solid $[accent];
+    padding-top: 0;
+}
+#ViewTitleBar QToolButton#ViewTab:focus, #CameraTitleBar QToolButton#ViewTab:focus {
+    border-left-color: $[textStrong];
+    border-right-color: $[textStrong];
+    border-bottom-color: $[textStrong];
+}
+#ViewTitleBar QToolButton#ViewTab:checked:focus, #CameraTitleBar QToolButton#ViewTab:checked:focus {
+    border-top: 2px solid $[accent];
 }
 /* Animation already draws these tabs in its custom panel headers. */
 MainWindow > QTabBar {

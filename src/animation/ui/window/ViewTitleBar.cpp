@@ -54,6 +54,7 @@ void ViewTitleBar::build()
     auto button = [this](char const* name, QString const& text, QString const& tip) {
         QToolButton* const b = new QToolButton(this);
         b->setObjectName(QLatin1String(name));
+        b->setProperty("viewUtility", true);
         b->setText(text);
         b->setToolTip(tip);
         b->setAccessibleName(tip);
