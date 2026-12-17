@@ -370,6 +370,7 @@ private:
     bool commonMove(QMouseEvent* event);
     bool commonRelease(QMouseEvent* event);
     bool backdropMenu(QPoint globalPos, QPointF widgetPos);
+    int addBackdropWithFallback(QString const& title, QPointF graphCentre);
     int thumbGripAt(QPointF widgetPos) const;
     int editorAt(QPointF widgetPos) const;
     void openEditor(int key);

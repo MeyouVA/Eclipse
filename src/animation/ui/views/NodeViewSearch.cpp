@@ -89,7 +89,7 @@ bool NodeView::insertByName(QString const& name, QPointF graphPos)
     QString const wanted = name.trimmed();
     QPointF const corner = graphPos - QPointF(kNodeWidth / 2.0, kNodeHeight / 2.0);
     if (wanted.compare(tr("Backdrop"), Qt::CaseInsensitive) == 0) {
-        addBackdrop();
+        addBackdropWithFallback(QString(), graphPos);
         return true;
     }
     if (graphMode()) {

@@ -96,7 +96,12 @@ QVector<QColor> NodeView::backdropColours() const
 
 int NodeView::addBackdrop(QString const& title)
 {
-    // Round the nodes picked (with room for its title), or in the middle of the view.
+    return addBackdropWithFallback(title, toGraph(QPointF(width() / 2.0, height() / 2.0)));
+}
+
+int NodeView::addBackdropWithFallback(QString const& title, QPointF graphCentre)
+{
+    // Give picked nodes room for the title, or use the caller's centre when there is nothing to wrap.
     QRectF around;
     for (int key : pickedKeys())
         if (QRectF const r = nodeRectOf(key); !r.isNull())
@@ -107,7 +112,7 @@ int NodeView::addBackdrop(QString const& title)
     b.titleSize = std::clamp(m_options.backdropTitleSize, 6, 72);
     b.color = backdropColours().value(int(backdrops().size()) % std::max<int>(1, int(backdropColours().size())), b.color);
     if (around.isNull())
-        b.rect = QRectF(toGraph(QPointF(width() / 2.0, height() / 2.0)) - QPointF(150.0, 100.0), QSizeF(300.0, 200.0));
+        b.rect = QRectF(graphCentre - QPointF(150.0, 100.0), QSizeF(300.0, 200.0));
     else
         b.rect = around.adjusted(-30.0, -30.0 - (b.titleSize + 16.0), 30.0, 30.0);
     QVector<Backdrop> all = backdrops();
