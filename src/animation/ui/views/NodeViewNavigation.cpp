@@ -96,11 +96,58 @@ void NodeView::zoomBy(double factor)
 
 void NodeView::fitBounds(QRectF bounds, double preferredZoom)
 {
-    QPointF const centre(width() / 2.0, height() / 2.0);
+    QPointF centre(width() / 2.0, height() / 2.0);
     double const margin = std::min(std::max(24, m_navigation->height() + 6), std::max(8, height() / 4));
-    double const zoom = std::clamp(std::min({preferredZoom, std::max(1.0, width() - 32.0) / std::max(1.0, bounds.width()),
-                                           std::max(1.0, height() - 2.0 * margin) / std::max(1.0, bounds.height())}),
-                                   kMinZoom, kMaxZoom);
+    double zoom = std::clamp(std::min({preferredZoom, std::max(1.0, width() - 32.0) / std::max(1.0, bounds.width()),
+                                      std::max(1.0, height() - 2.0 * margin) / std::max(1.0, bounds.height())}),
+                              kMinZoom, kMaxZoom);
+
+    // Keep the usual framing if it clears the controls. On a short dock the
+    // bottom toolbar can take up more room than the symmetric margin allows.
+    QRectF const path = graphMode() ? graphPathRect() : pathRect();
+    double const bottom = std::max(1, height() - m_navigation->height());
+    double const top = path.isEmpty() ? 0.0 : std::clamp(path.bottom(), 0.0, bottom - 1.0);
+    double const half = bounds.height() * zoom / 2.0;
+    if (centre.y() - half < top || centre.y() + half >= bottom) {
+        QRectF const graph(0, top, std::max(1, width()), bottom - top);
+        QList<QRectF> spaces{graph};
+        if (QRectF const map = visibleNavigatorRect().intersected(graph); !map.isEmpty()) {
+            // Try the open rectangles beside the minimap before zooming out.
+            QRectF above = graph, below = graph, left = graph, right = graph;
+            above.setBottom(map.top());
+            below.setTop(map.bottom());
+            left.setRight(map.left());
+            right.setLeft(map.right());
+            spaces = {above, below, left, right};
+        }
+
+        auto nearCentre = [](double want, double lo, double hi, double halfExtent) {
+            return lo + halfExtent <= hi - halfExtent ? std::clamp(want, lo + halfExtent, hi - halfExtent)
+                                                      : (lo + hi) / 2.0;
+        };
+        double bestFit = -1.0, bestMove = 0.0;
+        QPointF bestCentre = graph.center();
+        for (QRectF const& space : spaces) {
+            if (space.isEmpty())
+                continue;
+            double const xMargin = std::min(8.0, space.width() / 4.0);
+            double const yMargin = std::min(8.0, space.height() / 4.0);
+            QRectF const usable = space.adjusted(xMargin, yMargin, -xMargin, -yMargin);
+            double const fit = std::min({zoom, usable.width() / std::max(1.0, bounds.width()),
+                                        usable.height() / std::max(1.0, bounds.height())});
+            double const scale = std::max(fit, kMinZoom);
+            QPointF const at(nearCentre(centre.x(), usable.left(), usable.right(), bounds.width() * scale / 2.0),
+                             nearCentre(centre.y(), usable.top(), usable.bottom(), bounds.height() * scale / 2.0));
+            double const move = std::hypot(at.x() - centre.x(), at.y() - centre.y());
+            if (fit > bestFit || (fit == bestFit && move < bestMove)) {
+                bestFit = fit;
+                bestMove = move;
+                bestCentre = at;
+            }
+        }
+        centre = bestCentre;
+        zoom = std::max(bestFit, kMinZoom);
+    }
     restoreView(zoom, centre - bounds.center() * zoom);
 }
 
