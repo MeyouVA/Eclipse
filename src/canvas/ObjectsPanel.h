@@ -66,7 +66,9 @@ private:
     QVector<DrawingObjects::Ref> refsOf(QTreeWidgetItem const* item) const;
     QTreeWidgetItem* rowOf(DrawingObjects::Ref const& ref) const;
     QIcon thumbnail(Drawing const& drawing, DrawingObjects::Ref const& ref) const;
+    void describeFlags(QTreeWidgetItem* item) const;
     void flagChanged(QTreeWidgetItem* item, int column);
+    void showOnly(QVector<DrawingObjects::Ref> const& refs);
     void dropped(QList<QTreeWidgetItem*> const& dragged, QTreeWidgetItem* target, int position);
     // One step of undo on the current drawing; false (nothing done) when it cannot be changed or `change` changes nothing.
     bool edit(QString const& text, std::function<bool(Drawing&)> const& change);

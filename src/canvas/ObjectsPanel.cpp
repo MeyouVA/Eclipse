@@ -33,7 +33,8 @@ constexpr int kThumbnail = 28;
 // An eye or a lock in its column: pressed to change it; dim when off, half when some of a group are.
 class FlagDelegate : public QStyledItemDelegate {
 public:
-    FlagDelegate(QIcon on, QIcon off, QObject* parent) : QStyledItemDelegate(parent), m_on(std::move(on)), m_off(std::move(off)) {}
+    FlagDelegate(QIcon on, QIcon off, QObject* parent, std::function<void(QModelIndex const&)> altClick = {})
+        : QStyledItemDelegate(parent), m_on(std::move(on)), m_off(std::move(off)), m_altClick(std::move(altClick)) {}
 
     void paint(QPainter* painter, QStyleOptionViewItem const& option, QModelIndex const& index) const override
     {
@@ -54,19 +55,32 @@ public:
 
     bool editorEvent(QEvent* event, QAbstractItemModel* model, QStyleOptionViewItem const& option, QModelIndex const& index) override
     {
-        if (event->type() != QEvent::MouseButtonRelease)
-            return event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonDblClick;
-        auto const* mouse = static_cast<QMouseEvent const*>(event);
-        if (mouse->button() != Qt::LeftButton || !option.rect.contains(mouse->position().toPoint()))
-            return false;
         if (!(index.flags() & Qt::ItemIsUserCheckable) || !(index.flags() & Qt::ItemIsEnabled))
             return false;
+        if (event->type() == QEvent::MouseButtonRelease) {
+            auto const* mouse = static_cast<QMouseEvent const*>(event);
+            if (mouse->button() != Qt::LeftButton || !option.rect.contains(mouse->position().toPoint()))
+                return false;
+            if (m_altClick && mouse->modifiers().testFlag(Qt::AltModifier)) {
+                m_altClick(index);
+                return true;
+            }
+        } else if (event->type() == QEvent::KeyPress) {
+            auto const* key = static_cast<QKeyEvent const*>(event);
+            if ((key->key() != Qt::Key_Space && key->key() != Qt::Key_Select) || key->modifiers() != Qt::NoModifier)
+                return false;
+            if (key->isAutoRepeat())
+                return true;
+        } else {
+            return event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonDblClick;
+        }
         return model->setData(index, index.data(Qt::CheckStateRole).toInt() == Qt::Checked ? Qt::Unchecked : Qt::Checked, Qt::CheckStateRole);
     }
 
 private:
     QIcon m_on;
     QIcon m_off;
+    std::function<void(QModelIndex const&)> m_altClick;
 };
 
 // The list: rows dragged up and down are handed on (the drawing is changed and the list made again, never moved by the list).
@@ -146,6 +160,8 @@ ObjectsPanel::ObjectsPanel(QWidget* parent) : QWidget(parent), m_list(new Object
     setObjectName(QStringLiteral("ObjectsPanel"));
     auto* list = static_cast<ObjectList*>(m_list);
     m_list->setObjectName(QStringLiteral("ObjectsList"));
+    m_list->setAccessibleName(tr("Drawing objects"));
+    m_list->setAccessibleDescription(tr("Use the arrow keys to reach an eye or lock, then press Space to change it."));
     m_list->setColumnCount(3);
     m_list->setHeaderLabels({tr("Visible"), tr("Locked"), tr("Object")});
     m_list->setHeaderHidden(true);
@@ -166,7 +182,9 @@ ObjectsPanel::ObjectsPanel(QWidget* parent) : QWidget(parent), m_list(new Object
     }
     QString const icons = ActionManager::defaultDirectory();
     QIcon const eye = Theme::icon(icons, QStringLiteral("timeline/enable"));
-    m_list->setItemDelegateForColumn(VisibleColumn, new FlagDelegate(eye, eye, m_list));
+    m_list->setItemDelegateForColumn(VisibleColumn, new FlagDelegate(eye, eye, m_list, [this](QModelIndex const& index) {
+        showOnly(refsOf(m_list->itemFromIndex(index)));
+    }));
     m_list->setItemDelegateForColumn(LockColumn, new FlagDelegate(Theme::icon(icons, QStringLiteral("timeline/lock")),
                                                                   Theme::icon(icons, QStringLiteral("timeline/unlock")), m_list));
 
@@ -293,12 +311,41 @@ Drawing const* ObjectsPanel::drawing() const
     return index == Layer::kNoDrawing || index < 0 || index >= scene.layers[layer].drawings.size() ? nullptr : &scene.layers[layer].drawings[index];
 }
 
+void ObjectsPanel::describeFlags(QTreeWidgetItem* item) const
+{
+    QString const name = item->text(NameColumn);
+    auto const visible = item->checkState(VisibleColumn);
+    auto const locked = item->checkState(LockColumn);
+    item->setData(VisibleColumn, Qt::AccessibleTextRole,
+                  (visible == Qt::Checked ? tr("%1: Visible") : visible == Qt::Unchecked ? tr("%1: Hidden") : tr("%1: Partly visible")).arg(name));
+    item->setData(LockColumn, Qt::AccessibleTextRole,
+                  (locked == Qt::Checked ? tr("%1: Locked") : locked == Qt::Unchecked ? tr("%1: Unlocked") : tr("%1: Partly locked")).arg(name));
+    bool const editable = item->flags().testFlag(Qt::ItemIsUserCheckable);
+    QString const unavailable = tr("This drawing cannot be changed here.");
+    QString const eyeTip = editable
+        ? (visible == Qt::Checked ? tr("Click or press Space to hide this artwork.") : tr("Click or press Space to show this artwork."))
+              + QLatin1Char(' ') + tr("Alt-click shows only this row.")
+        : unavailable;
+    QString const lockTip = !editable ? unavailable : locked == Qt::Checked
+        ? tr("Protected from painting and erasing. Click or press Space to unlock.")
+        : tr("Click or press Space to lock this artwork against painting and erasing.");
+    item->setToolTip(VisibleColumn, eyeTip);
+    item->setToolTip(LockColumn, lockTip);
+    item->setData(VisibleColumn, Qt::AccessibleDescriptionRole, eyeTip);
+    item->setData(LockColumn, Qt::AccessibleDescriptionRole, lockTip);
+}
+
 void ObjectsPanel::rebuild()
 {
     m_dirty = false;
     QScopedValueRollback<bool> const syncing(m_syncing, true);
     int const scrolled = m_list->verticalScrollBar()->value();
     QVector<Ref> const before = chosen();
+    int const column = m_list->currentColumn();
+    QTreeWidgetItem const* active = m_list->currentItem();
+    QString const key = active ? active->data(0, KeyRole).toString() : QString();
+    Ref const refAtFocus = active && active->data(0, RowRole).toInt() == ObjectRow
+        ? Ref{active->data(0, SheetRole).toInt(), active->data(0, KindRole).toInt(), active->data(0, IndexRole).toInt()} : Ref{};
     m_list->clear();
     Drawing const* const d = drawing();
     if (!m_canvas) {
@@ -363,8 +410,7 @@ void ObjectsPanel::rebuild()
                 item->setFlags(flags | (editable ? Qt::ItemIsEditable : Qt::NoItemFlags) | (movable ? Qt::ItemIsDragEnabled : Qt::NoItemFlags));
                 item->setCheckState(VisibleColumn, DrawingObjects::hidden(*d, ref) ? Qt::Unchecked : Qt::Checked);
                 item->setCheckState(LockColumn, DrawingObjects::locked(*d, ref) ? Qt::Checked : Qt::Unchecked);
-                item->setToolTip(VisibleColumn, tr("Show or hide (Alt: show this alone)"));
-                item->setToolTip(LockColumn, tr("Lock or unlock: a locked object cannot be selected"));
+                describeFlags(item);
                 if (thumbnails++ < kThumbnailLimit)
                     item->setIcon(NameColumn, thumbnail(*d, ref));
                 if (DrawingObjects::hidden(*d, ref))
@@ -380,18 +426,29 @@ void ObjectsPanel::rebuild()
                 }
                 groupItem->setCheckState(VisibleColumn, stateOf(on, groupItem->childCount()));
                 groupItem->setCheckState(LockColumn, stateOf(fixed, groupItem->childCount()));
+                describeFlags(groupItem);
                 groupItem->setExpanded(!m_collapsed.contains(groupItem->data(0, KeyRole).toString()));
             }
             sheetItem->setCheckState(VisibleColumn, stateOf(shown, int(bottomUp.size())));
             sheetItem->setCheckState(LockColumn, stateOf(locked, int(bottomUp.size())));
+            describeFlags(sheetItem);
             sheetItem->setExpanded(!m_collapsed.contains(sheetItem->data(0, KeyRole).toString()));
         }
         if (m_list->topLevelItemCount() == 0)
             m_heading->setText(m_heading->text() + tr("  (empty)"));
     }
     m_list->doItemsLayout();    // lay the rows out now, so the scroll range is right before it is put back
-    m_list->verticalScrollBar()->setValue(scrolled);
     syncFromCanvas(before, false);
+    QTreeWidgetItem* focus = refAtFocus.index >= 0 ? rowOf(refAtFocus) : nullptr;
+    if (!key.isEmpty())
+        for (QTreeWidgetItemIterator it(m_list); *it; ++it)
+            if ((*it)->data(0, KeyRole).toString() == key) {
+                focus = *it;
+                break;
+            }
+    if (focus && column >= 0)
+        m_list->setCurrentItem(focus, column, QItemSelectionModel::NoUpdate);
+    m_list->verticalScrollBar()->setValue(scrolled);
     updateActions();
 }
 

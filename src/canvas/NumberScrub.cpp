@@ -1,6 +1,7 @@
 // Eclipse - number boxes that can be dragged.
 #include "canvas/NumberScrub.h"
 
+#include <QCoreApplication>
 #include <QDoubleSpinBox>
 #include <QLineEdit>
 #include <QMouseEvent>
@@ -9,6 +10,32 @@
 
 #include <algorithm>
 #include <cmath>
+
+namespace {
+
+QString withHint(QString const& text, QString const& hint)
+{
+    if (text.contains(hint))
+        return text;
+    return text.isEmpty() ? hint : text + QLatin1Char('\n') + hint;
+}
+
+void describeScrub(QAbstractSpinBox* box, NumberScrub::Timing timing)
+{
+    QString hint = QCoreApplication::translate("NumberScrub", "Drag left or right to adjust. Shift: larger steps. Alt: finer steps. Click to type.");
+    if (timing == NumberScrub::OnRelease)
+        hint += QLatin1Char('\n') + QCoreApplication::translate("NumberScrub", "Applies when you release.");
+    QString const oldTip = box->toolTip();
+    QString tip = (oldTip.isEmpty() || oldTip == hint) && box->parentWidget() ? box->parentWidget()->toolTip() : oldTip;
+    tip = withHint(tip, hint);
+    if (tip != oldTip)
+        box->setToolTip(tip);
+    QString const description = box->accessibleDescription();
+    if (!description.isEmpty() && !description.contains(hint))
+        box->setAccessibleDescription(withHint(description, hint));
+}
+
+} // namespace
 
 NumberScrub::NumberScrub(QAbstractSpinBox* box, QLineEdit* field, Timing timing, Around around)
     : QObject(box), m_around(std::move(around)), m_box(box), m_field(field), m_timing(timing)
@@ -20,7 +47,10 @@ void NumberScrub::attach(QAbstractSpinBox* box, Timing timing, Around around)
     QLineEdit* const field = box ? box->findChild<QLineEdit*>() : nullptr;
     if (!field || (!qobject_cast<QSpinBox*>(box) && !qobject_cast<QDoubleSpinBox*>(box)))
         return;
-    field->installEventFilter(new NumberScrub(box, field, timing, std::move(around)));
+    auto* scrub = new NumberScrub(box, field, timing, std::move(around));
+    describeScrub(box, timing);
+    box->installEventFilter(scrub);
+    field->installEventFilter(scrub);
     field->setCursor(Qt::SizeHorCursor);
 }
 
@@ -41,6 +71,11 @@ void NumberScrub::setValue(double next)
 
 bool NumberScrub::eventFilter(QObject* watched, QEvent* event)
 {
+    if (watched == m_box) {
+        if (event->type() == QEvent::ToolTipChange || event->type() == QEvent::ParentChange)
+            describeScrub(m_box, m_timing);
+        return false;
+    }
     if (watched != m_field)
         return false;
     if (!m_box->isEnabled() || m_box->isReadOnly() || event->type() == QEvent::Hide || event->type() == QEvent::UngrabMouse) {

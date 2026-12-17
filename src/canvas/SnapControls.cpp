@@ -43,11 +43,13 @@ SnapControls::SnapControls(Canvas* canvas, QWidget* parent) : QWidget(parent), m
     row->setContentsMargins(4, 0, 4, 0);
     row->setSpacing(0);
     m_move = toggle(QStringLiteral("SnapMoveToggle"), QStringLiteral("art/snapgrid"),
-                    tr("Grid Snapping: what is moved - a selection, points, handles, a layer - lands on the grid.\nHold Ctrl while dragging to do the opposite for that drag."));
-    m_moveStep = chooser(QStringLiteral("SnapMoveStep"), tr("The size of the snapping grid, in scene units"));
+                    tr("Snap movement to the grid. Hold Ctrl while dragging to temporarily switch snapping on or off."));
+    m_move->setAccessibleName(tr("Grid snapping"));
+    m_moveStep = chooser(QStringLiteral("SnapMoveStep"), tr("Grid spacing in scene units. Choosing a size turns on grid snapping."));
     m_angle = toggle(QStringLiteral("SnapAngleToggle"), QStringLiteral("tool/rotate"),
-                     tr("Rotation Snapping: what is turned turns in steps.\nHold Ctrl while dragging to do the opposite for that drag."));
-    m_angleStep = chooser(QStringLiteral("SnapAngleStep"), tr("The step rotation snaps to, in degrees"));
+                     tr("Snap turns to even steps. Hold Ctrl while dragging to temporarily switch snapping on or off."));
+    m_angle->setAccessibleName(tr("Rotation snapping"));
+    m_angleStep = chooser(QStringLiteral("SnapAngleStep"), tr("Rotation step in degrees. Choosing a step turns on rotation snapping."));
     for (QToolButton* b : {m_move, m_moveStep})
         row->addWidget(b);
     row->addSpacing(4);
@@ -121,6 +123,8 @@ QToolButton* SnapControls::toggle(QString const& name, QString const& icon, QStr
     b->setIcon(Theme::icon(ActionManager::defaultDirectory(), icon));
     b->setIconSize(QSize(20, 20));
     b->setToolTip(tip);
+    b->setAccessibleDescription(tip);
+    b->setFocusPolicy(Qt::StrongFocus);
     return b;
 }
 
@@ -132,6 +136,8 @@ QToolButton* SnapControls::chooser(QString const& name, QString const& tip)
     b->setPopupMode(QToolButton::InstantPopup);
     b->setToolButtonStyle(Qt::ToolButtonTextOnly);
     b->setToolTip(tip);
+    b->setAccessibleDescription(tip);
+    b->setFocusPolicy(Qt::StrongFocus);
     b->setMinimumWidth(40);
     return b;
 }
@@ -144,6 +150,8 @@ void SnapControls::refreshState()
     m_move->setChecked(m_canvas->moveSnap());
     m_angle->setChecked(m_canvas->angleSnap());
     m_moveStep->setText(number(m_canvas->moveSnapStep()));
+    m_moveStep->setAccessibleName(tr("Grid size: %1 scene units").arg(number(m_canvas->moveSnapStep())));
+    m_angleStep->setAccessibleName(tr("Rotation step: %1 degrees").arg(number(m_canvas->angleSnapStep())));
     m_angleStep->setText(QStringLiteral("%1°").arg(number(m_canvas->angleSnapStep())));
     for (QToolButton* chooser : {m_moveStep, m_angleStep})
         for (QAction* action : chooser->menu()->actions())

@@ -4,7 +4,6 @@
 #include "model/document/Commands.h"
 
 #include <QAbstractItemView>
-#include <QApplication>
 #include <QTreeWidget>
 
 #include <algorithm>
@@ -60,21 +59,6 @@ void ObjectsPanel::flagChanged(QTreeWidgetItem* item, int column)
         return;
     }
     bool const on = item->checkState(column) == Qt::Checked;
-    if (column == VisibleColumn && on && (QApplication::keyboardModifiers() & Qt::AltModifier)) {
-        // Alt and the eye: this alone shown, everything else in the drawing hidden.
-        edit(tr("Show Only Object"), [&refs](Drawing& d) {
-            bool changed = false;
-            for (int sheet : DrawingObjects::sheetsTopDown())
-                for (Ref const& ref : DrawingObjects::stack(d, sheet)) {
-                    bool const hide = !refs.contains(ref);
-                    changed = changed || DrawingObjects::hidden(d, ref) != hide;
-                    DrawingObjects::setHidden(d, ref, hide);
-                }
-            return changed;
-        });
-        pushSelection();
-        return;
-    }
     if (column == VisibleColumn) {
         if (!edit(on ? tr("Show Object") : tr("Hide Object"), [&refs, on](Drawing& d) {
                 bool changed = false;
@@ -130,10 +114,14 @@ void ObjectsPanel::setChosenLocked(bool locked)
 
 void ObjectsPanel::showOnlyChosen()
 {
-    QVector<Ref> const refs = chosen();
+    showOnly(chosen());
+}
+
+void ObjectsPanel::showOnly(QVector<Ref> const& refs)
+{
     if (refs.isEmpty())
         return;
-    edit(tr("Show Only Objects"), [&refs](Drawing& d) {
+    edit(refs.size() == 1 ? tr("Show Only Object") : tr("Show Only Objects"), [&refs](Drawing& d) {
         bool changed = false;
         for (int sheet : DrawingObjects::sheetsTopDown())
             for (Ref const& ref : DrawingObjects::stack(d, sheet)) {
