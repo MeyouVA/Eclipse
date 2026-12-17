@@ -53,6 +53,8 @@ BoardCaptions::BoardCaptions(BoardDocument* document, QWidget* parent)
     m_scroll->setWidget(fields);
     m_scroll->setWidgetResizable(true);
     m_scroll->setFrameShape(QFrame::NoFrame);
+    // The caption editor scrolls; its viewport need only reserve two text lines.
+    m_scroll->setMinimumHeight(2 * m_scroll->fontMetrics().lineSpacing());
     m_scroll->setObjectName(QStringLiteral("BoardCaptionScroll"));
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(5, 3, 5, 4);

@@ -19,6 +19,8 @@ void BoardWindow::buildWorkspace()
 {
     setDockOptions(AnimatedDocks | AllowNestedDocks | AllowTabbedDocks | GroupedDragging);
     setTabPosition(Qt::AllDockWidgetAreas, QTabWidget::North);
+    // Keep a side group aligned with the standalone panel beside it.
+    setTabPosition(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea, QTabWidget::South);
     m_stage = new BoardStage(&m_document, this);
     setCentralWidget(m_stage);
     connect(m_stage, &BoardStage::message, this, [this](QString const& text) {

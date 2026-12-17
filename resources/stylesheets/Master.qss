@@ -149,12 +149,12 @@ QToolButton:checked, QToolButton:focus {
     border: 1px solid $[accent];
     color: $[textStrong];
 }
-/* The tabs Qt itself puts over views that share a panel are not shown: the strip has them. */
-QMainWindow > QTabBar {
+/* Animation already draws these tabs in its custom panel headers. */
+MainWindow > QTabBar {
     max-height: 0px;
     border: none;
 }
-QMainWindow > QTabBar::tab {
+MainWindow > QTabBar::tab {
     height: 0px;
     min-height: 0px;
     max-height: 0px;
@@ -186,6 +186,18 @@ QTabBar::tab:selected {
 QTabBar::tab:hover:!selected {
     background-color: $[hover];
     color: $[textStrong];
+}
+QMainWindow#BoardWindow > QTabBar::tab:south {
+    border-top: none;
+    border-bottom: 1px solid $[border];
+}
+QMainWindow#BoardWindow > QTabBar::tab:south:selected {
+    border-bottom: 2px solid $[accent];
+}
+QMainWindow#BoardWindow > QTabBar::tab:selected:focus {
+    background-color: $[accentSoft];
+    border-left-color: $[accent];
+    border-right-color: $[accent];
 }
 
 /* ---- fields ---- */
