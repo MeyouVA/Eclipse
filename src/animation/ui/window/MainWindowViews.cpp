@@ -153,6 +153,34 @@ protected:
     }
 };
 
+class CameraPlaybackSoloLabel final : public QLabel {
+public:
+    CameraPlaybackSoloLabel(QIcon const& icon, QWidget* parent) : QLabel(parent), m_icon(icon) {}
+
+    QSize minimumSizeHint() const override
+    {
+        return QSize(0, QLabel::minimumSizeHint().height());
+    }
+
+protected:
+    void paintEvent(QPaintEvent* event) override
+    {
+        if (width() >= sizeHint().width() || m_icon.isNull()) {
+            QLabel::paintEvent(event);
+            return;
+        }
+        // Keep the existing Solo glyph instead of clipping the status in a tight title strip.
+        int const edge = std::min({14, contentsRect().width(), contentsRect().height()});
+        if (edge <= 0)
+            return;
+        QStylePainter painter(this);
+        painter.drawItemPixmap(contentsRect(), Qt::AlignCenter, m_icon.pixmap(QSize(edge, edge), devicePixelRatioF()));
+    }
+
+private:
+    QIcon const m_icon;
+};
+
 class ObjectNameDelegate final : public QStyledItemDelegate {
 public:
     using QStyledItemDelegate::QStyledItemDelegate;
@@ -484,8 +512,9 @@ void MainWindow::createCameraView()
     auto* const clearSolo = new CameraSoloButton(context);
     clearSolo->setObjectName(QStringLiteral("CameraClearSolo"));
     clearSolo->setText(tr("Clear Solo"));
-    if (QAction* const solo = m_actions->action(QStringLiteral("ToggleSolo")))
-        clearSolo->setIcon(solo->icon());
+    QAction const* const solo = m_actions->action(QStringLiteral("ToggleSolo"));
+    QIcon const soloIcon = solo ? solo->icon() : QIcon();
+    clearSolo->setIcon(soloIcon);
     clearSolo->setToolButtonStyle(Qt::ToolButtonTextOnly);
     clearSolo->setAccessibleName(clearSolo->text());
     QString const soloHelp = tr("Solo is active. Clear the Solo marks without enabling hidden layers.");
@@ -496,6 +525,18 @@ void MainWindow::createCameraView()
     clearSolo->setEnabled(false);
     clearSolo->hide();
     contextRow->addWidget(clearSolo, 0, Qt::AlignLeft | Qt::AlignVCenter);
+
+    auto* const playbackSolo = new CameraPlaybackSoloLabel(soloIcon, context);
+    playbackSolo->setObjectName(QStringLiteral("CameraPlaybackSolo"));
+    playbackSolo->setTextFormat(Qt::PlainText);
+    playbackSolo->setText(tr("Timeline Solo"));
+    playbackSolo->setAccessibleName(tr("Timeline Solo is on"));
+    QString const playbackSoloHelp = tr("Timeline Solo limits the live Camera. Cached previews may show other layers. Pause playback to use Clear Solo.");
+    playbackSolo->setToolTip(playbackSoloHelp);
+    playbackSolo->setAccessibleDescription(playbackSoloHelp);
+    playbackSolo->setFocusPolicy(Qt::NoFocus);
+    playbackSolo->hide();
+    contextRow->addWidget(playbackSolo, 0, Qt::AlignLeft | Qt::AlignVCenter);
     bar->setContextWidget(context);
     connect(clearSolo, &QToolButton::clicked, m_document, &Document::clearSolo);
 
@@ -522,11 +563,14 @@ void MainWindow::createCameraView()
         }
         return menu;
     });
-    auto updateClearSolo = [this, bar, clearSolo, play] {
+    auto updateCameraSolo = [this, bar, clearSolo, playbackSolo, play] {
         Scene const& scene = m_document->scene();
-        bool const show = !m_canvas->drawingView() && m_canvas->viewMode() == Canvas::ViewNormal && !m_canvas->showsSnapshot()
-                          && !(play ? play->isChecked() : m_playTimer.isActive()) && scene.soloMode
-                          && std::any_of(scene.layers.cbegin(), scene.layers.cend(), [](Layer const& layer) { return layer.solo; });
+        bool const active = !m_canvas->drawingView() && m_canvas->viewMode() == Canvas::ViewNormal && !m_canvas->showsSnapshot()
+                            && scene.soloMode && std::any_of(scene.layers.cbegin(), scene.layers.cend(), [](Layer const& layer) { return layer.solo; });
+        bool const playing = play ? play->isChecked() : m_playTimer.isActive();
+        // Transport keeps local editing unavailable, but the Solo setting itself remains relevant.
+        playbackSolo->setVisible(active && playing);
+        bool const show = active && !playing;
         if (show == !clearSolo->isHidden())
             return;
         bool const heldFocus = clearSolo->hasFocus();
@@ -545,11 +589,11 @@ void MainWindow::createCameraView()
             break;
         }
     };
-    connect(m_document, &Document::changed, clearSolo, updateClearSolo);
-    connect(m_canvas, &Canvas::snapshotChanged, clearSolo, updateClearSolo);
-    connect(m_canvas, &Canvas::zoomChanged, clearSolo, updateClearSolo);
+    connect(m_document, &Document::changed, clearSolo, updateCameraSolo);
+    connect(m_canvas, &Canvas::snapshotChanged, clearSolo, updateCameraSolo);
+    connect(m_canvas, &Canvas::zoomChanged, clearSolo, updateCameraSolo);
     if (play)
-        connect(play, &QAction::toggled, clearSolo, updateClearSolo);
+        connect(play, &QAction::toggled, clearSolo, updateCameraSolo);
 
     QAction* const lightTable = m_actions->action(QStringLiteral("LightTable"));
     auto updateDrawingScope = [scope, lightTable](bool drawing) {
@@ -603,14 +647,14 @@ void MainWindow::createCameraView()
     if (play)
         connect(play, &QAction::toggled, hiddenBadge, updateViewFilter);
     connect(bar, &ViewTitleBar::titleChosen, m_canvas, [this](int which) { m_canvas->setDrawingView(which == 1); });
-    connect(m_canvas, &Canvas::drawingViewChanged, bar, [this, bar, updateDrawingScope, updateClearSolo, updateViewFilter](bool on) {
+    connect(m_canvas, &Canvas::drawingViewChanged, bar, [this, bar, updateDrawingScope, updateCameraSolo, updateViewFilter](bool on) {
         bar->setTitles({tr("Camera"), tr("Drawing")}, on ? 1 : 0);
         updateDrawingScope(on);
-        updateClearSolo();
+        updateCameraSolo();
         updateViewFilter();
         statusBar()->showMessage(on ? tr("Drawing view") : tr("Camera view"), 4000);
     });
-    updateClearSolo();
+    updateCameraSolo();
     updateViewFilter();
     layout->addWidget(bar);
     QWidget* const viewAndStrip = new QWidget(this);
@@ -772,13 +816,13 @@ void MainWindow::createCameraView()
         connect(resolution, &QComboBox::currentIndexChanged, m_canvas, [this, resolution](int) { m_canvas->setPreviewReduction(resolution->currentData().toInt()); });
         renderRow->addWidget(resolution);
         renderControls->setVisible(false);
-        connect(mode, &QComboBox::currentIndexChanged, m_canvas, [this, renderControls, updateClearSolo, updateViewFilter](int index) {
+        connect(mode, &QComboBox::currentIndexChanged, m_canvas, [this, renderControls, updateCameraSolo, updateViewFilter](int index) {
             m_canvas->setViewMode(Canvas::ViewMode(index));
             m_actions->setChecked(QStringLiteral("MatteView"), index == int(Canvas::ViewMatte));
             m_actions->setChecked(QStringLiteral("ViewNormalMode"), index == int(Canvas::ViewNormal));
             m_actions->setChecked(QStringLiteral("ViewRenderMode"), index == int(Canvas::ViewRender));
             renderControls->setVisible(index == int(Canvas::ViewRender));
-            updateClearSolo();
+            updateCameraSolo();
             updateViewFilter();
         });
         connect(m_canvas, &Canvas::frameRendered, this, &MainWindow::writeRenderedFrame);
