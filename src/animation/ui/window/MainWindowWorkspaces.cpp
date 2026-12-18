@@ -842,11 +842,45 @@ void MainWindow::onActionSaveWorkspaceAs()
     if (m_workspacePreview)
         return;
     bool ok = false;
-    QString const name = QInputDialog::getText(this, tr("Save Workspace As"), tr("Name:"), QLineEdit::Normal, QString(), &ok).trimmed();
+    QString name = QInputDialog::getText(this, tr("Save Workspace As"), tr("Name:"), QLineEdit::Normal, QString(), &ok).trimmed();
     if (!ok || name.isEmpty() || name.contains(QLatin1Char('/')))
         return;
+
+    // Match the case rules of the native settings keys, keeping the saved name.
+#ifdef Q_OS_WIN
+    constexpr auto nameCase = Qt::CaseInsensitive;
+#else
+    constexpr auto nameCase = Qt::CaseSensitive;
+#endif
+    auto const names = workspaces();
+    auto const existing = std::find_if(names.cbegin(), names.cend(), [&name](QString const& known) {
+        return known.compare(name, nameCase) == 0;
+    });
+    if (existing != names.cend())
+        name = *existing;
+
+    QSettings store = settings();
+    QString const key = QStringLiteral("workspaces/") + name;
+    if (store.contains(key)) {
+        QString const source = m_workspace;
+        auto const saved = store.value(key);
+        QMessageBox confirm(QMessageBox::Question, tr("Replace Workspace Layout"),
+                            tr("Replace the saved layout for \"%1\"?").arg(name), QMessageBox::Cancel, this);
+        confirm.setTextFormat(Qt::PlainText);
+        auto* const replace = confirm.addButton(tr("Replace"), QMessageBox::AcceptRole);
+        confirm.setDefaultButton(QMessageBox::Cancel);
+        confirm.setEscapeButton(QMessageBox::Cancel);
+        confirm.exec();
+        if (confirm.clickedButton() != replace)
+            return;
+        store.sync();
+        if (m_workspace != source || m_workspacePreview || !store.contains(key) || store.value(key) != saved) {
+            statusBar()->showMessage(tr("The workspace changed while you were deciding. Nothing was replaced."), 5500);
+            return;
+        }
+    }
     m_workspace = name;
-    settings().setValue(QStringLiteral("workspaces/") + name, saveState(kLayoutVersion));
+    store.setValue(key, saveState(kLayoutVersion));
     saveWorkspaceExtras(name);
     refreshWorkspaceBox();
 }
