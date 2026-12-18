@@ -131,6 +131,7 @@ private:
     void applyPreferences();
     int defaultPanelFrames(double fps) const;
     void refreshWorkspace();
+    bool preparePanelNavigation(int shot, int panel);
     void selectPanel(int shot, int panel, bool fit = false, bool syncTiming = true, bool keepLayer = false);
     void updatePanelActions();
     bool canMoveCurrentPanel(int direction) const;

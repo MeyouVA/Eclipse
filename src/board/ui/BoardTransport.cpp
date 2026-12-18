@@ -61,6 +61,14 @@ void BoardWindow::buildTimeline()
 
 void BoardWindow::showPlaybackFrame(int frame)
 {
+    // A stopped playback seek is an explicit navigation. Do not settle a
+    // draft from a playback tick or from the generic project refresh.
+    if (!m_playback->playing())
+        if (auto const* target = m_timeline->spanAt(frame);
+            target && !preparePanelNavigation(target->shot, target->panel)) {
+            m_playback->seek(m_timeline->frame(), false);
+            return;
+        }
     m_timeline->setFrame(frame, true);
     updateTransportSteps(*m_actions, *m_timeline, m_playback->playing());
     auto const* span = m_timeline->spanAt(frame);

@@ -111,6 +111,9 @@ BoardStage::BoardStage(BoardDocument* document, QWidget* parent)
     });
     connect(qApp, &QApplication::focusChanged, this, [this] { update(); });
     connect(m_scratch->undoStack(), &QUndoStack::indexChanged, this, &BoardStage::captureArtwork);
+    connect(m_canvas, &Canvas::textEntryOpened, this, [this] {
+        m_textSource = TextSource{m_panel, m_layer, m_scratchScene};
+    });
     connect(m_canvas, &Canvas::message, this, &BoardStage::message);
     connect(m_canvas, &Canvas::zoomChanged, this, [this] {
         m_zoomLabel->setText(tr("%1%").arg(qRound(m_canvas->zoomPercent())));
@@ -153,6 +156,7 @@ void BoardStage::setViewActions(QList<QAction*> const& actions)
 void BoardStage::showPanel(int shot, int panel, int layer, bool resetView)
 {
     QScopedValueRollback<bool> const guard(m_loading, true);
+    ++m_scratchScene;
     m_panel = {shot, panel};
     Scene const scene = boardPanelScene(m_board->project(), shot, panel);
     m_scratch->reset(scene);
@@ -162,6 +166,28 @@ void BoardStage::showPanel(int shot, int panel, int layer, bool resetView)
     setCameraFrame(0);
     if (resetView)
         QTimer::singleShot(0, m_canvas, [this] { fit(); });
+}
+
+bool BoardStage::commitTextForPanel(int shot, int panel)
+{
+    if (!m_canvas->textEntryActive())
+        return true;
+    // A reused layer number alone does not identify the editor's artwork.
+    auto const address = qMakePair(shot, panel);
+    auto const* old = m_board->panel(shot, panel);
+    if (m_loading || m_writing || !m_textSource || !old || address != m_panel
+        || m_textSource->panel != address || m_textSource->scene != m_scratchScene
+        || m_textSource->layer != m_layer || m_layer < 0 || m_layer >= old->layers.size()
+        || old->layers[m_layer].locked)
+        return false;
+    auto const& layers = m_scratch->scene().layers;
+    int const mapped = int(layers.size()) - 1 - m_layer;
+    if (layers.size() != old->layers.size() || mapped < 0
+        || m_canvas->currentLayer() != mapped || m_canvas->currentFrame() != 0)
+        return false;
+
+    // The normal Stage save callback still sees the old panel, old artwork and layer.
+    return m_canvas->commitTextEntry();
 }
 
 void BoardStage::chooseLayer(int layer)

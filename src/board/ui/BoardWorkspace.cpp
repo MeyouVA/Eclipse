@@ -11,10 +11,12 @@
 #include "actions/manager/ActionManager.h"
 
 #include <QAction>
+#include <QApplication>
 #include <QContextMenuEvent>
 #include <QDockWidget>
 #include <QKeyEvent>
 #include <QMouseEvent>
+#include <QPointer>
 #include <QStatusBar>
 #include <QTabWidget>
 
@@ -100,7 +102,15 @@ void BoardWindow::buildWorkspace()
     m_thumbnailDock->setWidget(m_thumbnails);
     addDockWidget(Qt::BottomDockWidgetArea, m_thumbnailDock);
     setCorner(Qt::BottomRightCorner, Qt::BottomDockWidgetArea);
-    connect(m_thumbnails, &BoardThumbnails::panelSelected, this, [this](int shot, int panel) { selectPanel(shot, panel); });
+    connect(m_thumbnails, &BoardThumbnails::panelSelected, this, [this](int shot, int panel) {
+        if (preparePanelNavigation(shot, panel)) {
+            selectPanel(shot, panel);
+        } else {
+            // Qt has already changed the shared item selection, but the Stage has not moved.
+            m_thumbnails->selectPanel(m_selected.first, m_selected.second);
+            m_outline->scrollTo(m_thumbnails->currentIndex());
+        }
+    });
     connect(m_thumbnails, &BoardThumbnails::panelContextRequested, this, &BoardWindow::showPanelContext);
     connect(m_thumbnails, &BoardThumbnails::panelDropped, this, &BoardWindow::dropPanel);
     connect(m_thumbnailDock, &QDockWidget::dockLocationChanged, m_thumbnails, [this](Qt::DockWidgetArea area) {
@@ -185,6 +195,31 @@ void BoardWindow::refreshWorkspace()
     selectPanel(shot, panel, false, false, followedOffset.has_value());
     if (m_cameraPreview)
         showPlaybackFrame(start + within);
+}
+
+bool BoardWindow::preparePanelNavigation(int shot, int panel)
+{
+    if (m_selected == qMakePair(shot, panel))
+        return true;
+    bool const draft = m_stage->canvas()->textEntryActive();
+    if (!m_document.panel(shot, panel)) {
+        if (draft)
+            statusBar()->showMessage(tr("This panel is no longer available. Stage text was kept."), 3000);
+        return false;
+    }
+    if (!draft)
+        return true;
+
+    QPointer<QWidget> const focus = QApplication::focusWidget();
+    if (!m_stage->commitTextForPanel(m_selected.first, m_selected.second)) {
+        statusBar()->showMessage(tr("Stage text was kept. Copy or cancel it before changing panels."), 3000);
+        return false;
+    }
+    // An explicit text commit normally focuses the Canvas. Keep the list or
+    // Timeline that initiated the move focused instead, when it is still live.
+    if (focus && focus->isVisible() && focus->isEnabled() && QApplication::focusWidget() != focus)
+        focus->setFocus(Qt::OtherFocusReason);
+    return true;
 }
 
 void BoardWindow::selectPanel(int shot, int panel, bool fit, bool syncTiming, bool keepLayer)

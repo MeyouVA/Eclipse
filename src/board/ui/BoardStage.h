@@ -5,6 +5,7 @@
 
 #include <QWidget>
 #include <QPair>
+#include <optional>
 
 class BoardDocument;
 class BoardCameraCanvas;
@@ -25,6 +26,7 @@ class BoardStage : public QWidget {
 public:
     explicit BoardStage(BoardDocument* document, QWidget* parent = nullptr);
     void showPanel(int shot, int panel, int layer, bool fit);
+    bool commitTextForPanel(int shot, int panel);
     void chooseLayer(int layer);
     void chooseTool(QString const& tool);
     void fit();
@@ -73,6 +75,13 @@ private:
     int m_layer = -1;
     int m_frame = 0;
     QPair<int, int> m_panel{-1, -1};
+    struct TextSource {
+        QPair<int, int> panel;
+        int layer;
+        quint64 scene;
+    };
+    std::optional<TextSource> m_textSource;
+    quint64 m_scratchScene = 0;
     bool m_loading = false;
     bool m_writing = false;
 };

@@ -199,7 +199,18 @@ void Canvas::beginText(QPointF widgetPos, QPointF layerPos, QString const& words
     connect(entry, &QPlainTextEdit::textChanged, entry, [entry] { entry->fit(160); });
     m_textEntry->installEventFilter(this);
     m_textEntry->show();
+    emit textEntryOpened();
     m_textEntry->setFocus();
+}
+
+bool Canvas::commitTextEntry()
+{
+    if (!m_textEntry)
+        return true;
+    if (!canEditDrawing())
+        return false;
+    endText(true);
+    return true;
 }
 
 void Canvas::endText(bool keep)

@@ -126,6 +126,9 @@ public:
     void paintPlane(QPainter& painter);
     void cancelPlaneInput();
     bool planeInputActive() const { return m_drag != DragNone || m_bending || m_polyActive; }
+    bool textEntryActive() const { return m_textEntry != nullptr; }
+    // Hosts may accept text while the current drawing is still bound. False leaves an uneditable entry intact.
+    bool commitTextEntry();
     // While playing, nothing but the frame itself is shown (no onion skin, no editing).
     void setPlaying(bool playing);
     bool showsPlanningControls() const { return !m_playing && (m_showControl || m_tx.controlPointsOnSelected); }
@@ -881,6 +884,7 @@ signals:
     // The textures there are to choose from have changed, or the one in hand has.
     void texturesChanged();
     void toolChanged(int tool);
+    void textEntryOpened();
     // Where the pointer is over the view, in the scene (pixels from its top left corner).
     void pointerMoved(QPointF scenePos);
     // The transform tool was pressed on the artwork of another layer.
