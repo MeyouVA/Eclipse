@@ -18,6 +18,7 @@ struct Entry {
 };
 
 ECLIPSE_BOARD_MODEL_API QString root();
+ECLIPSE_BOARD_MODEL_API bool isCachePath(QString const& path);
 ECLIPSE_BOARD_MODEL_API bool isPack(QString const& path);
 ECLIPSE_BOARD_MODEL_API Entry find(QString const& pack);
 ECLIPSE_BOARD_MODEL_API Entry forProject(QString const& projectFile);

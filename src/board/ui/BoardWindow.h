@@ -116,6 +116,9 @@ private:
     void rememberProjectPath();
     bool confirmDiscard(ProjectLeave& leave);
     bool validProjectLeave(ProjectLeave const& leave);
+    bool canSaveNewVersion() const;
+    static QString numberedVersionHint();
+    void updateNumberedVersionAction();
     void updateProjectState();
     void buildWorkspace();
     void buildViewMenus();

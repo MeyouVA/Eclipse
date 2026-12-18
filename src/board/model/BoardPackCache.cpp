@@ -74,6 +74,13 @@ bool writeMarker(QString const& folder, QString const& pack, QString const& proj
     return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.commit();
 }
 
+QString cacheRootPath()
+{
+    QString const set = qEnvironmentVariable("ECLIPSE_TOOLS_FOLDER");
+    QString const data = !set.isEmpty() ? set : QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/Eclipse");
+    return QDir(data).filePath(QStringLiteral("Board Pack Cache"));
+}
+
 bool insideRoot(QString const& path)
 {
     QString const base = QDir::cleanPath(QDir(BoardPackCache::root()).absolutePath()) + QLatin1Char('/');
@@ -83,11 +90,22 @@ bool insideRoot(QString const& path)
 
 QString BoardPackCache::root()
 {
-    QString const set = qEnvironmentVariable("ECLIPSE_TOOLS_FOLDER");
-    QString const data = !set.isEmpty() ? set : QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/Eclipse");
-    QString const folder = QDir(data).filePath(QStringLiteral("Board Pack Cache"));
+    QString const folder = cacheRootPath();
     QDir().mkpath(folder);
     return folder;
+}
+
+bool BoardPackCache::isCachePath(QString const& path)
+{
+    if (path.isEmpty())
+        return false;
+    QString const file = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+    auto within = [&file](QString const& folder) {
+        return !folder.isEmpty() && file.startsWith(QDir::cleanPath(folder) + QLatin1Char('/'), Qt::CaseInsensitive);
+    };
+    // This is a read-only check; unlike root(), it does not create a cache.
+    QFileInfo const cache(cacheRootPath());
+    return within(cache.absoluteFilePath()) || within(cache.canonicalFilePath());
 }
 
 bool BoardPackCache::isPack(QString const& path)

@@ -99,6 +99,15 @@ BoardWindow::BoardWindow(QWidget* parent) : QMainWindow(parent), m_actions(new A
     updateProjectState();
 }
 
+void BoardWindow::updateNumberedVersionAction()
+{
+    if (auto* action = m_actions->action(QStringLiteral("BoardSaveVersion"))) {
+        bool const allowed = canSaveNewVersion();
+        action->setEnabled(allowed);
+        action->setStatusTip(!allowed && !m_document.path().isEmpty() ? numberedVersionHint() : QString{});
+    }
+}
+
 void BoardWindow::updateProjectState()
 {
     if (m_workspacePreview && m_workspacePreview->projectPath != m_document.path())
@@ -109,11 +118,11 @@ void BoardWindow::updateProjectState()
         if (auto* action = m_actions->action(QLatin1String(id)))
             action->setEnabled(on);
     };
-    for (auto const* id : {"BoardSave", "BoardSaveAs", "BoardSaveVersion", "BoardPack", "BoardBackup",
+    for (auto const* id : {"BoardSave", "BoardSaveAs", "BoardPack", "BoardBackup",
                            "BoardClose", "BoardRefreshThumbnails", "BoardExtract", "BoardInsert", "BoardMerge"})
         enabled(id, loaded);
     enabled("BoardSettings", loaded);
-    enabled("BoardSaveVersion", loaded && m_document.packPath().isEmpty());
+    updateNumberedVersionAction();
     enabled("BoardConvertLegacy", m_document.isLegacyProject());
     enabled("BoardCleanArtwork", loaded && !m_document.isLegacyProject() && m_document.packPath().isEmpty());
     enabled("BoardRestoreAssets", loaded && !m_document.isLegacyProject() && m_document.packPath().isEmpty());

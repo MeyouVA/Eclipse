@@ -155,10 +155,26 @@ void BoardWindow::saveWithCopyChooser(CopyChooser chooser)
         dropPackCache(drop);
 }
 
+bool BoardWindow::canSaveNewVersion() const
+{
+    // Opening a pack loads an .ecb from the cache before its pack path is assigned.
+    return !m_document.path().isEmpty() && m_document.packPath().isEmpty() && !BoardPackCache::isCachePath(m_document.path());
+}
+
+QString BoardWindow::numberedVersionHint()
+{
+    return tr("Use Save As to choose an .ecb file outside the pack cache.");
+}
+
 void BoardWindow::saveNewVersion()
 {
     if (m_document.path().isEmpty())
         return;
+    if (!canSaveNewVersion()) {
+        updateNumberedVersionAction();
+        statusBar()->showMessage(numberedVersionHint(), 5500);
+        return;
+    }
     QFileInfo const source(m_document.path());
     QDir const folder = source.dir();
     QString base = source.completeBaseName();
