@@ -24,6 +24,7 @@ signals:
     void durationChanged(int shot, int panel, int frames);
 
 protected:
+    bool viewportEvent(QEvent* event) override;
     void paintEvent(QPaintEvent*) override;
     void resizeEvent(QResizeEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
@@ -39,6 +40,7 @@ private:
     int frameAt(double x, int gutter) const;
     int visibleFrames() const;
     void updateScrollBar();
+    void hidePanelToolTip();
     QVector<BoardSpan> m_spans;
     QStringList m_panelLabels;
     QVector<int> m_dissolves;
@@ -51,4 +53,5 @@ private:
     int m_resizeStart = 0;
     int m_resizeLength = 0;
     QPair<int, int> m_resizing{-1, -1};
+    QString m_panelToolTip;
 };

@@ -2,10 +2,12 @@
 #include "board/ui/BoardFrameNumbers.h"
 #include "board/model/BoardProject.h"
 
+#include <QHelpEvent>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QScrollBar>
+#include <QToolTip>
 #include <cmath>
 #include <limits>
 
@@ -26,7 +28,10 @@ BoardTimeline::BoardTimeline(QWidget* parent) : QAbstractScrollArea(parent)
     setMinimumHeight(125);
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
     setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    connect(horizontalScrollBar(), &QScrollBar::valueChanged, viewport(), qOverload<>(&QWidget::update));
+    connect(horizontalScrollBar(), &QScrollBar::valueChanged, this, [this] {
+        hidePanelToolTip();
+        viewport()->update();
+    });
 }
 
 void BoardTimeline::setOverviewRail(bool compact)
@@ -40,6 +45,7 @@ void BoardTimeline::setOverviewRail(bool compact)
 
 void BoardTimeline::setProject(BoardProject const& project)
 {
+    hidePanelToolTip();
     if (m_resizing.first >= 0) {
         m_resizing = {-1, -1};
         viewport()->unsetCursor();
@@ -101,6 +107,7 @@ void BoardTimeline::setFrame(int frame, bool follow)
 
 void BoardTimeline::zoom(int direction)
 {
+    hidePanelToolTip();
     m_scale = std::clamp(m_scale * (direction > 0 ? 1.5 : 1.0 / 1.5), 0.1, 30.0);
     updateScrollBar();
     setFrame(m_frame, true);
@@ -144,8 +151,49 @@ void BoardTimeline::updateScrollBar()
 
 void BoardTimeline::resizeEvent(QResizeEvent* event)
 {
+    hidePanelToolTip();
     QAbstractScrollArea::resizeEvent(event);
     updateScrollBar();
+}
+
+void BoardTimeline::hidePanelToolTip()
+{
+    if (!m_panelToolTip.isEmpty() && QToolTip::text() == m_panelToolTip)
+        QToolTip::hideText();
+    m_panelToolTip.clear();
+}
+
+bool BoardTimeline::viewportEvent(QEvent* event)
+{
+    if (event->type() == QEvent::ToolTip) {
+        auto const* help = static_cast<QHelpEvent const*>(event);
+        QPoint const pos = help->pos();
+        int const gutter = rulerGutter();
+        QRect const track(gutter, rulerHeight + 3, viewport()->width() - gutter, panelHeight - 6);
+        // The scrub action clamps empty space to the last frame; help must not do that.
+        if (m_resizing.first < 0 && track.contains(pos) && pos.x() < xAt(m_length, gutter)) {
+            if (auto const* span = spanAt(frameAt(pos.x(), gutter))) {
+                int const left = int(std::ceil(std::max(double(gutter), xAt(span->start, gutter))));
+                int const right = int(std::ceil(std::min(double(viewport()->width()),
+                    xAt(qint64(span->start) + span->length, gutter))));
+                QRect const panel(left, track.y(), right - left, track.height());
+                if (panel.contains(pos)) {
+                    QString const frames = span->length == 1 ? frameLabel(span->start)
+                        : tr("Frames %1\u2013%2 (%3 frames)").arg(BoardFrameNumbers::display(m_startFrame, span->start))
+                            .arg(BoardFrameNumbers::display(m_startFrame, qint64(span->start) + span->length - 1)).arg(span->length);
+                    m_panelToolTip = QStringLiteral("<qt>%1<br>%2</qt>")
+                        .arg(m_panelLabels[span - m_spans.constData()].toHtmlEscaped(), frames.toHtmlEscaped());
+                    QToolTip::showText(help->globalPos(), m_panelToolTip, viewport(), panel);
+                    return true;
+                }
+            }
+        }
+        hidePanelToolTip();
+    } else if (event->type() == QEvent::Leave || event->type() == QEvent::Hide || event->type() == QEvent::Move
+        || event->type() == QEvent::StyleChange || event->type() == QEvent::FontChange) {
+        hidePanelToolTip();
+    }
+    return QAbstractScrollArea::viewportEvent(event);
 }
 
 void BoardTimeline::paintEvent(QPaintEvent*)
