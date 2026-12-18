@@ -1215,23 +1215,25 @@
   <item id="DuplicateLayer" icon="timeline/duplicatelayer" text="Duplicate Selected Layers" responder="window" slot="onActionDuplicateLayer()"/>
   <item id="MergeLayers" icon="timeline/mergelayers" text="Merge Selected Layers" shortcut="shortcut.mergeLayers" responder="window" slot="onActionMergeLayers()"/>
   <item id="RenameLayer" icon="timeline/renamelayer" text="Rename Layer..." responder="window" slot="onActionRenameLayer()"/>
-  <item id="ColumnProperties" icon="timeline/columnprops" text="Column Properties..." responder="window" slot="onActionColumnProperties()"/>
-  <item id="ColumnEditor"/>
-  <item id="MoveLayerUp" icon="timeline/layerup" text="Move Layer Up" shortcut="shortcut.moveLayerUp" responder="window" slot="onActionMoveLayerUp()"/>
-  <item id="MoveLayerDown" icon="timeline/layerdown" text="Move Layer Down" shortcut="shortcut.moveLayerDown" responder="window" slot="onActionMoveLayerDown()"/>
-  <item id="AttachLayer"/>
-  <item id="DetachLayer"/>
-  <menu id="TimelineLinkLayer" text="Link Layer" responder="window" aboutToShowSlot="onShowLinkLayer(QMenu*)"/>
-  <menu id="TimelineUnlinkLayer" text="Unlink Layer" responder="window" aboutToShowSlot="onShowUnlinkLayer(QMenu*)"/>
-  <item id="LayerPrefixSuffix" icon="timeline/renamelayer" text="Add Prefix/Suffix..." responder="window" slot="onActionLayerPrefixSuffix()"/>
-  <menu id="TimelineSync" text="Clone and Sync">
-   <item id="CloneLayer"/>
-   <item id="CloneLayerTiming"/>
-   <separator/>
-   <item id="AddSyncedLayer"/>
-   <item id="SyncLayerWith"/>
-   <item id="UnsyncLayer" icon="timeline/syncwith" text="Unsync Layer" responder="window" slot="onActionUnsyncLayer()"/>
-   <item id="SelectSyncedLayers" icon="timeline/syncwith" text="Select Synced Layers" shortcut="shortcut.selectSyncedLayers" responder="window" slot="onActionSelectSyncedLayers()"/>
+  <menu id="TimelineLayerSetup" text="Layer Setup">
+   <item id="ColumnProperties" icon="timeline/columnprops" text="Column Properties..." responder="window" slot="onActionColumnProperties()"/>
+   <item id="ColumnEditor"/>
+   <item id="MoveLayerUp" icon="timeline/layerup" text="Move Layer Up" shortcut="shortcut.moveLayerUp" responder="window" slot="onActionMoveLayerUp()"/>
+   <item id="MoveLayerDown" icon="timeline/layerdown" text="Move Layer Down" shortcut="shortcut.moveLayerDown" responder="window" slot="onActionMoveLayerDown()"/>
+   <item id="AttachLayer"/>
+   <item id="DetachLayer"/>
+   <menu id="TimelineLinkLayer" text="Link Layer" responder="window" aboutToShowSlot="onShowLinkLayer(QMenu*)"/>
+   <menu id="TimelineUnlinkLayer" text="Unlink Layer" responder="window" aboutToShowSlot="onShowUnlinkLayer(QMenu*)"/>
+   <item id="LayerPrefixSuffix" icon="timeline/renamelayer" text="Add Prefix/Suffix..." responder="window" slot="onActionLayerPrefixSuffix()"/>
+   <menu id="TimelineSync" text="Clone and Sync">
+    <item id="CloneLayer"/>
+    <item id="CloneLayerTiming"/>
+    <separator/>
+    <item id="AddSyncedLayer"/>
+    <item id="SyncLayerWith"/>
+    <item id="UnsyncLayer" icon="timeline/syncwith" text="Unsync Layer" responder="window" slot="onActionUnsyncLayer()"/>
+    <item id="SelectSyncedLayers" icon="timeline/syncwith" text="Select Synced Layers" shortcut="shortcut.selectSyncedLayers" responder="window" slot="onActionSelectSyncedLayers()"/>
+   </menu>
   </menu>
   <menu id="TimelineSelect" text="Select">
    <item id="SelectParent"/>
@@ -1448,47 +1450,49 @@
    <item id="EaseBoth"/>
    <item id="EaseNone"/>
   </menu>
-  <item id="LayerProperties"/>
-  <item id="SetPropertiesManyLayers"/>
-  <item id="ClearPublishedAttributes"/>
-  <menu id="TimelineControllers" text="Controller">
-   <item id="ReassignTargetAttributes"/>
-   <item id="RemoveAttributeBinding"/>
-   <item id="RemoveAllAttributeBindings"/>
-   <separator/>
-   <item id="ApplyToController"/>
-   <item id="BakeControllerPositions"/>
-   <item id="BakeFromController"/>
-   <item id="BakeAllControllers"/>
-   <separator/>
-   <item id="CreateControllerTiming"/>
-   <item id="CreateControllerDrawings"/>
-   <item id="CreateControllerTimingAndDrawings"/>
-   <item id="ShowControllerSetup"/>
-  </menu>
-  <menu id="TimelineLipSync" text="Lip-Sync">
-   <item id="AutoLipSync"/>
-   <item id="LipSyncFromWords"/>
-   <item id="MapLipSync"/>
-   <menu id="TimelineMouthShape" text="Change Mouth Shape to">
-    <item id="MouthA"/>
-    <item id="MouthB"/>
-    <item id="MouthC"/>
-    <item id="MouthD"/>
-    <item id="MouthE"/>
-    <item id="MouthF"/>
-    <item id="MouthG"/>
-    <item id="MouthX"/>
+  <menu id="TimelineAdvancedAnimation" text="Advanced Animation">
+   <item id="LayerProperties"/>
+   <item id="SetPropertiesManyLayers"/>
+   <item id="ClearPublishedAttributes"/>
+   <menu id="TimelineControllers" text="Controller">
+    <item id="ReassignTargetAttributes"/>
+    <item id="RemoveAttributeBinding"/>
+    <item id="RemoveAllAttributeBindings"/>
+    <separator/>
+    <item id="ApplyToController"/>
+    <item id="BakeControllerPositions"/>
+    <item id="BakeFromController"/>
+    <item id="BakeAllControllers"/>
+    <separator/>
+    <item id="CreateControllerTiming"/>
+    <item id="CreateControllerDrawings"/>
+    <item id="CreateControllerTimingAndDrawings"/>
+    <item id="ShowControllerSetup"/>
    </menu>
-   <item id="ClearLipSync"/>
-  </menu>
-  <menu id="TimelineMorphing" text="Morphing">
-   <item id="CreateMorphing"/>
-   <item id="DeleteMorphing"/>
-   <item id="MorphingEase"/>
-   <item id="ConvertMorphing"/>
-   <item id="InsertMorphKey"/>
-   <item id="ReplaceMorphLength"/>
+   <menu id="TimelineLipSync" text="Lip-Sync">
+    <item id="AutoLipSync"/>
+    <item id="LipSyncFromWords"/>
+    <item id="MapLipSync"/>
+    <menu id="TimelineMouthShape" text="Change Mouth Shape to">
+     <item id="MouthA"/>
+     <item id="MouthB"/>
+     <item id="MouthC"/>
+     <item id="MouthD"/>
+     <item id="MouthE"/>
+     <item id="MouthF"/>
+     <item id="MouthG"/>
+     <item id="MouthX"/>
+    </menu>
+    <item id="ClearLipSync"/>
+   </menu>
+   <menu id="TimelineMorphing" text="Morphing">
+    <item id="CreateMorphing"/>
+    <item id="DeleteMorphing"/>
+    <item id="MorphingEase"/>
+    <item id="ConvertMorphing"/>
+    <item id="InsertMorphKey"/>
+    <item id="ReplaceMorphLength"/>
+   </menu>
   </menu>
   <separator/>
   <item id="ShowWaveforms" icon="timeline/waveforms" text="Show Sound Waveforms" checkable="true" checked="true" responder="window" slot="onActionToggleWaveforms(bool)"/>
