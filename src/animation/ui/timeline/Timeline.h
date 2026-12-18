@@ -184,6 +184,8 @@ public:
     void setCellWidth(int width);
     // The frames playback runs between (both shown on the ruler).
     void setPlayRange(int start, int stop);
+    // An explicit frame jump reveals the playhead even when the frame is already current.
+    void goToFrame(int frame);
 
 public slots:
     // Clamps to the scene and emits currentCellChanged when something changed.
@@ -245,6 +247,7 @@ private:
     void paintThumbnails(QPainter& p, TimelinePaintSpace const& space, int layer, int y, int rowHeight);
     void onDocumentChanged();
     void updateScrollBars();
+    void revealCurrentFrame();
     void rebuildRows();
     // Row 0 is the front layer, i.e. the last one of the scene.  -1 for a layer folded away.
     int layerOfRow(int row) const;

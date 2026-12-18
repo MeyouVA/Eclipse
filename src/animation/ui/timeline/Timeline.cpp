@@ -442,6 +442,14 @@ void Timeline::setShowWaveforms(bool on)
     viewport()->update();
 }
 
+void Timeline::goToFrame(int frame)
+{
+    if (frame == m_frame)
+        revealCurrentFrame();
+    else
+        setCurrentFrame(frame);
+}
+
 void Timeline::setCurrentCell(int layer, int frame)
 {
     Scene const& scene = m_document->scene();
@@ -466,17 +474,20 @@ void Timeline::setCurrentCell(int layer, int frame)
         emit selectionChanged();
     }
 
-    // Keep the current frame in view.
-    int const x = frame * m_cellWidth;
+    revealCurrentFrame();
+    viewport()->update();
+    emit currentCellChanged(m_layer, m_frame);
+}
+
+void Timeline::revealCurrentFrame()
+{
+    int const x = m_frame * m_cellWidth;
     int const visible = std::max(1, viewport()->width() - headerWidth());
     QScrollBar* const h = horizontalScrollBar();
     if (x < h->value())
         h->setValue(x);
     else if (x + m_cellWidth > h->value() + visible)
         h->setValue(x + m_cellWidth - visible);
-
-    viewport()->update();
-    emit currentCellChanged(m_layer, m_frame);
 }
 
 void Timeline::onDocumentChanged()

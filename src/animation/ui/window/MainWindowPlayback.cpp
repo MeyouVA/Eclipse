@@ -302,7 +302,7 @@ void MainWindow::onActionGotoFrame()
     bool ok = false;
     int const target = QInputDialog::getInt(this, tr("Go to Frame"), tr("Frame:"), frame() + 1, 1, m_document->scene().frameCount(), 1, &ok);
     if (ok)
-        m_timeline->setCurrentFrame(target - 1);
+        m_timeline->goToFrame(target - 1);
 }
 
 void MainWindow::stepFrame(int delta)
