@@ -2,6 +2,7 @@
 #include "board/ui/BoardFrameNumbers.h"
 #include "board/model/BoardProject.h"
 
+#include <QCursor>
 #include <QHelpEvent>
 #include <QKeyEvent>
 #include <QMouseEvent>
@@ -25,11 +26,13 @@ BoardTimeline::BoardTimeline(QWidget* parent) : QAbstractScrollArea(parent)
     setAccessibleName(tr("Timeline"));
     setToolTip(tr("Click or drag to scrub. Drag the right edge of a panel to change its duration."));
     setFocusPolicy(Qt::StrongFocus);
+    viewport()->setMouseTracking(true);
     setMinimumHeight(125);
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
     setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     connect(horizontalScrollBar(), &QScrollBar::valueChanged, this, [this] {
         hidePanelToolTip();
+        updateResizeCursor(m_resizeHover);
         viewport()->update();
     });
 }
@@ -48,7 +51,7 @@ void BoardTimeline::setProject(BoardProject const& project)
     hidePanelToolTip();
     if (m_resizing.first >= 0) {
         m_resizing = {-1, -1};
-        viewport()->unsetCursor();
+        m_resizeHover = {-1, -1};
     }
     m_spans = project.spans();
     m_cameraKeys.clear();
@@ -71,6 +74,7 @@ void BoardTimeline::setProject(BoardProject const& project)
     m_frame = std::clamp(m_frame, 0, std::max(0, m_length - 1));
     updateFrameDescription();
     updateScrollBar();
+    updateResizeCursor(m_resizeHover);
     viewport()->update();
 }
 
@@ -111,6 +115,7 @@ void BoardTimeline::zoom(int direction)
     m_scale = std::clamp(m_scale * (direction > 0 ? 1.5 : 1.0 / 1.5), 0.1, 30.0);
     updateScrollBar();
     setFrame(m_frame, true);
+    updateResizeCursor(m_resizeHover);
 }
 
 QString BoardTimeline::frameLabel(int frame) const { return tr("Frame %1").arg(BoardFrameNumbers::display(m_startFrame, frame)); }
@@ -154,6 +159,7 @@ void BoardTimeline::resizeEvent(QResizeEvent* event)
     hidePanelToolTip();
     QAbstractScrollArea::resizeEvent(event);
     updateScrollBar();
+    updateResizeCursor(m_resizeHover);
 }
 
 void BoardTimeline::hidePanelToolTip()
@@ -192,6 +198,7 @@ bool BoardTimeline::viewportEvent(QEvent* event)
     } else if (event->type() == QEvent::Leave || event->type() == QEvent::Hide || event->type() == QEvent::Move
         || event->type() == QEvent::StyleChange || event->type() == QEvent::FontChange) {
         hidePanelToolTip();
+        updateResizeCursor({-1, -1});
     }
     return QAbstractScrollArea::viewportEvent(event);
 }
@@ -271,27 +278,48 @@ void BoardTimeline::paintEvent(QPaintEvent*)
     }
 }
 
+BoardSpan const* BoardTimeline::resizeEdgeAt(QPointF pos, int gutter) const
+{
+    if (pos.x() < gutter || pos.y() < rulerHeight || pos.y() >= rulerHeight + panelHeight)
+        return nullptr;
+    auto const* span = spanAt(frameAt(pos.x(), gutter));
+    return span && m_scale * span->length >= 12 && std::abs(xAt(span->start + span->length, gutter) - pos.x()) <= 6
+        ? span : nullptr;
+}
+
+void BoardTimeline::updateResizeCursor(QPointF pos)
+{
+    m_resizeHover = pos;
+    bool const resize = m_resizing.first >= 0 || (viewport()->isEnabled() && QRectF(viewport()->rect()).contains(pos)
+        && resizeEdgeAt(pos, rulerGutter()));
+    bool const showing = viewport()->testAttribute(Qt::WA_SetCursor) && viewport()->cursor().shape() == Qt::SizeHorCursor;
+    if (resize && !showing)
+        viewport()->setCursor(Qt::SizeHorCursor);
+    else if (!resize && showing)
+        viewport()->unsetCursor();
+}
+
 void BoardTimeline::mousePressEvent(QMouseEvent* event)
 {
     int const gutter = rulerGutter();
     if (event->button() != Qt::LeftButton || m_length == 0 || event->position().x() < gutter)
         return;
     int const frame = frameAt(event->position().x(), gutter);
-    if (auto const* span = spanAt(frame); span && event->position().y() >= rulerHeight
-        && event->position().y() < rulerHeight + panelHeight && m_scale * span->length >= 12
-        && std::abs(xAt(span->start + span->length, gutter) - event->position().x()) <= 6) {
+    if (auto const* span = resizeEdgeAt(event->position(), gutter)) {
         m_resizing = {span->shot, span->panel};
         m_resizeStart = span->start;
         m_resizeLength = span->length;
-        viewport()->setCursor(Qt::SizeHorCursor);
     }
+    updateResizeCursor({-1, -1});
     emit seek(frame);
 }
 
 void BoardTimeline::mouseMoveEvent(QMouseEvent* event)
 {
-    if (!(event->buttons() & Qt::LeftButton))
+    if (!(event->buttons() & Qt::LeftButton)) {
+        updateResizeCursor(event->buttons() == Qt::NoButton ? event->position() : QPointF(-1, -1));
         return;
+    }
     int const gutter = rulerGutter();
     if (m_resizing.first >= 0) {
         double const edge = horizontalScrollBar()->value() + (event->position().x() - gutter) / m_scale;
@@ -307,10 +335,11 @@ void BoardTimeline::mouseReleaseEvent(QMouseEvent* event)
     if (event->button() == Qt::LeftButton && m_resizing.first >= 0) {
         auto const [shot, panel] = m_resizing;
         m_resizing = {-1, -1};
-        viewport()->unsetCursor();
         emit durationChanged(shot, panel, m_resizeLength);
         viewport()->update();
     }
+    if (event->button() == Qt::LeftButton)
+        updateResizeCursor(event->buttons() == Qt::NoButton ? event->position() : QPointF(-1, -1));
 }
 
 void BoardTimeline::keyPressEvent(QKeyEvent* event)

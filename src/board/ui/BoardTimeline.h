@@ -41,6 +41,8 @@ private:
     int visibleFrames() const;
     void updateScrollBar();
     void hidePanelToolTip();
+    BoardSpan const* resizeEdgeAt(QPointF pos, int gutter) const;
+    void updateResizeCursor(QPointF pos);
     QVector<BoardSpan> m_spans;
     QStringList m_panelLabels;
     QVector<int> m_dissolves;
@@ -54,4 +56,5 @@ private:
     int m_resizeLength = 0;
     QPair<int, int> m_resizing{-1, -1};
     QString m_panelToolTip;
+    QPointF m_resizeHover{-1, -1};
 };
