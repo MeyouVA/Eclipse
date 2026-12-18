@@ -130,8 +130,11 @@ private:
     void applyPreferences();
     int defaultPanelFrames(double fps) const;
     void refreshWorkspace();
-    void selectPanel(int shot, int panel, bool fit = false, bool syncTiming = true);
+    void selectPanel(int shot, int panel, bool fit = false, bool syncTiming = true, bool keepLayer = false);
     void updatePanelActions();
+    bool canMoveCurrentPanel(int direction) const;
+    void moveCurrentPanel(int direction);
+    void dismissPanelMoveMenus();
     void dropPanel(int sourceShot, int sourcePanel, int targetShot, int targetPanel, bool after, bool wholeScene);
     void buildTimeline();
     void showPlaybackFrame(int frame);
@@ -189,4 +192,5 @@ private:
     bool m_compactHorizontalHeader = false;
     QString m_workspace = QStringLiteral("horizontal");
     QPair<int, int> m_selected{-1, -1};
+    std::optional<int> m_panelReorderOffset;
 };

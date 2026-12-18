@@ -151,11 +151,11 @@ BoardLayers::BoardLayers(BoardDocument* document, QWidget* parent)
     updateActions();
 }
 
-int BoardLayers::showPanel(int shot, int panel)
+int BoardLayers::showPanel(int shot, int panel, bool keepLayer)
 {
     if (m_writingFlags && m_shot == shot && m_panel == panel)
         return row();
-    int const previous = m_shot == shot && m_panel == panel ? std::max(0, row()) : 0;
+    int const previous = keepLayer || (m_shot == shot && m_panel == panel) ? std::max(0, row()) : 0;
     m_shot = shot;
     m_panel = panel;
     QSignalBlocker const block(m_list);

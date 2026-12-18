@@ -24,6 +24,7 @@ public:
     explicit BoardCaptions(BoardDocument* document, QWidget* parent = nullptr);
     void showPanel(int shot, int panel);
     void commitFocusedPanelEdit();
+    bool hasUncommittedPanelEdit() const;
 
     struct PendingPanelEdit {
         int shot;

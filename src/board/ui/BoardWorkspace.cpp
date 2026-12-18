@@ -15,6 +15,8 @@
 #include <QStatusBar>
 #include <QTabWidget>
 
+#include <utility>
+
 void BoardWindow::buildWorkspace()
 {
     setDockOptions(AnimatedDocks | AllowNestedDocks | AllowTabbedDocks | GroupedDragging);
@@ -85,6 +87,8 @@ void BoardWindow::buildWorkspace()
 
 void BoardWindow::refreshWorkspace()
 {
+    dismissPanelMoveMenus();
+    auto const followedOffset = std::exchange(m_panelReorderOffset, std::nullopt);
     m_playback->stop();
     if (m_captions->writingCaption())
         return;
@@ -94,7 +98,7 @@ void BoardWindow::refreshWorkspace()
         return;
     }
     int const previousStart = m_timeline->panelStart(m_selected.first, m_selected.second);
-    int const offset = previousStart < 0 ? 0 : m_timeline->frame() - previousStart;
+    int const offset = followedOffset.value_or(previousStart < 0 ? 0 : m_timeline->frame() - previousStart);
     m_stage->hidePreview();
     m_timeline->setProject(m_document.project());
     m_playback->setLength(m_timeline->length());
@@ -110,13 +114,15 @@ void BoardWindow::refreshWorkspace()
     int const within = std::clamp(offset, 0, shots[shot].panels[panel].length - 1);
     m_playback->seek(start + within, false);
     m_timeline->setFrame(start + within, true);
-    selectPanel(shot, panel, false, false);
+    selectPanel(shot, panel, false, false, followedOffset.has_value());
     if (m_cameraPreview)
         showPlaybackFrame(start + within);
 }
 
-void BoardWindow::selectPanel(int shot, int panel, bool fit, bool syncTiming)
+void BoardWindow::selectPanel(int shot, int panel, bool fit, bool syncTiming, bool keepLayer)
 {
+    if (m_selected != qMakePair(shot, panel))
+        dismissPanelMoveMenus();
     if (syncTiming) {
         int const frame = std::max(0, m_timeline->panelStart(shot, panel));
         m_playback->seek(frame, false);
@@ -124,7 +130,7 @@ void BoardWindow::selectPanel(int shot, int panel, bool fit, bool syncTiming)
         m_stage->hidePreview();
     }
     m_selected = {shot, panel};
-    int const layer = m_layers->showPanel(shot, panel);
+    int const layer = m_layers->showPanel(shot, panel, keepLayer);
     m_library->setPanel(shot, panel, layer);
     m_stage->showPanel(shot, panel, layer, fit);
     int const start = m_timeline->panelStart(shot, panel);

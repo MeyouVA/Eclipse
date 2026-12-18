@@ -373,7 +373,8 @@ void BoardWindow::buildViewMenus()
         }
     };
     m_thumbnailDock->setTitleBarWidget(new BoardDockTitle(m_thumbnailDock, [addActions](QMenu* menu) {
-        addActions(menu, {"BoardNewPanel", "BoardNewScene", "BoardDuplicatePanel", "BoardRemovePanel", nullptr, "BoardRefreshThumbnails"});
+        addActions(menu, {"BoardNewPanel", "BoardNewScene", "BoardDuplicatePanel",
+                          "BoardMovePanelEarlier", "BoardMovePanelLater", "BoardRemovePanel", nullptr, "BoardRefreshThumbnails"});
     }));
     m_layerDock->setTitleBarWidget(new BoardDockTitle(m_layerDock, [this](QMenu* menu) { m_layers->populateMenu(menu); }));
     m_objectsDock->setTitleBarWidget(new BoardDockTitle(m_objectsDock, [this](QMenu* menu) { m_objects->populateMenu(menu); }));

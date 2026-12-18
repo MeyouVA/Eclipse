@@ -176,6 +176,15 @@ void BoardCaptions::commitFocusedPanelEdit()
     }
 }
 
+bool BoardCaptions::hasUncommittedPanelEdit() const
+{
+    auto const* current = m_document->panel(m_shot, m_panel);
+    return current && ((m_duration->editor()->isModified()
+            && (!m_duration->hasAcceptableInput() || m_duration->inputValue() != current->length))
+        || (!m_panelField->isReadOnly() && m_panelField->isModified()
+            && m_panelField->text().trimmed() != current->name));
+}
+
 std::optional<BoardCaptions::PendingPanelEdit> BoardCaptions::pendingPanelEdit() const
 {
     auto const* current = m_document->panel(m_shot, m_panel);

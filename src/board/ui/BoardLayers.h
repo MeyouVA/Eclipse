@@ -13,7 +13,7 @@ class BoardLayers : public QWidget {
     Q_OBJECT
 public:
     explicit BoardLayers(BoardDocument* document, QWidget* parent = nullptr);
-    int showPanel(int shot, int panel);
+    int showPanel(int shot, int panel, bool keepLayer = false);
     void refreshSelectedPreview();
     void populateMenu(QMenu* menu);
 

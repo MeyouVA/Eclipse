@@ -94,6 +94,8 @@ void BoardWindow::updatePlaybackActions()
     auto enabled = [this](char const* id, bool on) { setTransportEnabled(*m_actions, id, on); };
     enabled("BoardPlay", active);
     enabled("BoardStop", playing);
+    enabled("BoardMovePanelEarlier", canMoveCurrentPanel(-1));
+    enabled("BoardMovePanelLater", canMoveCurrentPanel(1));
     enabled("BoardFirstFrame", active);
     enabled("BoardLastFrame", active);
     updateTransportSteps(*m_actions, *m_timeline, playing);
