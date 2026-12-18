@@ -4,6 +4,8 @@
 #include "actions/manager/ActionManager.h"
 #include "actions/theme/Theme.h"
 
+#include <QApplication>
+#include <QCursor>
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
@@ -11,9 +13,32 @@
 #include <QMessageBox>
 #include <QSignalBlocker>
 #include <QToolBar>
+#include <QToolTip>
 #include <QVBoxLayout>
 
 #include <algorithm>
+
+namespace {
+
+QString libraryItemType(BoardLayer const& item)
+{
+    return item.kind == BoardLayer::Kind::Bitmap ? BoardLibrary::tr("Bitmap layer") : BoardLibrary::tr("Vector layer");
+}
+
+QString libraryItemHelp(BoardLayer const& item, QString const& type)
+{
+    return QStringLiteral("<qt><span style=\"white-space:pre-wrap\">%1</span><br>%2</qt>")
+        .arg(item.name.toHtmlEscaped(), type.toHtmlEscaped());
+}
+
+void dismissLibraryHelp(QWidget const& owner, QString const& text)
+{
+    if (!text.isEmpty() && QToolTip::isVisible() && QToolTip::text() == text
+        && QApplication::widgetAt(QCursor::pos()) == &owner)
+        QToolTip::hideText();
+}
+
+}  // namespace
 
 BoardLibrary::BoardLibrary(BoardDocument* document, QWidget* parent)
     : QWidget(parent), m_document(document), m_list(new QListWidget(this)), m_preview(new QLabel(this))
@@ -77,6 +102,11 @@ void BoardLibrary::refreshItems()
         updateActions();
         return;
     }
+    if (QToolTip::isVisible()) {
+        auto* const view = m_list->viewport();
+        if (auto const* hovered = m_list->itemAt(view->mapFromGlobal(QCursor::pos())))
+            dismissLibraryHelp(*view, hovered->toolTip());
+    }
     m_projectSize = projectSize;
     m_items = project.library;
     QSignalBlocker const block(m_list);
@@ -84,7 +114,9 @@ void BoardLibrary::refreshItems()
     m_list->clear();
     for (auto const& item : std::as_const(m_items)) {
         auto* entry = new QListWidgetItem(item.name, m_list);
-        entry->setToolTip(item.kind == BoardLayer::Kind::Bitmap ? tr("Bitmap layer") : tr("Vector layer"));
+        QString const type = libraryItemType(item);
+        entry->setToolTip(libraryItemHelp(item, type));
+        entry->setData(Qt::AccessibleDescriptionRole, type);
     }
     m_list->setCurrentRow(std::clamp(row, 0, std::max(0, m_list->count() - 1)));
     refreshSelection();
@@ -93,13 +125,24 @@ void BoardLibrary::refreshItems()
 void BoardLibrary::refreshSelection()
 {
     updateActions();
+    QString const previousHelp = m_preview->toolTip();
     int const row = m_list->currentRow();
     if (row >= 0) {
         QSize const preview = m_projectSize.scaled(QSize(192, 108), Qt::KeepAspectRatio).expandedTo(QSize(1, 1));
-        m_preview->setPixmap(boardLayerPreview(m_document->project(), m_items.at(row), preview));
+        auto const& item = m_items.at(row);
+        QString const type = libraryItemType(item);
+        m_preview->setPixmap(boardLayerPreview(m_document->project(), item, preview));
+        m_preview->setToolTip(libraryItemHelp(item, type));
+        m_preview->setAccessibleName(tr("Selected Library item preview"));
+        m_preview->setAccessibleDescription(item.name + u'\n' + type);
     } else {
+        m_preview->setToolTip({});
+        m_preview->setAccessibleName({});
+        m_preview->setAccessibleDescription({});
         m_preview->setText(tr("Import an image or add the current layer to reuse it in other panels."));
     }
+    if (previousHelp != m_preview->toolTip())
+        dismissLibraryHelp(*m_preview, previousHelp);
 }
 
 void BoardLibrary::updateActions()
