@@ -50,6 +50,7 @@ public:
     bool removeShot(int shot);
     bool addPanel(int shot, int frames, int after = -1);
     bool removePanel(int shot, int panel);
+    bool canSetPanelLength(int shot, int panel, int frames) const;
     bool setPanelLength(int shot, int panel, int frames);
     bool setDissolve(int shot, int frames);
     bool setCameraKey(int shot, int panel, int frame, BoardCameraPose const& pose);

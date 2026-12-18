@@ -10,6 +10,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QSignalBlocker>
 #include <QStatusBar>
 #include <QTimer>
 
@@ -130,10 +131,37 @@ void BoardWindow::closeProject()
 
 bool BoardWindow::confirmDiscard()
 {
-    if (m_document.undoStack()->isClean())
+    bool const clean = m_document.undoStack()->isClean();
+    auto const draft = clean ? m_captions->pendingPanelEdit() : std::nullopt;
+    if (clean && !draft)
         return true;
+
+    bool stale = false;
+    QObject confirmation;
+    std::optional<QSignalBlocker> pauseEditor;
+    if (draft) {
+        // Moving focus into the question must not accept the edit before the answer.
+        pauseEditor.emplace(draft->editor);
+        connect(&m_document, &BoardDocument::projectChanged, &confirmation, [&stale] { stale = true; });
+    }
     auto const choice = QMessageBox::warning(this, tr("Eclipse Storyboard"), tr("Save changes to the current project?"),
         QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
+    pauseEditor.reset();
+    if (draft) {
+        if (stale)
+            return false;
+        if (choice == QMessageBox::Save) {
+            bool const accepted = draft->frames ? m_document.setPanelLength(draft->shot, draft->panel, *draft->frames)
+                : m_document.setPanelName(draft->shot, draft->panel, draft->text);
+            return accepted && saveChanges();
+        }
+        if (choice == QMessageBox::Discard) {
+            m_captions->discardPanelEdit(*draft);
+            return true;
+        }
+        m_captions->resumePanelEdit(*draft);
+        return false;
+    }
     return choice == QMessageBox::Discard || (choice == QMessageBox::Save && saveChanges());
 }
 

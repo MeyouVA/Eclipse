@@ -247,13 +247,17 @@ bool BoardDocument::removePanel(int shot, int panel)
     return true;
 }
 
+bool BoardDocument::canSetPanelLength(int shot, int panel, int frames) const
+{
+    auto const* current = this->panel(shot, panel);
+    return current && frames != current->length && fitsFrames(frames, current->length);
+}
+
 bool BoardDocument::setPanelLength(int shot, int panel, int frames)
 {
-    if (!hasPanel(shot, panel))
+    if (!canSetPanelLength(shot, panel, frames))
         return false;
     int const previous = m_project.shots[shot].panels[panel].length;
-    if (frames == previous || !fitsFrames(frames, previous))
-        return false;
     auto next = m_project;
     auto& edited = next.shots[shot].panels[panel];
     if (frames < previous)

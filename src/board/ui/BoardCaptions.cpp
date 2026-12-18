@@ -7,6 +7,7 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QFrame>
+#include <QFocusEvent>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QInputDialog>
@@ -27,9 +28,41 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
+class BoardPanelDurationSpinBox final : public QSpinBox {
+public:
+    using QSpinBox::QSpinBox;
+    int inputValue() const { return valueFromText(text()); }
+    QLineEdit* editor() const { return lineEdit(); }
+};
+
+class BoardPanelNameEdit final : public QLineEdit {
+public:
+    explicit BoardPanelNameEdit(QWidget* parent) : QLineEdit(parent)
+    {
+        connect(this, &QLineEdit::editingFinished, this, [this] { m_resumed = false; });
+    }
+    void setResumedDraft(bool resumed) { m_resumed = resumed; }
+
+protected:
+    void focusOutEvent(QFocusEvent* event) override
+    {
+        QLineEdit::focusOutEvent(event);
+        auto const* popup = QApplication::activePopupWidget();
+        bool const ownMenu = event->reason() == Qt::PopupFocusReason && popup && popup->parentWidget() == this;
+        // Qt cleared its own editing flag when the close question first took focus.
+        if (m_resumed && !signalsBlocked() && !ownMenu) {
+            m_resumed = false;
+            emit editingFinished();
+        }
+    }
+
+private:
+    bool m_resumed = false;
+};
+
 BoardCaptions::BoardCaptions(BoardDocument* document, QWidget* parent)
-    : QWidget(parent), m_document(document), m_sceneField(new QLineEdit(this)), m_panelField(new QLineEdit(this)),
-      m_duration(new QSpinBox(this)), m_scroll(new QScrollArea(this)), m_durationHint(new QLabel(this)),
+    : QWidget(parent), m_document(document), m_sceneField(new QLineEdit(this)), m_panelField(new BoardPanelNameEdit(this)),
+      m_duration(new BoardPanelDurationSpinBox(this)), m_scroll(new QScrollArea(this)), m_durationHint(new QLabel(this)),
       m_selectionInfo(new QLabel(this)), m_soundtrack(new QToolBar(this))
 {
     m_sceneField->setReadOnly(true);
@@ -140,6 +173,61 @@ void BoardCaptions::commitFocusedPanelEdit()
             else
                 m_panelField->setSelection(anchor, cursor - anchor);
         }
+    }
+}
+
+std::optional<BoardCaptions::PendingPanelEdit> BoardCaptions::pendingPanelEdit() const
+{
+    auto const* current = m_document->panel(m_shot, m_panel);
+    if (!current)
+        return std::nullopt;
+    QWidget* editor = nullptr;
+    QLineEdit* line = nullptr;
+    std::optional<int> frames;
+    if (m_duration->hasFocus() && m_duration->hasAcceptableInput()) {
+        int const proposed = m_duration->inputValue();
+        if (!m_document->canSetPanelLength(m_shot, m_panel, proposed))
+            return std::nullopt;
+        frames = proposed;
+        editor = m_duration;
+        line = m_duration->editor();
+    } else if (m_panelField->hasFocus() && !m_panelField->isReadOnly() && m_panelField->isModified()
+        && m_panelField->text().trimmed() != current->name) {
+        editor = line = m_panelField;
+    } else {
+        return std::nullopt;
+    }
+    int const caret = line->cursorPosition();
+    int const start = line->selectionStart();
+    int const anchor = start < 0 ? caret : caret == start ? line->selectionEnd() : start;
+    return PendingPanelEdit{m_shot, m_panel, editor, line, line->text(), caret, anchor, frames};
+}
+
+void BoardCaptions::resumePanelEdit(PendingPanelEdit const& edit)
+{
+    if (edit.shot != m_shot || edit.panel != m_panel || !edit.editor->isVisible())
+        return;
+    edit.editor->setFocus(Qt::OtherFocusReason);
+    if (edit.line->text() != edit.text)
+        edit.line->setText(edit.text);
+    edit.line->setModified(true);
+    if (edit.line == m_panelField)
+        m_panelField->setResumedDraft(true);
+    if (edit.anchor == edit.caret)
+        edit.line->setCursorPosition(edit.caret);
+    else
+        edit.line->setSelection(edit.anchor, edit.caret - edit.anchor);
+}
+
+void BoardCaptions::discardPanelEdit(PendingPanelEdit const& edit)
+{
+    if (edit.shot != m_shot || edit.panel != m_panel)
+        return;
+    if (edit.frames) {
+        if (auto const* current = m_document->panel(m_shot, m_panel))
+            m_duration->setValue(current->length);
+    } else {
+        updatePanelLabel();
     }
 }
 
@@ -271,6 +359,7 @@ void BoardCaptions::clearMatchHighlight()
 
 void BoardCaptions::updatePanelLabel()
 {
+    m_panelField->setResumedDraft(false);
     auto const* panel = m_document->panel(m_shot, m_panel);
     if (!panel) {
         m_panelField->setReadOnly(true);

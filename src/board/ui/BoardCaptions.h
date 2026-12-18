@@ -3,13 +3,16 @@
 #include <QWidget>
 #include <QStringList>
 #include <QVector>
+#include <optional>
 
 class BoardDocument;
+class BoardPanelDurationSpinBox;
+class BoardPanelNameEdit;
 class QAction;
 class QLabel;
 class QLineEdit;
 class QPlainTextEdit;
-class QSpinBox;
+
 class QScrollArea;
 class QFormLayout;
 class QVBoxLayout;
@@ -21,6 +24,20 @@ public:
     explicit BoardCaptions(BoardDocument* document, QWidget* parent = nullptr);
     void showPanel(int shot, int panel);
     void commitFocusedPanelEdit();
+
+    struct PendingPanelEdit {
+        int shot;
+        int panel;
+        QWidget* editor;
+        QLineEdit* line;
+        QString text;
+        int caret;
+        int anchor;
+        std::optional<int> frames;
+    };
+    std::optional<PendingPanelEdit> pendingPanelEdit() const;
+    void resumePanelEdit(PendingPanelEdit const& edit);
+    void discardPanelEdit(PendingPanelEdit const& edit);
     void setCustomPanelNames(bool enabled);
     bool compactHeader() const;
     void setCompactHeader(bool compact);
@@ -42,8 +59,8 @@ private:
     void storeText(QPlainTextEdit* editor, QString const& field);
     BoardDocument* m_document;
     QLineEdit* m_sceneField;
-    QLineEdit* m_panelField;
-    QSpinBox* m_duration;
+    BoardPanelNameEdit* m_panelField;
+    BoardPanelDurationSpinBox* m_duration;
     QScrollArea* m_scroll;
     QLabel* m_durationHint;
     QLabel* m_selectionInfo;
