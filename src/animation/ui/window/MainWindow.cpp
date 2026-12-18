@@ -97,6 +97,25 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     });
     connect(m_timeline, &Timeline::contextMenuRequested, this, [this](QPoint const& globalPos) {
         if (QMenu* const menu = m_actions->createMenu(QStringLiteral("menu.timeline"), this)) {
+            QAction* const playback = m_actions->action(QStringLiteral("PlayToggle"));
+            auto const canUseSpan = [this, playback] {
+                return !(playback && playback->isChecked()) && !m_playTimer.isActive() && m_timeline->hasContiguousDrawingCellSpan();
+            };
+            if (canUseSpan()) {
+                auto* const action = new QAction(tr("Set Playback Range to Selected Cells"), menu);
+                action->setObjectName(QStringLiteral("SetPlaybackRangeToSelectedCells"));
+                menu->insertAction(menu->insertSeparator(menu->actions().value(0)), action);
+
+                auto const refresh = [action, canUseSpan] { action->setEnabled(canUseSpan()); };
+                connect(m_timeline, &Timeline::selectionChanged, action, refresh);
+                connect(m_document, &Document::changed, action, refresh);
+                if (playback)
+                    connect(playback, &QAction::toggled, action, refresh);
+                connect(action, &QAction::triggered, this, [this, canUseSpan] {
+                    if (canUseSpan())
+                        setPlayRange(m_timeline->selectionFirstFrame(), m_timeline->selectionLastFrame());
+                });
+            }
             menu->setAttribute(Qt::WA_DeleteOnClose);
             menu->popup(globalPos);
         }

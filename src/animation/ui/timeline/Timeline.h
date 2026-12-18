@@ -106,6 +106,7 @@ public:
     int selectionFirstFrame() const;
     int selectionLastFrame() const;
     bool hasRange() const { return m_extentRow >= 0; }
+    bool hasContiguousDrawingCellSpan() const;
     // Selects from the current cell to this one.
     void extendSelection(int layer, int frame);
     // A layer picked on its own with Ctrl, besides the block: in or out.

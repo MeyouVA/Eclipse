@@ -111,6 +111,24 @@ int Timeline::selectionLastFrame() const
     return m_extentRow < 0 ? m_frame : std::max(m_frame, m_extentFrame);
 }
 
+bool Timeline::hasContiguousDrawingCellSpan() const
+{
+    int const anchorRow = rowOfLayer(m_layer);
+    if (anchorRow < 0 || m_extentRow < 0 || m_extentRow >= m_rows.size() || isParamRow(m_extentRow) || !m_extraLayers.isEmpty())
+        return false;
+
+    Scene const& scene = m_document->scene();
+    int const first = selectionFirstFrame(), last = selectionLastFrame();
+    if (first < 0 || first >= last || last >= scene.frameCount())
+        return false;
+
+    // Blank drawing cells still specify time. Separate layer picks and non-drawing rows do not.
+    for (int row = std::min(anchorRow, m_extentRow); row <= std::max(anchorRow, m_extentRow); ++row)
+        if (!isParamRow(row) && !scene.layers[m_rows[row]].holdsDrawings())
+            return false;
+    return true;
+}
+
 void Timeline::extendSelection(int layer, int frame)
 {
     int const row = rowOfLayer(layer);
