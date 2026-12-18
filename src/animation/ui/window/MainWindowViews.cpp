@@ -786,10 +786,11 @@ void MainWindow::createCameraView()
         // How the view shows the frame (the view modes at the foot of the Camera view).
         QComboBox* const mode = new QComboBox(status);
         mode->setObjectName(QStringLiteral("ViewMode"));
+        mode->setAccessibleName(tr("Camera display mode"));
         mode->addItems({tr("Normal View"), tr("Render View"), tr("Matte View"), tr("Depth View")});
         mode->setToolTip(tr("Normal: the frame as you work on it.  Render: as it will be rendered.\n"
                             "Matte: white where the frame is painted, black where it is clear.  Depth: each layer as light as it is near the camera."));
-        mode->setFocusPolicy(Qt::NoFocus);
+        mode->setFocusPolicy(Qt::TabFocus);
         // The Render View's own controls: render the frame again, Auto Render, and the preview resolution.
         QWidget* const renderControls = new QWidget(status);
         renderControls->setObjectName(QStringLiteral("RenderViewControls"));
