@@ -1,4 +1,5 @@
 #include "board/ui/BoardThumbnails.h"
+#include "board/ui/BoardFrameNumbers.h"
 #include "board/ui/BoardStage.h"
 #include "board/model/BoardDocument.h"
 #include "actions/manager/ActionManager.h"
@@ -17,6 +18,7 @@
 #include <QStyle>
 #include <QSignalBlocker>
 #include <QStyledItemDelegate>
+#include <QTextDocument>
 #include <cmath>
 
 namespace {
@@ -117,7 +119,9 @@ public:
         beginResetModel();
         m_rows.clear();
         m_icons.clear();
-        auto const& shots = m_document->project().shots;
+        auto const& project = m_document->project();
+        m_spans = project.spans();
+        auto const& shots = project.shots;
         for (int s = 0; s < shots.size(); ++s)
             for (int p = 0; p < shots[s].panels.size(); ++p)
                 m_rows.push_back({s, p});
@@ -190,7 +194,13 @@ public:
             return BoardThumbnails::tr("%1 · %2 · %3f").arg(shot.name, label).arg(panelData.length);
         }
         if (role == Qt::ToolTipRole) {
-            QString tooltip = BoardThumbnails::tr("Scene %1, Panel %2 (%3 frames)").arg(shot.name).arg(p + 1).arg(panelData.length);
+            QString tooltip = BoardThumbnails::tr("Scene %1, Panel %2 (%3 frames)")
+                .arg(shot.name, QString::number(p + 1), QString::number(panelData.length));
+            auto const& span = m_spans[index.row()];
+            qint64 const first = BoardFrameNumbers::display(project.startFrame, span.start);
+            qint64 const last = BoardFrameNumbers::display(project.startFrame, qint64(span.start) + span.length - 1);
+            tooltip += QLatin1Char('\n') + (span.length == 1 ? BoardThumbnails::tr("Frame %1").arg(first)
+                                                            : BoardThumbnails::tr("Frames %1\u2013%2").arg(first).arg(last));
             if (!panelName.isEmpty())
                 tooltip += QLatin1Char('\n') + BoardThumbnails::tr("Panel name: %1").arg(panelName);
             if (!shot.sequence.isEmpty())
@@ -199,7 +209,13 @@ public:
                 tooltip += QLatin1Char('\n') + BoardThumbnails::tr("Act %1").arg(shot.act);
             if (shot.namesLocked)
                 tooltip += QLatin1Char('\n') + BoardThumbnails::tr("Scene and panel names are locked.");
-            return tooltip + QLatin1Char('\n') + BoardThumbnails::tr("Drag to move a panel. Shift-drag to move the scene.");
+            tooltip += QLatin1Char('\n') + BoardThumbnails::tr("Drag to move a panel. Shift-drag to move the scene.");
+            // A scene or panel is allowed to contain characters that look like HTML.
+            if (Qt::mightBeRichText(tooltip)) {
+                QString const escaped = tooltip.toHtmlEscaped().replace(QLatin1Char('\n'), QStringLiteral("<br>"));
+                return QStringLiteral("<qt><span style=\"white-space: pre-wrap;\">%1</span></qt>").arg(escaped);
+            }
+            return tooltip;
         }
         if (role != Qt::DecorationRole)
             return {};
@@ -228,6 +244,7 @@ public:
 private:
     BoardDocument* m_document;
     QVector<QPair<int, int>> m_rows;
+    QVector<BoardSpan> m_spans;
     mutable QCache<int, QIcon> m_icons{128};
 };
 
