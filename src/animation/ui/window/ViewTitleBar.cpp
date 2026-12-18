@@ -11,12 +11,14 @@
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QKeyEvent>
+#include <QKeySequence>
 #include <QMainWindow>
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPointer>
 #include <QSet>
 #include <QSettings>
+#include <QStyleOptionToolButton>
 #include <QTextBoundaryFinder>
 
 #include <tuple>
@@ -355,9 +357,29 @@ int readableTabWidth(QToolButton const& button, int preferred)
 // Selection follows the active view, not repeated presses on its button.
 class ViewTabButton final : public QToolButton {
 public:
-    using QToolButton::QToolButton;
+    ViewTabButton(QWidget* parent, bool literalLabel) : QToolButton(parent), m_literalLabel(literalLabel) {}
+    QSize sizeHint() const override
+    {
+        QSize size = QToolButton::sizeHint();
+        QString const label = text();
+        if (m_literalLabel && label.contains(u'&')) {
+            // Qt measures the raw label as a mnemonic; reserve the width of its literal glyphs.
+            QFontMetrics const metrics = fontMetrics();
+            size.rwidth() += metrics.size(Qt::TextSingleLine, label).width()
+                - metrics.size(Qt::TextShowMnemonic | Qt::TextSingleLine, label).width();
+        }
+        return size;
+    }
 protected:
+    void initStyleOption(QStyleOptionToolButton* option) const override
+    {
+        QToolButton::initStyleOption(option);
+        if (m_literalLabel)
+            option->text.replace(u'&', QStringLiteral("&&"));
+    }
     void nextCheckState() override {}
+private:
+    bool const m_literalLabel;
 };
 }
 
@@ -457,7 +479,7 @@ void ViewTitleBar::setContextWidget(QWidget* widget)
 
 QToolButton* ViewTitleBar::makeTab()
 {
-    auto* const b = new ViewTabButton(this);
+    auto* const b = new ViewTabButton(this, m_dock != nullptr);
     b->setObjectName(QStringLiteral("ViewTab"));
     b->setCheckable(true);
     b->setFixedHeight(23);
@@ -494,6 +516,8 @@ void ViewTitleBar::refresh()
             m_tabs->insertWidget(index, b);
         }
         b->setText(title);
+        if (dock && !b->shortcut().isEmpty())
+            b->setShortcut(QKeySequence());
         b->setProperty("current", active);
         if (active && !b->isChecked())
             newTabStop = b;
