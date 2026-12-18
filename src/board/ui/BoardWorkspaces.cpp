@@ -91,6 +91,14 @@ void BoardWindow::buildWorkspaceToolbar(QToolBar* toolbar)
     addFold("BoardCollapseBottom", "BoardWorkspaceRestoreBottomPanels", tr("Restore Bottom Panels"), &m_collapsedBottom);
     add(panels, {"BoardStageFocus", nullptr, "BoardCaptionsShow", "BoardStoryboardShow", "BoardLibraryShow", "BoardToolPropertiesShow"});
 
+    // Bringing a panel forward is separate from toggling its visibility.
+    auto* const focus = workspace->addMenu(tr("Focus Panel"));
+    add(focus, {"BoardThumbnailsShow", "BoardLayersShow", "BoardObjectsShow"});
+    auto* const inspector = focus->addAction(tr("Show Inspector (current page)"));
+    inspector->setObjectName(QStringLiteral("BoardWorkspaceInspectorShow"));
+    connect(inspector, &QAction::triggered, this, [this] { showBoardView(QStringLiteral("inspector")); });
+    add(focus, {"BoardTimelineShow"});
+
     // A native action participates in toolbar overflow. Keep it after the
     // customizable commands, whose relative order and settings are unchanged.
     toolbar->addAction(workspace->menuAction());
