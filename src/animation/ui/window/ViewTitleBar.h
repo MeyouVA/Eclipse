@@ -54,7 +54,7 @@ signals:
 
 public:
     // The view's menu: its own commands, then floating, docking, renaming and closing.
-    void fillViewMenu(QMenu& menu);
+    QMenu* fillViewMenu(QMenu& menu);
 
 private:
     void build();

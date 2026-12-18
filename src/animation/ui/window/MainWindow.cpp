@@ -1,7 +1,7 @@
 // Eclipse - the main window: how it is put together and how its parts are wired to each other.
 #include "animation/ui/window/MainWindow.h"
 #include "animation/ui/window/ElidedLabel.h"
-#include "animation/ui/window/TimelinePopup.h"
+#include "animation/ui/window/WorkAreaPopup.h"
 #include "model/geometry/Deform.h"
 
 #include <QApplication>
@@ -117,7 +117,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
                         setPlayRange(m_timeline->selectionFirstFrame(), m_timeline->selectionLastFrame());
                 });
             }
-            timeline_popup::fitToWorkArea(*menu, globalPos);
+            work_area_popup::fitToWorkArea(*menu, globalPos, QStringLiteral("TimelineContextPopup"));
             menu->setAttribute(Qt::WA_DeleteOnClose);
             menu->popup(globalPos);
         }

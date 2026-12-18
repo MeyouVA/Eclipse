@@ -1,5 +1,5 @@
 #include "animation/ui/window/ViewTitleBar.h"
-#include "animation/ui/window/TimelinePopup.h"
+#include "animation/ui/window/WorkAreaPopup.h"
 
 #include <algorithm>
 
@@ -844,18 +844,25 @@ QStringList ViewTitleBar::viewMenuEntries()
 void ViewTitleBar::showViewMenu()
 {
     QMenu menu(this);
-    fillViewMenu(menu);
+    QMenu* const commandOwner = fillViewMenu(menu);
     QPoint const anchor = m_menu->mapToGlobal(QPoint(0, m_menu->height()));
     if (isTimelineDock(m_dock))
-        timeline_popup::fitToWorkArea(menu, anchor,
-            menu.findChild<QMenu*>(timelineCommandOwner, Qt::FindDirectChildrenOnly));
+        work_area_popup::fitToWorkArea(menu, anchor, QStringLiteral("TimelineContextPopup"), commandOwner);
+    else if (objectName() == QLatin1String("CameraTitleBar")) {
+        // Keep the copied command carrier from covering the interactive Options menu.
+        if (commandOwner)
+            commandOwner->hide();
+        work_area_popup::fitToWorkArea(menu, anchor, QStringLiteral("CameraOptionsPopup"), nullptr,
+                                      work_area_popup::Overflow::UnreachableCommand);
+    }
     menu.exec(anchor);
 }
 
-void ViewTitleBar::fillViewMenu(QMenu& menu)
+QMenu* ViewTitleBar::fillViewMenu(QMenu& menu)
 {
     // The view's own commands first.
-    if (QMenu* const own = m_makeMenu ? m_makeMenu() : nullptr) {
+    QMenu* const own = m_makeMenu ? m_makeMenu() : nullptr;
+    if (own) {
         own->setParent(&menu);      // it goes when this menu goes; its commands stay alive until then
         if (isTimelineDock(m_dock))
             own->setObjectName(timelineCommandOwner);
@@ -904,4 +911,5 @@ void ViewTitleBar::fillViewMenu(QMenu& menu)
         });
         connect(menu.addAction(tr("Close View")), &QAction::triggered, this, &ViewTitleBar::closeRequested);
     }
+    return own;
 }
