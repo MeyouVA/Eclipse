@@ -10,12 +10,18 @@
 #include "actions/manager/ActionManager.h"
 
 #include <QAction>
+#include <QContextMenuEvent>
 #include <QDockWidget>
+#include <QKeyEvent>
 #include <QListView>
 #include <QMenu>
+#include <QPointer>
+#include <QTabBar>
 #include <QTabWidget>
 #include <QTimer>
 #include <QToolBar>
+
+#include <initializer_list>
 
 namespace {
 void focusInside(QWidget* target)
@@ -37,6 +43,149 @@ struct ViewDock {
 };
 constexpr ViewDock viewDocks[]{{"thumbnails", "BoardViewThumbnails"}, {"layers", "BoardViewLayers"}, {"objects", "BoardViewObjects"},
                                {"inspector", "BoardViewInspector"}, {"timeline", "BoardViewTimeline"}};
+
+class BoardDockTabContext final : public QObject {
+public:
+    BoardDockTabContext(QMainWindow* window, std::initializer_list<QDockWidget*> docks)
+        : QObject(window), m_window(window)
+    {
+        for (auto* dock : docks)
+            m_docks << dock;
+        m_window->installEventFilter(this);
+        watchBarsSoon();
+    }
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        if (watched == m_window) {
+            if (event->type() == QEvent::ChildAdded || event->type() == QEvent::Show)
+                watchBarsSoon();
+            return false;
+        }
+        auto* const tabs = qobject_cast<QTabBar*>(watched);
+        if (!tabs || tabs->parentWidget() != m_window || !tabs->isVisible())
+            return false;
+
+        QPoint anchor;
+        int index = -1;
+        if (event->type() == QEvent::ContextMenu) {
+            auto const* context = static_cast<QContextMenuEvent*>(event);
+            if (context->reason() == QContextMenuEvent::Mouse && !tabs->childAt(context->pos())) {
+                index = tabs->tabAt(context->pos());
+                anchor = context->globalPos();
+            } else if (context->reason() == QContextMenuEvent::Keyboard && tabs->hasFocus()) {
+                index = tabs->currentIndex();
+                anchor = keyboardAnchor(*tabs);
+            }
+        } else if (event->type() == QEvent::KeyPress && tabs->hasFocus()) {
+            auto const* key = static_cast<QKeyEvent*>(event);
+            if ((key->key() == Qt::Key_Menu && key->modifiers() == Qt::NoModifier)
+                || (key->key() == Qt::Key_F10 && key->modifiers() == Qt::ShiftModifier)) {
+                index = tabs->currentIndex();
+                anchor = keyboardAnchor(*tabs);
+            }
+        }
+        if (index < 0)
+            return false;
+        auto const docks = liveGroup(*tabs);
+        if (index >= docks.size())
+            return false;
+        showMenu(tabs, docks, index, anchor);
+        event->accept();
+        return true;
+    }
+
+private:
+    void watchBarsSoon()
+    {
+        if (m_pending)
+            return;
+        m_pending = true;
+        // ChildAdded can arrive before Qt has finished constructing its tab bar.
+        QTimer::singleShot(0, this, [this] {
+            m_pending = false;
+            for (auto* tabs : m_window->findChildren<QTabBar*>(QString(), Qt::FindDirectChildrenOnly))
+                tabs->installEventFilter(this);
+        });
+    }
+
+    QList<QDockWidget*> liveGroup(QTabBar const& tabs) const
+    {
+        if (tabs.parentWidget() != m_window || !tabs.isVisible() || tabs.count() < 2)
+            return {};
+        // Dock tabs are direct children; Inspector pages are not. Match all
+        // displayed labels to one unambiguous live dock group without relying
+        // on Qt's internal tab names, indices or tabData representation.
+        QList<QDockWidget*> matched;
+        for (int i = 0; i < tabs.count(); ++i) {
+            QDockWidget* match = nullptr;
+            for (auto const& dock : m_docks) {
+                if (!dock || dock->isHidden() || dock->isFloating() || dock->windowTitle() != tabs.tabText(i))
+                    continue;
+                if (match)
+                    return {};
+                match = dock;
+            }
+            if (!match || matched.contains(match))
+                return {};
+            matched << match;
+        }
+        auto const peers = m_window->tabifiedDockWidgets(matched.first());
+        for (auto* dock : matched)
+            if (dock != matched.first() && !peers.contains(dock))
+                return {};
+        for (auto* peer : peers)
+            if (!peer->isHidden() && !peer->isFloating() && !matched.contains(peer))
+                return {};
+        return matched;
+    }
+
+    static QPoint keyboardAnchor(QTabBar const& tabs)
+    {
+        auto const rect = tabs.tabRect(tabs.currentIndex()).intersected(tabs.rect());
+        return tabs.mapToGlobal(rect.bottomLeft() + QPoint(0, 1));
+    }
+
+    void showMenu(QTabBar* tabs, QList<QDockWidget*> const& docks, int index, QPoint const& anchor)
+    {
+        auto* const dock = docks.at(index);
+        auto* const menu = new QMenu(tabs);
+        menu->setAttribute(Qt::WA_DeleteOnClose);
+        menu->setObjectName(QStringLiteral("BoardDockTabMenu"));
+        menu->setAccessibleName(BoardWindow::tr("%1 tab options").arg(dock->windowTitle()));
+        auto* const heading = menu->addAction(QString(dock->windowTitle()).replace(u'&', QStringLiteral("&&")));
+        heading->setEnabled(false);
+        menu->addSeparator();
+        auto const [floating, close] = BoardDockTitle::addDockActions(*menu, *dock);
+        floating->setEnabled(dock->features().testFlag(QDockWidget::DockWidgetFloatable));
+        close->setEnabled(dock->features().testFlag(QDockWidget::DockWidgetClosable));
+
+        auto const isCurrent = [this, tab = QPointer<QTabBar>(tabs), docks] {
+            return tab && liveGroup(*tab) == docks;
+        };
+        connect(floating, &QAction::triggered, dock, [dock, tabs, docks, isCurrent] {
+            if (!isCurrent() || !dock->features().testFlag(QDockWidget::DockWidgetFloatable))
+                return;
+            QPointer<QDockWidget> const previous = docks.value(tabs->currentIndex());
+            // Qt parks inactive dock widgets away from the window. Raise the
+            // target for the native Float operation, then retain the old front.
+            dock->raise();
+            dock->setFloating(true);
+            if (previous && previous != dock && !previous->isHidden() && !previous->isFloating())
+                previous->raise();
+        });
+        connect(close, &QAction::triggered, dock, [dock, isCurrent] {
+            if (isCurrent() && dock->features().testFlag(QDockWidget::DockWidgetClosable))
+                dock->close();
+        });
+        menu->popup(anchor);
+    }
+
+    QMainWindow* const m_window;
+    QList<QPointer<QDockWidget>> m_docks;
+    bool m_pending = false;
+};
 }
 
 QDockWidget* BoardWindow::dockFor(QString const& view) const
@@ -98,6 +247,7 @@ void BoardWindow::buildViewMenus()
             }
         });
     }
+    new BoardDockTabContext(this, {m_thumbnailDock, m_layerDock, m_objectsDock, m_captionDock, m_timelineDock});
     auto action = [this](char const* id) { return m_actions->action(QLatin1String(id)); };
     m_stage->setViewActions({action("BoardFitStage"), action("BoardCameraGuide"), action("BoardCameraPreview"),
         action("BoardStageZoomOut"), action("BoardStageZoomIn"), action("BoardStageRotateCCW"), action("BoardStageRotateCW"),

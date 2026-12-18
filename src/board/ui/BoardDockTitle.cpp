@@ -43,6 +43,15 @@ BoardDockTitle::BoardDockTitle(QDockWidget* dock, std::function<void(QMenu*)> fi
     updateTitle(dock->windowTitle());
 }
 
+BoardDockTitle::DockActions BoardDockTitle::addDockActions(QMenu& menu, QDockWidget const& dock)
+{
+    QAction* floating = menu.addAction(dock.isFloating() ? tr("Dock View") : tr("Float View"));
+    floating->setObjectName(QStringLiteral("BoardDockFloat"));
+    QAction* close = menu.addAction(tr("Close View"));
+    close->setObjectName(QStringLiteral("BoardDockCloseView"));
+    return {floating, close};
+}
+
 void BoardDockTitle::rebuildMenu()
 {
     m_menu->clear();
@@ -51,11 +60,8 @@ void BoardDockTitle::rebuildMenu()
         if (!m_menu->isEmpty())
             m_menu->addSeparator();
     }
-    QAction* floating = m_menu->addAction(m_dock->isFloating() ? tr("Dock View") : tr("Float View"));
-    floating->setObjectName(QStringLiteral("BoardDockFloat"));
+    auto const [floating, close] = addDockActions(*m_menu, *m_dock);
     connect(floating, &QAction::triggered, m_dock, [dock = m_dock] { dock->setFloating(!dock->isFloating()); });
-    QAction* close = m_menu->addAction(tr("Close View"));
-    close->setObjectName(QStringLiteral("BoardDockCloseView"));
     connect(close, &QAction::triggered, m_dock, &QDockWidget::close);
 }
 

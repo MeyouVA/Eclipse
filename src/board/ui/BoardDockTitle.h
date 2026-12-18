@@ -3,6 +3,7 @@
 #include <QWidget>
 #include <functional>
 
+class QAction;
 class QDockWidget;
 class QLabel;
 class QMenu;
@@ -15,6 +16,12 @@ public:
     explicit BoardDockTitle(QDockWidget* dock, std::function<void(QMenu*)> fillMenu = {});
     QToolButton* menuButton() const { return m_menuButton; }
     QMenu* menu() const { return m_menu; }
+
+    struct DockActions {
+        QAction* floating;
+        QAction* close;
+    };
+    static DockActions addDockActions(QMenu& menu, QDockWidget const& dock);
 
 protected:
     void mouseDoubleClickEvent(QMouseEvent* event) override;
