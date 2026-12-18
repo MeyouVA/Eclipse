@@ -7,6 +7,7 @@
 #include <QFileInfo>
 #include <QMenu>
 #include <QMessageBox>
+#include <QScreen>
 #include <QStatusBar>
 
 #include <algorithm>
@@ -114,6 +115,16 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
                 connect(action, &QAction::triggered, this, [this, canUseSpan] {
                     if (canUseSpan())
                         setPlayRange(m_timeline->selectionFirstFrame(), m_timeline->selectionLastFrame());
+                });
+            }
+            if (QScreen const* const screen = QGuiApplication::screenAt(globalPos)) {
+                int const workWidth = screen->availableGeometry().width();
+                connect(menu, &QMenu::aboutToShow, menu, [menu, workWidth] {
+                    // Qt has chosen the popup's screen by now. Avoid clipping whole columns.
+                    if (menu->sizeHint().width() > workWidth) {
+                        menu->setObjectName(QStringLiteral("TimelineContextPopup"));
+                        menu->setStyleSheet(QStringLiteral("QMenu#TimelineContextPopup { menu-scrollable: 1; }"));
+                    }
                 });
             }
             menu->setAttribute(Qt::WA_DeleteOnClose);
