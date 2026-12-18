@@ -15,6 +15,7 @@
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPointer>
+#include <QSet>
 #include <QSettings>
 #include <QTextBoundaryFinder>
 
@@ -84,7 +85,140 @@ void appendDockActions(QMenu& menu, ViewTitleBar& owner, QDockWidget& dock, Dock
     QObject::connect(close, &QAction::triggered, &dock, &QDockWidget::close);
 }
 
-void showDockTabMenu(ViewTitleBar& owner, QDockWidget& dock, QPoint anchor)
+// Use the same native operation for the destination's Add View and the source's Move.
+void transferDockTab(QMainWindow& window, QDockWidget& destination, QDockWidget& source)
+{
+    source.setFloating(false);
+    window.tabifyDockWidget(&destination, &source);
+    source.show();
+    source.raise();
+}
+
+struct TabPlace {
+    QPointer<QDockWidget> dock;
+    QList<QPointer<QDockWidget>> peers;
+    Qt::DockWidgetArea area = Qt::NoDockWidgetArea;
+    bool floating = false;
+};
+
+TabPlace tabPlace(QMainWindow const& window, QDockWidget& dock)
+{
+    TabPlace place;
+    place.dock = &dock;
+    place.area = window.dockWidgetArea(&dock);
+    place.floating = dock.isFloating();
+    for (QDockWidget* const peer : window.tabifiedDockWidgets(&dock))
+        place.peers << peer;
+    return place;
+}
+
+bool sameTabPlace(QMainWindow const& window, TabPlace const& place)
+{
+    if (!place.dock || place.dock->parentWidget() != &window || place.dock->isFloating() != place.floating
+        || window.dockWidgetArea(place.dock) != place.area)
+        return false;
+    auto const peers = window.tabifiedDockWidgets(place.dock);
+    return peers.size() == place.peers.size() && std::all_of(place.peers.cbegin(), place.peers.cend(),
+        [&peers](QPointer<QDockWidget> const& p) { return p && peers.contains(p); });
+}
+
+bool canMoveTab(QMainWindow const& window, QDockWidget& source)
+{
+    return source.parentWidget() == &window && source.isVisible()
+        && source.features().testFlag(QDockWidget::DockWidgetMovable)
+        && (source.isFloating() || window.dockWidgetArea(&source) != Qt::NoDockWidgetArea);
+}
+
+bool isMoveDestination(QMainWindow const& window, QDockWidget& source, QDockWidget& destination)
+{
+    auto const area = window.dockWidgetArea(&destination);
+    return &source != &destination && destination.parentWidget() == &window && destination.isVisible()
+        && !destination.isFloating() && !destination.visibleRegion().isEmpty() && area != Qt::NoDockWidgetArea
+        && source.allowedAreas().testFlag(area) && !window.tabifiedDockWidgets(&destination).contains(&source)
+        && !window.tabifiedDockWidgets(&source).contains(&destination);
+}
+
+QString dockAreaName(Qt::DockWidgetArea area)
+{
+    switch (area) {
+    case Qt::LeftDockWidgetArea: return ViewTitleBar::tr("Left");
+    case Qt::RightDockWidgetArea: return ViewTitleBar::tr("Right");
+    case Qt::TopDockWidgetArea: return ViewTitleBar::tr("Top");
+    case Qt::BottomDockWidgetArea: return ViewTitleBar::tr("Bottom");
+    default: return {};
+    }
+}
+
+void appendMoveGroups(QMenu& menu, QMainWindow& window, QList<QDockWidget*> const& panels, QDockWidget& source)
+{
+    if (!panels.contains(&source) || !canMoveTab(window, source))
+        return;
+    QList<TabPlace> destinations;
+    QSet<QDockWidget*> grouped;
+    for (QDockWidget* const dock : panels) {
+        if (grouped.contains(dock) || !isMoveDestination(window, source, *dock))
+            continue;
+        auto const place = tabPlace(window, *dock);
+        // A standard tab can share a dock with a special host, such as the Camera.
+        // That is not an ordinary panel destination, even when the standard tab is in front.
+        if (std::any_of(place.peers.cbegin(), place.peers.cend(),
+                        [&panels](QPointer<QDockWidget> const& peer) { return !panels.contains(peer); }))
+            continue;
+        grouped.insert(dock);
+        for (auto const& peer : place.peers)
+            grouped.insert(peer);
+        destinations << place;
+    }
+    if (destinations.isEmpty())
+        return;
+    std::stable_sort(destinations.begin(), destinations.end(),
+                     [](TabPlace const& a, TabPlace const& b) { return a.area < b.area; });
+
+    auto* const choices = new QMenu(ViewTitleBar::tr("Move to Tab Group"), &menu);
+    choices->setObjectName(QStringLiteral("ViewMoveTabGroupMenu"));
+    QAction* before = nullptr;
+    for (QAction* const a : menu.actions())
+        if (a->objectName() == QLatin1String("ViewRenameTab")) {
+            before = a;
+            break;
+        }
+    menu.insertMenu(before, choices)->setObjectName(QStringLiteral("ViewMoveTabGroup"));
+
+    auto labelFor = [](TabPlace const& place) {
+        return ViewTitleBar::tr("%1 (%2)").arg(place.dock->windowTitle(), dockAreaName(place.area));
+    };
+    QHash<QString, int> occurrences;
+    for (auto const& place : std::as_const(destinations))
+        ++occurrences[labelFor(place)];
+    QSet<QString> labels;
+    TabPlace const sourceBefore = tabPlace(window, source);
+    int position = 0;
+    for (auto const& destination : std::as_const(destinations)) {
+        ++position;
+        QString label = labelFor(destination);
+        if (occurrences.value(label) > 1) {
+            QString const detail = destination.dock->property("defaultPanelTitle").toString();
+            if (!detail.isEmpty())
+                label = ViewTitleBar::tr("%1 (%2, %3)").arg(destination.dock->windowTitle(), dockAreaName(destination.area), detail);
+            if (detail.isEmpty() || labels.contains(label))
+                label = ViewTitleBar::tr("%1, group %2").arg(label).arg(position);
+        }
+        labels.insert(label);
+        label.replace(QLatin1Char('&'), QStringLiteral("&&"));
+        QAction* const action = choices->addAction(label);
+        action->setObjectName(QStringLiteral("ViewMoveTarget_") + destination.dock->objectName());
+        QObject::connect(action, &QAction::triggered, choices,
+                         [main = QPointer<QMainWindow>(&window), sourceBefore, destination] {
+            if (!main || !sameTabPlace(*main, sourceBefore) || !sameTabPlace(*main, destination)
+                || !canMoveTab(*main, *sourceBefore.dock) || !isMoveDestination(*main, *sourceBefore.dock, *destination.dock))
+                return;
+            transferDockTab(*main, *destination.dock, *sourceBefore.dock);
+        });
+    }
+}
+
+void showDockTabMenu(ViewTitleBar& owner, QDockWidget& dock, QPoint anchor,
+                     QMainWindow& window, QList<QDockWidget*> const& panels)
 {
     QMenu menu(&owner);
     menu.setObjectName(QStringLiteral("ViewTabContextMenu"));
@@ -96,6 +230,7 @@ void showDockTabMenu(ViewTitleBar& owner, QDockWidget& dock, QPoint anchor)
     heading->setEnabled(false);
     menu.addSeparator();
     appendDockActions(menu, owner, dock, DockMenuScope::Tab);
+    appendMoveGroups(menu, window, panels, dock);
     menu.exec(anchor);
 }
 
@@ -479,7 +614,7 @@ void ViewTitleBar::showTabPicker()
     QAction* const picked = menu.exec(m_tabOverflow->mapToGlobal(QPoint(0, m_tabOverflow->height())));
     if (QDockWidget* const dock = menu.contextDock()) {
         if (m_tabDocks.contains(dock) && !dock->isHidden())
-            showDockTabMenu(*this, *dock, menu.contextAnchor());
+            showDockTabMenu(*this, *dock, menu.contextAnchor(), *m_window, *m_all);
     } else if (QDockWidget* const chosen = menu.dockFor(picked)) {
         chooseTab(m_tabDocks.indexOf(chosen), focus);
     }
@@ -529,7 +664,7 @@ bool ViewTitleBar::eventFilter(QObject* watched, QEvent* event)
             QPoint const anchor = context->reason() == QContextMenuEvent::Mouse ? context->globalPos()
                                                                                : button->mapToGlobal(QPoint(0, button->height()));
             event->accept();
-            showDockTabMenu(*this, *dock, anchor);
+            showDockTabMenu(*this, *dock, anchor, *m_window, *m_all);
             return true;
         }
         if (keyEvent) {
@@ -537,7 +672,7 @@ bool ViewTitleBar::eventFilter(QObject* watched, QEvent* event)
             if (dockContextKey(*key)) {
                 event->accept();
                 if (event->type() == QEvent::KeyPress && !key->isAutoRepeat())
-                    showDockTabMenu(*this, *dock, button->mapToGlobal(QPoint(0, button->height())));
+                    showDockTabMenu(*this, *dock, button->mapToGlobal(QPoint(0, button->height())), *m_window, *m_all);
                 return true;
             }
         }
@@ -592,10 +727,7 @@ void ViewTitleBar::showAddMenu()
         if (d == m_dock || (together.contains(d) && !d->isHidden()))
             continue;
         connect(menu.addAction(d->windowTitle()), &QAction::triggered, this, [this, d] {
-            d->setFloating(false);
-            m_window->tabifyDockWidget(m_dock, d);
-            d->show();
-            d->raise();
+            transferDockTab(*m_window, *m_dock, *d);
         });
     }
     if (menu.isEmpty())
