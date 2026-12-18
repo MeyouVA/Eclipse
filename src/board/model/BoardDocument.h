@@ -94,6 +94,10 @@ public:
     static constexpr qsizetype captionCsvLimit = 32 * 1024 * 1024;
     int updateCaptionsFromCsv(QByteArray const& bytes, QString* error = nullptr);
     int replaceCaptionText(QString const& find, QString const& replacement, Qt::CaseSensitivity sensitivity, QString* error = nullptr);
+    enum class CaptionReplaceMode { Apply, ValidateOnly };
+    // ValidateOnly returns the same prospective count/error without changing the document or its history.
+    int replaceCaptionText(QString const& find, QString const& replacement, Qt::CaseSensitivity sensitivity,
+                           CaptionReplaceMode mode, QString* error);
     bool addCaptionField(QString const& field);
     bool removeCaptionField(QString const& field);
     bool duplicateShot(int shot);

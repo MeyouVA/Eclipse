@@ -195,10 +195,16 @@ void BoardWindow::findInCaptions()
     connect(replace, &QPushButton::clicked, dialog, [this, dialog, query, replacement, status, sensitivity, panelsOnly] {
         if (panelsOnly())
             return;
+        // A real caption edit reloads the Stage's artwork, even when it only
+        // changes a different panel. Use the same matcher for legitimate no-ops.
+        bool const stageTextPending = m_stage->canvas()->textEntryActive();
+        auto const mode = stageTextPending ? BoardDocument::CaptionReplaceMode::ValidateOnly : BoardDocument::CaptionReplaceMode::Apply;
         QString error;
-        int const changed = m_document.replaceCaptionText(query->text(), replacement->text(), sensitivity(), &error);
+        int const changed = m_document.replaceCaptionText(query->text(), replacement->text(), sensitivity(), mode, &error);
         if (changed < 0)
             QMessageBox::warning(dialog, dialog->windowTitle(), error);
+        else if (changed > 0 && stageTextPending)
+            status->setText(tr("Use Go to Stage to finish or cancel the text before replacing captions."));
         else
             status->setText(changed == 0 ? tr("No captions changed.") : tr("Updated %n caption(s).", nullptr, changed));
     });

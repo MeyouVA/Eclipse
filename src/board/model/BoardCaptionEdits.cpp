@@ -77,6 +77,12 @@ bool BoardDocument::removeCaptionField(QString const& field)
 
 int BoardDocument::replaceCaptionText(QString const& find, QString const& replacement, Qt::CaseSensitivity sensitivity, QString* error)
 {
+    return replaceCaptionText(find, replacement, sensitivity, CaptionReplaceMode::Apply, error);
+}
+
+int BoardDocument::replaceCaptionText(QString const& find, QString const& replacement, Qt::CaseSensitivity sensitivity,
+                                      CaptionReplaceMode mode, QString* error)
+{
     if (error)
         error->clear();
     if (find.isEmpty())
@@ -116,7 +122,8 @@ int BoardDocument::replaceCaptionText(QString const& find, QString const& replac
     if (changed > 0) {
         if (next.toBytes(error).isEmpty())
             return -1;
-        apply(std::move(next), tr("Replace Text in Captions"));
+        if (mode == CaptionReplaceMode::Apply)
+            apply(std::move(next), tr("Replace Text in Captions"));
     }
     return changed;
 }
