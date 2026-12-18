@@ -17,6 +17,7 @@
 #include <QKeyEvent>
 #include <QListView>
 #include <QMenu>
+#include <QMenuBar>
 #include <QPointer>
 #include <QSet>
 #include <QTabBar>
@@ -30,6 +31,12 @@
 #include <utility>
 
 namespace {
+bool canLocateTimeline(BoardTimeline const& timeline)
+{
+    auto const* viewport = timeline.viewport();
+    return timeline.length() > 0 && viewport->isVisible() && !viewport->visibleRegion().isEmpty();
+}
+
 void focusInside(QWidget* target)
 {
     if (target->focusPolicy() != Qt::NoFocus) {
@@ -420,8 +427,28 @@ void BoardWindow::buildViewMenus()
         menu->addSeparator();
         addActions(menu, {"BoardCaptionAdd", "BoardCaptionRemove", "BoardFindCaption"});
     }));
-    m_timelineDock->setTitleBarWidget(new BoardDockTitle(m_timelineDock, [addActions](QMenu* menu) {
-        addActions(menu, {"BoardTimelineZoomIn", "BoardTimelineZoomOut", nullptr, "BoardPanelDuration", "BoardSoundImport"});
+    auto* const locateTimeline = m_actions->action(QStringLiteral("BoardLocateTimelinePlayhead"));
+    auto const syncLocate = [this, locateTimeline] {
+        if (locateTimeline)
+            locateTimeline->setEnabled(canLocateTimeline(*m_timeline));
+    };
+    if (locateTimeline) {
+        syncLocate();
+        for (auto* heading : menuBar()->actions()) {
+            auto* const menu = heading->menu();
+            if (menu && menu->actions().contains(locateTimeline)) {
+                connect(menu, &QMenu::aboutToShow, locateTimeline, syncLocate);
+                break;
+            }
+        }
+    }
+    m_timelineDock->setTitleBarWidget(new BoardDockTitle(m_timelineDock, [this, addActions, syncLocate](QMenu* menu) {
+        addActions(menu, {"BoardTimelineZoomIn", "BoardTimelineZoomOut"});
+        if (m_timelineDock->isFloating()) {
+            syncLocate();
+            addActions(menu, {"BoardLocateTimelinePlayhead"});
+        }
+        addActions(menu, {nullptr, "BoardPanelDuration", "BoardSoundImport"});
     }));
     auto* const tabs = new BoardDockTabContext(this, {m_thumbnailDock, m_layerDock, m_objectsDock, m_captionDock, m_timelineDock});
     for (auto const& entry : viewDocks) {
@@ -521,6 +548,11 @@ void BoardWindow::syncViewActions()
 
 void BoardWindow::showBoardView(QString const& view)
 {
+    if (view == QLatin1String("timeline-playhead")) {
+        if (canLocateTimeline(*m_timeline))
+            m_timeline->revealCurrentFrame();
+        return;
+    }
     revealView(view, true);
 }
 

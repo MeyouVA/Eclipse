@@ -13,6 +13,7 @@ public:
     void setProject(BoardProject const& project);
     void setOverviewRail(bool compact);
     void setFrame(int frame, bool follow);
+    void revealCurrentFrame();  // Scroll without seeking or changing the current frame.
     void zoom(int direction);
     int length() const { return m_length; }
     int frame() const { return m_frame; }
@@ -35,7 +36,6 @@ protected:
 private:
     QString frameLabel(int frame) const;
     void updateFrameDescription();
-    void revealCurrentFrame();
     int rulerGutter() const;
     double xAt(qint64 frame, int gutter) const;
     int frameAt(double x, int gutter) const;

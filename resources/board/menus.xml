@@ -63,6 +63,7 @@
    <separator/>
    <item id="BoardTimelineZoomIn" text="Zoom In Timeline" shortcut="shortcut.BoardTimelineZoomIn" responder="window" slot="editTiming(QString)" itemParameter="zoom-in"/>
    <item id="BoardTimelineZoomOut" text="Zoom Out Timeline" shortcut="shortcut.BoardTimelineZoomOut" responder="window" slot="editTiming(QString)" itemParameter="zoom-out"/>
+   <item id="BoardLocateTimelinePlayhead" text="Reveal Current Frame in Timeline" tooltip="Scroll the open Timeline to the current frame. To open Timeline, use Windows &gt; Show Timeline." responder="window" slot="showBoardView(QString)" itemParameter="timeline-playhead"/>
   </menu>
   <menu id="Play" text="&amp;Play">
    <item id="BoardFirstFrame" icon="play/first" text="First Frame" shortcut="shortcut.BoardFirstFrame" responder="window" slot="useTransport(QString)" itemParameter="first"/>
