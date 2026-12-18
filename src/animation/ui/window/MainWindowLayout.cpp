@@ -784,13 +784,24 @@ void MainWindow::setDrawingWindowShown(bool on)
     if (!window) {
         window = new QWidget(this, Qt::Window);
         window->setObjectName(QStringLiteral("DrawingWindow"));
-        window->setWindowTitle(tr("Drawing"));
         Canvas* const view = new Canvas(m_document, window);
         view->setObjectName(QStringLiteral("DrawingWindowView"));
         new DrawingInputNotice(*view);
         view->setDrawingView(true);
         view->setLeader(m_canvas);
         view->setCurrentCell(layer(), frame());
+        // The active layer remains identifiable when its thumbnail label is clipped or hidden.
+        auto const updateDrawingTitle = [view, window] {
+            auto const& layers = view->document()->scene().layers;
+            int const current = view->currentLayer();
+            QString const name = current >= 0 && current < layers.size() ? layers[current].name : QString();
+            QString const title = name.trimmed().isEmpty() ? tr("Drawing") : tr("Drawing: %1").arg(name);
+            if (window->windowTitle() != title)
+                window->setWindowTitle(title);
+        };
+        connect(view, &Canvas::currentCellChanged, window, updateDrawingTitle);
+        connect(m_document, &Document::changed, window, updateDrawingTitle);
+        updateDrawingTitle();
         if (QAction* const paste = m_actions->action(QStringLiteral("PasteInPlace")))
             window->addAction(paste);
         for (char const* id : {"EditCut", "EditCopy", "EditPaste"}) {
