@@ -1,6 +1,11 @@
 #include "board/ui/BoardWindow.h"
 #include "board/ui/BoardCaptions.h"
+#include "board/ui/BoardCameraCanvas.h"
 #include "board/ui/BoardPlayback.h"
+#include "board/ui/BoardStage.h"
+
+#include <memory>
+#include <optional>
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -48,6 +53,7 @@ void BoardWindow::findInCaptions()
     auto* results = new QListWidget(dialog);
     results->setObjectName(QStringLiteral("BoardCaptionMatches"));
     auto* status = new QLabel(dialog);
+    status->setWordWrap(true);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, dialog);
     auto* find = buttons->addButton(tr("Find"), QDialogButtonBox::ActionRole);
     find->setObjectName(QStringLiteral("BoardFindCaptionButton"));
@@ -64,7 +70,15 @@ void BoardWindow::findInCaptions()
 
     auto sensitivity = [sensitive] { return sensitive->isChecked() ? Qt::CaseSensitive : Qt::CaseInsensitive; };
     auto panelsOnly = [scope] { return scope->currentData().toBool(); };
-    auto clear = [this, results, status, query, find, replace, panelsOnly] {
+    QString const draftHint = tr("Use Go to Stage to finish or cancel the text before showing another panel.");
+    auto const summaryBeforeDraft = std::make_shared<std::optional<QString>>();
+    auto clearDraftHint = [status, draftHint, summaryBeforeDraft] {
+        if (*summaryBeforeDraft && status->text() == draftHint)
+            status->setText(**summaryBeforeDraft);
+        summaryBeforeDraft->reset();
+    };
+    auto clear = [this, results, status, query, find, replace, panelsOnly, clearDraftHint] {
+        clearDraftHint();
         results->clear();
         m_captions->clearMatchHighlight();
         status->clear();
@@ -84,7 +98,8 @@ void BoardWindow::findInCaptions()
     };
     connect(scope, &QComboBox::currentIndexChanged, dialog, updateScope);
     updateScope();
-    auto search = [this, query, results, status, sensitivity, panelsOnly] {
+    auto search = [this, query, results, status, sensitivity, panelsOnly, clearDraftHint] {
+        clearDraftHint();
         results->clear();
         m_captions->clearMatchHighlight();
         QString const needle = query->text();
@@ -140,7 +155,7 @@ void BoardWindow::findInCaptions()
     };
     connect(find, &QPushButton::clicked, dialog, search);
     connect(query, &QLineEdit::returnPressed, dialog, search);
-    connect(results, &QListWidget::currentItemChanged, dialog, [this](QListWidgetItem* item) {
+    auto showMatch = [this, status, draftHint, summaryBeforeDraft, clearDraftHint](QListWidgetItem* item) {
         if (!item)
             return;
         auto const values = item->data(Qt::UserRole).toList();
@@ -150,6 +165,14 @@ void BoardWindow::findInCaptions()
         int const scene = values[0].toInt(), panel = values[1].toInt();
         if (!m_document.panel(scene, panel))
             return;
+        // Browsing Find results must not accept or detach live Stage text.
+        if (m_selected != qMakePair(scene, panel) && m_stage->canvas()->textEntryActive()) {
+            if (!*summaryBeforeDraft)
+                *summaryBeforeDraft = status->text();
+            status->setText(draftHint);
+            return;
+        }
+        clearDraftHint();
         m_playback->stop();
         // Reveal a matching caption without taking focus from the results.
         // Name results leave the current Inspector page and dock layout alone.
@@ -159,7 +182,16 @@ void BoardWindow::findInCaptions()
             selectPanel(scene, panel);
         if (captionMatch)
             m_captions->highlightMatch(values[2].toString(), values[3].toInt(), values[4].toInt());
-    });
+    };
+    connect(results, &QListWidget::currentItemChanged, dialog, showMatch);
+    auto retryMatch = [this, results, summaryBeforeDraft, showMatch](QListWidgetItem* item) {
+        // A rejected row stays selected. Clicking it again or pressing Enter
+        // after resolving the Stage draft should not require another search.
+        if (item == results->currentItem() && *summaryBeforeDraft && !m_stage->canvas()->textEntryActive())
+            showMatch(item);
+    };
+    connect(results, &QListWidget::itemClicked, dialog, retryMatch);
+    connect(results, &QListWidget::itemActivated, dialog, retryMatch);
     connect(replace, &QPushButton::clicked, dialog, [this, dialog, query, replacement, status, sensitivity, panelsOnly] {
         if (panelsOnly())
             return;
