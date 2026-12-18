@@ -395,14 +395,19 @@ void NodeView::onActionToggleSelectedThumbnails()
 
 void NodeView::onActionShowAllThumbnails()
 {
-    QVector<int> all;
-    if (graphMode())
-        for (GraphNode const& n : m_document->scene().graph.nodes)
-            all << n.id;
-    else
-        for (Layer const& l : m_document->scene().layers)
-            all << l.id;
-    setThumbs(all, 90, tr("Show All Thumbnails"));
+    Scene const& scene = m_document->scene();
+    QVector<int> hidden;
+    if (graphMode()) {
+        for (GraphNode const& n : scene.graph.nodes)
+            if (n.thumb == 0)
+                hidden << n.id;
+    } else {
+        for (Layer const& l : scene.layers)
+            if (l.nodeThumb == 0)
+                hidden << l.id;
+    }
+    if (!hidden.isEmpty())
+        setThumbs(hidden, 90, tr("Show All Thumbnails"));
 }
 
 void NodeView::onActionHideAllThumbnails()
