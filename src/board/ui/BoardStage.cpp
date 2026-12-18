@@ -1,5 +1,7 @@
 #include "board/ui/BoardStage.h"
+#include "animation/ui/window/ElidedLabel.h"
 #include "board/ui/BoardCameraCanvas.h"
+#include "board/ui/BoardFrameNumbers.h"
 #include "board/ui/BoardPreview.h"
 #include "board/model/BoardDocument.h"
 #include "model/document/Commands.h"
@@ -62,7 +64,7 @@ BoardStage::BoardStage(BoardDocument* document, QWidget* parent)
       m_canvas(new BoardCameraCanvas(m_scratch, this)), m_preview(new BoardPreview(this)), m_stack(new QStackedLayout),
       m_viewBar(new QToolBar(this)), m_zoomLabel(new QLabel(this)), m_viewLabel(new QLabel(this)),
       m_viewMenu(new QToolButton(this)), m_layerLabel(new QLabel(this)),
-      m_toolLabel(new QLabel(tr("Brush"), this))
+      m_toolLabel(new QLabel(tr("Brush"), this)), m_previewPosition(new ElidedLabel(this))
 {
     m_scratch->QObject::setParent(m_canvas);
     m_scratch->setUndoLevels(1);
@@ -73,6 +75,12 @@ BoardStage::BoardStage(BoardDocument* document, QWidget* parent)
     title->setObjectName(QStringLiteral("BoardStageTitle"));
     title->setAlignment(Qt::AlignCenter);
     title->setFixedSize(120, 22);
+    m_previewPosition->setObjectName(QStringLiteral("BoardStagePreviewPosition"));
+    m_previewPosition->setTextFormat(Qt::PlainText);
+    m_previewPosition->setWidthMode(ElidedLabel::WidthMode::Readout);
+    m_previewPosition->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+    m_previewPosition->setFixedHeight(title->height());
+    m_previewPosition->setContentsMargins(0, 0, 8, 0);
     m_viewMenu->setObjectName(QStringLiteral("BoardStageMenu"));
     m_viewMenu->setText(QString(QChar(0x2026)));
     m_viewMenu->setAccessibleName(tr("Stage View options"));
@@ -83,7 +91,7 @@ BoardStage::BoardStage(BoardDocument* document, QWidget* parent)
     auto* snapping = new SnapControls(m_canvas, this);
     snapping->setButtonIconSize(QSize(16, 16));
     heading->addWidget(snapping);
-    heading->addStretch();
+    heading->addWidget(m_previewPosition, 1);
     heading->addWidget(title);
     heading->addWidget(m_viewMenu);
     auto* layout = new QVBoxLayout(this);
@@ -339,15 +347,32 @@ QWidget* BoardStage::createToolProperties(QWidget* parent)
     return panel;
 }
 
-void BoardStage::showPreview(QPair<int, int> panel, int frame, QPair<int, int> previous, double mix)
+void BoardStage::showPreview(QPair<int, int> panel, int frame, int projectFrame, QPair<int, int> previous, double mix)
 {
-    m_preview->showFrame(m_board->project(), panel, frame, previous, mix);
+    auto const& project = m_board->project();
+    m_preview->showFrame(project, panel, frame, previous, mix);
+    QString const number = tr("Frame %1").arg(BoardFrameNumbers::display(project.startFrame, projectFrame));
+    QStringList location{number, tr("Scene %1, Panel %2").arg(panel.first + 1).arg(panel.second + 1)};
+    auto const& shot = project.shots[panel.first];
+    QString const panelName = shot.panels[panel.second].name.simplified();
+    QString const sceneName = shot.name.simplified();
+    if (!panelName.isEmpty())
+        location.append(panelName);
+    if (!sceneName.isEmpty())
+        location.append(sceneName);
+    QString const full = location.join(QStringLiteral("  \u00b7  "));
+    if (full != m_previewPosition->fullText()) {
+        QString const help = QStringLiteral("<qt>%1</qt>").arg(full.toHtmlEscaped());
+        m_previewPosition->setFullText(full, help, number);
+    }
     m_stack->setCurrentWidget(m_preview);
 }
 
 void BoardStage::hidePreview()
 {
     m_stack->setCurrentWidget(m_canvas);
+    if (!m_previewPosition->fullText().isEmpty())
+        m_previewPosition->setFullText({});
     m_preview->clear();
 }
 

@@ -11,6 +11,7 @@ class BoardCameraCanvas;
 class BoardPreview;
 class QAction;
 class QLabel;
+class ElidedLabel;
 class QToolBar;
 struct BoardProject;
 class Document;
@@ -40,7 +41,7 @@ public:
     void applyView(BoardView const& view);
     void focusCanvas();
     BoardCameraCanvas* canvas() const { return m_canvas; }
-    void showPreview(QPair<int, int> panel, int frame, QPair<int, int> previous, double mix);
+    void showPreview(QPair<int, int> panel, int frame, int projectFrame, QPair<int, int> previous, double mix);
     void hidePreview();
     void setCameraFrame(int frame);
     void showCameraGuide(bool show);
@@ -68,6 +69,7 @@ private:
     class QToolButton* m_viewMenu;
     QLabel* m_layerLabel;
     QLabel* m_toolLabel;
+    ElidedLabel* m_previewPosition;
     int m_layer = -1;
     int m_frame = 0;
     QPair<int, int> m_panel{-1, -1};

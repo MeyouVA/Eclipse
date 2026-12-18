@@ -76,9 +76,9 @@ void BoardWindow::showPlaybackFrame(int frame)
     bool const throughCamera = m_cameraPreview || m_playback->playing();
     if (offset < dissolve && (throughCamera || !m_stage->cameraTool())) {
         auto const previous = qMakePair(span->shot - 1, int(shots[span->shot - 1].panels.size()) - 1);
-        m_stage->showPreview(address, offset, previous, double(offset + 1) / dissolve);
+        m_stage->showPreview(address, offset, frame, previous, double(offset + 1) / dissolve);
     } else if (throughCamera) {
-        m_stage->showPreview(address, offset, {-1, -1}, 1.0);
+        m_stage->showPreview(address, offset, frame, {-1, -1}, 1.0);
     } else {
         m_stage->hidePreview();
     }
