@@ -29,6 +29,7 @@
 #include <QToolBar>
 #include <QTreeWidget>
 #include <QVBoxLayout>
+#include <QWidgetAction>
 #include <algorithm>
 
 #include "actions/manager/ActionManager.h"
@@ -58,6 +59,47 @@
 
 // ---- views and toolbars -------------------------------------------------------------------
 // Each view sits in a panel under the toolbar that belongs to it.
+
+namespace {
+
+class PlaybackFrameFields final : public QWidgetAction {
+public:
+    PlaybackFrameFields(QToolBar* bar, QWidget* fields, QList<QAction*> commands)
+        : QWidgetAction(bar), m_fields(fields)
+    {
+        QString const title = MainWindow::tr("Frame and Playback Range");
+        setObjectName(QStringLiteral("PlaybackFrameFields"));
+        setText(title);
+        auto* const menu = new QMenu(title, bar);
+        setMenu(menu);
+        auto const populate = [bar, menu, commands] {
+            menu->clear();
+            for (QAction* command : commands) {
+                // A command explicitly placed in this toolbar already has its own entry.
+                if (command && !bar->actions().contains(command))
+                    menu->addAction(command);
+            }
+        };
+        populate();
+        connect(menu, &QMenu::aboutToShow, menu, populate);
+    }
+
+protected:
+    QWidget* createWidget(QWidget* parent) override
+    {
+        // The embedded toolbar omits addWidget() default widgets from its popup. An inline
+        // representation here lets the same native overflow show the submenu, not hidden fields.
+        if (!qobject_cast<QToolBar*>(parent))
+            return nullptr;
+        m_fields->setParent(parent);
+        return m_fields;
+    }
+
+private:
+    QWidget* const m_fields;
+};
+
+} // namespace
 
 // The frame round a view: its outline is lit while the view is the one in use.
 namespace {
@@ -855,12 +897,24 @@ void MainWindow::createTimelineView()
         playback->setIconSize(QSize(22, 22));
         playback->addWidget(m_jog);
         playback->addWidget(m_shuttle);
-        playback->addWidget(new QLabel(tr("  Frame "), this));
-        playback->addWidget(m_frameBox);
-        playback->addWidget(new QLabel(tr("  Start "), this));
-        playback->addWidget(m_startBox);
-        playback->addWidget(new QLabel(tr("  Stop "), this));
-        playback->addWidget(m_stopBox);
+        auto* const fields = new QWidget(playback);
+        auto* const row = new QHBoxLayout(fields);
+        row->setContentsMargins(0, 0, 0, 0);
+        row->setSpacing(playback->style()->pixelMetric(QStyle::PM_ToolBarItemSpacing, nullptr, playback));
+        auto field = [row, fields](QString const& name, QSpinBox* editor) {
+            auto* const label = new QLabel(name, fields);
+            label->setBuddy(editor);
+            row->addWidget(label);
+            row->addWidget(editor);
+        };
+        field(tr("  Frame "), m_frameBox);
+        field(tr("  Start "), m_startBox);
+        field(tr("  Stop "), m_stopBox);
+        playback->addAction(new PlaybackFrameFields(playback, fields, {
+            m_actions->action(QStringLiteral("PlayGotoFrame")),
+            m_actions->action(QStringLiteral("PlaybackStartFrame")),
+            m_actions->action(QStringLiteral("PlaybackStopFrame"))
+        }));
         playback->addWidget(new QLabel(tr("  FPS "), this));
         playback->addWidget(m_fpsBox);
     }
@@ -872,8 +926,15 @@ void MainWindow::createTimelineView()
     QHBoxLayout* const bars = new QHBoxLayout;
     bars->setContentsMargins(0, 0, 0, 0);
     bars->setSpacing(0);
-    if (playback)
+    if (playback) {
         bars->addWidget(playback);
+        // The compact playback overflow has its own label and participates in Tab navigation.
+        if (auto* const more = playback->findChild<QToolButton*>(QStringLiteral("qt_toolbar_ext_button"), Qt::FindDirectChildrenOnly)) {
+            more->setAccessibleName(tr("More Playback Controls"));
+            more->setToolTip(tr("More Playback Controls"));
+            more->setFocusPolicy(Qt::StrongFocus);
+        }
+    }
     if (own) {
         own->setIconSize(QSize(22, 22));
         bars->addWidget(own, 1);
