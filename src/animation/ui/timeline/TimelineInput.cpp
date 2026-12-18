@@ -1,11 +1,13 @@
 // Eclipse - the Timeline: the mouse - switches, picking, dragging cells and markers, dropping templates.
 #include "animation/ui/timeline/Timeline.h"
+#include "animation/ui/timeline/TimelinePlaybackRange.h"
 
 #include <QContextMenuEvent>
 #include <QDragEnterEvent>
 #include <QGuiApplication>
 #include <QHelpEvent>
 #include <QMouseEvent>
+#include <QRegion>
 #include <QToolTip>
 #include <QWheelEvent>
 
@@ -16,13 +18,63 @@
 
 bool Timeline::viewportEvent(QEvent* event)
 {
-    if (event->type() != QEvent::ToolTip || !compactHeader())
+    if (event->type() != QEvent::ToolTip)
         return QAbstractScrollArea::viewportEvent(event);
 
     auto const* const help = static_cast<QHelpEvent const*>(event);
     QPoint const pos = help->pos();
+    int const header = headerWidth();
+    if (pos.x() >= header && pos.y() >= 0 && pos.y() < kRulerHeight) {
+        Scene const& scene = m_document->scene();
+        int const origin = header - horizontalScrollBar()->value();
+        if (auto const range = timeline_playback_range::brackets(m_playStart, m_playStop, scene.frameCount(), origin, m_cellWidth)) {
+            QRect const ruler(header, 0, viewport()->width() - header, kRulerHeight);
+            int const slack = m_cellWidth < 8 ? 1 : 2;
+            auto const target = [ruler, slack](QRect post) {
+                post = post.intersected(ruler);
+                return post.isEmpty() ? QRect() : post.adjusted(-slack, 0, slack, 0).intersected(ruler);
+            };
+            // At frame one the scene-start bracket already paints over the start post.
+            QRect const start = range->start == 0 ? QRect() : target(range->startPost(kRulerHeight));
+            QRect const stop = target(range->stopPost(kRulerHeight));
+            if (start.contains(pos) || stop.contains(pos)) {
+                // These posts are readouts. Don't offer their help over a draggable control.
+                QRegion covered(sceneEndRect());
+                if (m_onionOn) {
+                    covered += onionHandleRect(true).adjusted(-2, -2, 2, 2);
+                    covered += onionHandleRect(false).adjusted(-2, -2, 2, 2);
+                }
+                for (int i = 0; i < scene.markers.size(); ++i) {
+                    QRect const marker = markerRect(i);
+                    if (marker.intersects(start) || marker.intersects(stop))
+                        covered += marker;
+                }
+                for (bool first : {true, false}) {
+                    QRect const post = first ? start : stop;
+                    if (!post.contains(pos))
+                        continue;
+                    QRegion const free = QRegion(post).subtracted(covered);
+                    for (QRect const& part : free) {
+                        if (!part.contains(pos))
+                            continue;
+                        QString const label = range->start == range->stop ? tr("Playback: frame %1").arg(range->start + 1)
+                            : first ? tr("Playback Start: frame %1").arg(range->start + 1)
+                                    : tr("Playback Stop: frame %1").arg(range->stop + 1);
+                        QToolTip::showText(help->globalPos(), label, viewport(), part);
+                        return true;
+                    }
+                }
+            }
+        }
+        QToolTip::hideText();
+        event->ignore();
+        return true;
+    }
+    if (!compactHeader())
+        return QAbstractScrollArea::viewportEvent(event);
+
     QString label;
-    if (pos.x() < headerWidth()) {
+    if (pos.x() < header) {
         if (pos.y() < kRulerHeight) {
             if (headerButtonRect(AddLayer).contains(pos))
                 label = tr("Add Layer");

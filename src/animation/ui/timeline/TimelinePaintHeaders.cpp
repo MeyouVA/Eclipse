@@ -1,6 +1,7 @@
 // Eclipse - the Timeline painted: the ruler and the layer headers; a symbol's sound.
 #include "animation/ui/timeline/Timeline.h"
 #include "animation/ui/timeline/TimelinePaintSpace.h"
+#include "animation/ui/timeline/TimelinePlaybackRange.h"
 #include "actions/theme/InterfaceColours.h"
 
 #include <QPainter>
@@ -107,15 +108,18 @@ void Timeline::paintRuler(QPainter& p, TimelinePaintSpace const& space)
         p.fillRect(after, onion);
         p.restore();
     }
-    // Where playback starts and stops, when that is not the whole scene.
-    int const stop = m_playStop < 0 ? scene.frameCount() - 1 : std::min(m_playStop, scene.frameCount() - 1);
-    if (m_playStart > 0 || stop < scene.frameCount() - 1) {
-        QColor const range(60, 190, 205);
-        int const x1 = header + m_playStart * cw - sx;
-        int const x2 = header + (stop + 1) * cw - sx;
-        p.fillRect(x1, kRulerHeight - 3, x2 - x1, 2, range);
-        p.fillRect(x1, 2, 2, kRulerHeight - 4, range);
-        p.fillRect(x2 - 2, 2, 2, kRulerHeight - 4, range);
+    // A broken line distinguishes the playback interval from the solid onion range.
+    if (auto const range = timeline_playback_range::brackets(m_playStart, m_playStop, scene.frameCount(), header - sx, cw)) {
+        QColor const teal(60, 190, 205);
+        QColor const rangeInk = light ? mixed(teal, ink, 0.52) : teal;
+        constexpr int dash = 4, period = 8;
+        int const visibleLeft = std::max(header, range->left);
+        int const visibleRight = std::min(w, range->right);
+        // Keep the dash phase tied to the frames, without visiting the off-screen part.
+        for (int x = visibleLeft - (visibleLeft - range->left) % period; visibleLeft < visibleRight && x < visibleRight; x += period)
+            p.fillRect(x, kRulerHeight - 3, std::min(dash, range->right - x), 2, rangeInk);
+        p.fillRect(range->startPost(kRulerHeight), rangeInk);
+        p.fillRect(range->stopPost(kRulerHeight), rangeInk);
     }
     // The start and the end of the scene: a red bracket each.  The one at the end can be dragged.
     auto bracket = [&](int x, int foot) {
