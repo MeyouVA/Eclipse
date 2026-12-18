@@ -1,13 +1,13 @@
 // Eclipse - the main window: how it is put together and how its parts are wired to each other.
 #include "animation/ui/window/MainWindow.h"
 #include "animation/ui/window/ElidedLabel.h"
+#include "animation/ui/window/TimelinePopup.h"
 #include "model/geometry/Deform.h"
 
 #include <QApplication>
 #include <QFileInfo>
 #include <QMenu>
 #include <QMessageBox>
-#include <QScreen>
 #include <QStatusBar>
 
 #include <algorithm>
@@ -117,16 +117,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
                         setPlayRange(m_timeline->selectionFirstFrame(), m_timeline->selectionLastFrame());
                 });
             }
-            if (QScreen const* const screen = QGuiApplication::screenAt(globalPos)) {
-                int const workWidth = screen->availableGeometry().width();
-                connect(menu, &QMenu::aboutToShow, menu, [menu, workWidth] {
-                    // Qt has chosen the popup's screen by now. Avoid clipping whole columns.
-                    if (menu->sizeHint().width() > workWidth) {
-                        menu->setObjectName(QStringLiteral("TimelineContextPopup"));
-                        menu->setStyleSheet(QStringLiteral("QMenu#TimelineContextPopup { menu-scrollable: 1; }"));
-                    }
-                });
-            }
+            timeline_popup::fitToWorkArea(*menu, globalPos);
             menu->setAttribute(Qt::WA_DeleteOnClose);
             menu->popup(globalPos);
         }

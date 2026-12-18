@@ -1,4 +1,5 @@
 #include "animation/ui/window/ViewTitleBar.h"
+#include "animation/ui/window/TimelinePopup.h"
 
 #include <algorithm>
 
@@ -15,6 +16,13 @@
 #include <QToolButton>
 
 namespace {
+QString const timelineCommandOwner = QStringLiteral("TimelineOptionsCommandOwner");
+
+bool isTimelineDock(QDockWidget const* dock)
+{
+    return dock && dock->objectName() == QLatin1String("TimelineDock");
+}
+
 // Selection follows the active view, not repeated presses on its button.
 class ViewTabButton final : public QToolButton {
 public:
@@ -296,7 +304,11 @@ void ViewTitleBar::showViewMenu()
 {
     QMenu menu(this);
     fillViewMenu(menu);
-    menu.exec(m_menu->mapToGlobal(QPoint(0, m_menu->height())));
+    QPoint const anchor = m_menu->mapToGlobal(QPoint(0, m_menu->height()));
+    if (isTimelineDock(m_dock))
+        timeline_popup::fitToWorkArea(menu, anchor,
+            menu.findChild<QMenu*>(timelineCommandOwner, Qt::FindDirectChildrenOnly));
+    menu.exec(anchor);
 }
 
 void ViewTitleBar::fillViewMenu(QMenu& menu)
@@ -304,6 +316,8 @@ void ViewTitleBar::fillViewMenu(QMenu& menu)
     // The view's own commands first.
     if (QMenu* const own = m_makeMenu ? m_makeMenu() : nullptr) {
         own->setParent(&menu);      // it goes when this menu goes; its commands stay alive until then
+        if (isTimelineDock(m_dock))
+            own->setObjectName(timelineCommandOwner);
         menu.addActions(own->actions());
         menu.addSeparator();
     }
