@@ -96,6 +96,11 @@ BoardStage::BoardStage(BoardDocument* document, QWidget* parent)
     layout->addWidget(m_viewBar);
     m_stack->addWidget(m_canvas);
     m_stack->addWidget(m_preview);
+    connect(m_stack, &QStackedLayout::currentChanged, title, [this, title](int index) {
+        bool const previewing = m_stack->widget(index) == m_preview;
+        title->setText(previewing ? tr("Stage Preview") : tr("Stage View"));
+        title->setToolTip(previewing ? tr("Preview only. Choose a drawing tool to return to editing.") : QString());
+    });
     connect(qApp, &QApplication::focusChanged, this, [this] { update(); });
     connect(m_scratch->undoStack(), &QUndoStack::indexChanged, this, &BoardStage::captureArtwork);
     connect(m_canvas, &Canvas::message, this, &BoardStage::message);
