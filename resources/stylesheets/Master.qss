@@ -133,6 +133,20 @@ QToolButton:checked, QToolButton:focus {
     border: 1px solid $[accent];
 }
 
+/* The Storyboard header controls keep their native hit areas. */
+#BoardDockMenu:enabled, #BoardDockClose:enabled, #BoardStageMenu:enabled {
+    background-color: $[panel];
+    border-color: $[textDim];
+    color: $[textStrong];
+}
+#BoardDockMenu:hover:enabled, #BoardDockClose:hover:enabled, #BoardStageMenu:hover:enabled {
+    background-color: $[hover];
+    border-color: $[textMuted];
+}
+#BoardDockMenu:pressed:enabled, #BoardDockClose:pressed:enabled, #BoardStageMenu:pressed:enabled {
+    background-color: $[accentSoft];
+}
+
 /* ---- views: frames, titles and tabs ---- */
 #ViewTitleBar, #CameraTitleBar {
     background-color: $[window];
@@ -235,7 +249,14 @@ QMainWindow#BoardWindow > QTabBar::tab:south {
 QMainWindow#BoardWindow > QTabBar::tab:south:selected {
     border-bottom: 2px solid $[accent];
 }
-QMainWindow#BoardWindow > QTabBar::tab:selected:focus {
+/* Keep Storyboard's existing accent edge in both tab directions.
+   The selected face is distinct at rest; keyboard focus adds its own tint. */
+QMainWindow#BoardWindow > QTabBar::tab:selected,
+QTabWidget#BoardInspectorTabs QTabBar::tab:selected {
+    background-color: $[base];
+}
+QMainWindow#BoardWindow > QTabBar::tab:selected:focus,
+QTabWidget#BoardInspectorTabs QTabBar::tab:selected:focus {
     background-color: $[accentSoft];
     border-left-color: $[accent];
     border-right-color: $[accent];
