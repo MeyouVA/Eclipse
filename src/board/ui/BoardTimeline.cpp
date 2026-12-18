@@ -345,6 +345,11 @@ void BoardTimeline::mouseReleaseEvent(QMouseEvent* event)
 void BoardTimeline::keyPressEvent(QKeyEvent* event)
 {
     if (event->key() == Qt::Key_Left || event->key() == Qt::Key_Right) {
+        // A modified shortcut not handled by Qt (for example, a disabled panel command) is not a frame step.
+        if ((event->modifiers() & ~Qt::KeypadModifier) != Qt::NoModifier) {
+            event->ignore();
+            return;
+        }
         emit seek(m_frame + (event->key() == Qt::Key_Left ? -1 : 1));
         return;
     }
