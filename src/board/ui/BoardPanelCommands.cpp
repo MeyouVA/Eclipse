@@ -68,13 +68,23 @@ bool BoardWindow::panelEditInProgress() const
 void BoardWindow::showPanelContext(int shot, int panel, QPersistentModelIndex const& target, QPoint const& anchor)
 {
     auto const selected = m_selected;
-    auto const validTarget = [this, target, selected, shot, panel] {
+    auto const address = qMakePair(shot, panel);
+    auto const validTarget = [this, target, selected, address] {
         auto const* caption = qobject_cast<QPlainTextEdit*>(QApplication::focusWidget());
         // Caption composition can still be live before it has reached the model.
-        return target.isValid() && target.model() == m_thumbnails->model() && m_selected == selected
-            && m_document.panel(shot, panel) && !m_document.path().isEmpty() && !m_playback->playing()
-            && m_thumbnails->isVisible() && !m_thumbnails->visibleRegion().isEmpty() && !panelEditInProgress()
-            && !(caption && m_captions->isAncestorOf(caption));
+        if (!target.isValid() || target.model() != m_thumbnails->model() || m_thumbnails->panelAddress(target) != address
+            || m_selected != selected || !m_document.panel(address.first, address.second)
+            || m_document.path().isEmpty() || m_playback->playing() || !m_thumbnails->isVisible()
+            || m_thumbnails->visibleRegion().isEmpty() || panelEditInProgress()
+            || (caption && m_captions->isAncestorOf(caption)))
+            return false;
+        // Overview can temporarily hide the editor without ending its draft.
+        if (m_stage->canvas()->textEntryActive()) {
+            if (address != selected)
+                statusBar()->showMessage(tr("Use Go to Stage to finish or cancel the text before showing another panel."), 4000);
+            return false;
+        }
+        return true;
     };
     if (QApplication::activePopupWidget() || !validTarget())
         return;
@@ -99,7 +109,7 @@ void BoardWindow::showPanelContext(int shot, int panel, QPersistentModelIndex co
             });
         });
     };
-    if (selected == qMakePair(shot, panel) && target == m_thumbnails->currentIndex()) {
+    if (selected == address && target == m_thumbnails->currentIndex()) {
         // Keep the normal actions and shortcuts in their original menus. The
         // card's commands are valid only while this exact card remains current.
         auto add = [this, menu, afterDismissal, target](char const* id) {
@@ -124,7 +134,11 @@ void BoardWindow::showPanelContext(int shot, int panel, QPersistentModelIndex co
         // the panel that happened to be open when another card was clicked.
         auto* const show = menu->addAction(tr("Show in Stage"));
         show->setObjectName(QStringLiteral("BoardThumbnailShowPanel"));
-        afterDismissal(show, [this, shot, panel] { selectPanel(shot, panel); });
+        afterDismissal(show, [this, target, address] {
+            selectPanel(address.first, address.second);
+            if (m_stage->isHidden() && m_selected == address && target == m_thumbnails->currentIndex())
+                revealView(QStringLiteral("stage"), false);
+        });
     }
     menu->popup(anchor);
 }
