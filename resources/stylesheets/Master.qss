@@ -256,6 +256,7 @@ QToolButton:checked, QToolButton:focus {
 /* Animation already draws these tabs in its custom panel headers. */
 MainWindow > QTabBar {
     max-height: 0px;
+    qproperty-enabled: false;
     border: none;
 }
 MainWindow > QTabBar::tab {
