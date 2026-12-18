@@ -544,7 +544,11 @@ bool NodeView::panFromNavigator(QPointF const& at)
     QRectF const all = graphMode() ? graphLevelBounds().adjusted(-20, -20, 20, 20) : graphBounds();
     double const scale = std::min(inner.width() / std::max(all.width(), 1.0), inner.height() / std::max(all.height(), 1.0));
     QPointF const graph = all.center() + (at - inner.center()) / scale;
-    m_pan = QPointF(width() / 2.0, height() / 2.0) - graph * m_zoom;
+    QPointF const centre(width() / 2.0, height() / 2.0);
+    // Keep the clicked graph point exact, but don't land it behind the navigator itself.
+    QPointF const landing = map.contains(centre) ? graphPlacement(QSizeF(kNodeWidth, kNodeHeight), m_zoom, false).centre
+                                                 : centre;
+    m_pan = landing - graph * m_zoom;
     m_drag = DragNavigator;
     update();
     return true;
