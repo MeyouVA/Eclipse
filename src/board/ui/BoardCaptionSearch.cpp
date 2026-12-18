@@ -22,6 +22,7 @@
 
 namespace {
 constexpr int maxMatches = 2000;
+enum class FindScope { Captions, PanelNames, SceneNames };
 }
 
 void BoardWindow::findInCaptions()
@@ -44,8 +45,9 @@ void BoardWindow::findInCaptions()
     auto* scope = new QComboBox(dialog);
     scope->setObjectName(QStringLiteral("BoardFindScope"));
     scope->setAccessibleName(tr("Search in"));
-    scope->addItem(tr("Captions"), false);
-    scope->addItem(tr("Panel Names"), true);
+    scope->addItem(tr("Captions"), int(FindScope::Captions));
+    scope->addItem(tr("Panel Names"), int(FindScope::PanelNames));
+    scope->addItem(tr("Scene Names"), int(FindScope::SceneNames));
     auto* replacement = new QLineEdit(dialog);
     replacement->setObjectName(QStringLiteral("BoardCaptionReplacement"));
     auto* sensitive = new QCheckBox(tr("Match case"), dialog);
@@ -69,7 +71,8 @@ void BoardWindow::findInCaptions()
     connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::close);
 
     auto sensitivity = [sensitive] { return sensitive->isChecked() ? Qt::CaseSensitive : Qt::CaseInsensitive; };
-    auto panelsOnly = [scope] { return scope->currentData().toBool(); };
+    auto scopeKind = [scope] { return FindScope(scope->currentData().toInt()); };
+    auto captionsOnly = [scopeKind] { return scopeKind() == FindScope::Captions; };
     QString const draftHint = tr("Use Go to Stage to finish or cancel the text before showing another panel.");
     auto const summaryBeforeDraft = std::make_shared<std::optional<QString>>();
     auto clearDraftHint = [status, draftHint, summaryBeforeDraft] {
@@ -77,28 +80,34 @@ void BoardWindow::findInCaptions()
             status->setText(**summaryBeforeDraft);
         summaryBeforeDraft->reset();
     };
-    auto clear = [this, results, status, query, find, replace, panelsOnly, clearDraftHint] {
+    auto clear = [this, results, status, query, find, replace, captionsOnly, clearDraftHint] {
         clearDraftHint();
         results->clear();
         m_captions->clearMatchHighlight();
         status->clear();
         bool const enabled = !m_document.path().isEmpty() && !query->text().isEmpty();
         find->setEnabled(enabled);
-        replace->setEnabled(enabled && !panelsOnly());
+        replace->setEnabled(enabled && captionsOnly());
     };
     connect(query, &QLineEdit::textChanged, dialog, clear);
     connect(sensitive, &QCheckBox::toggled, dialog, clear);
     connect(&m_document, &BoardDocument::projectChanged, dialog, clear);
-    auto updateScope = [dialog, layout, replacement, replace, panelsOnly, clear] {
-        bool const names = panelsOnly();
-        dialog->setWindowTitle(names ? tr("Find Panel Names") : tr("Find in Captions"));
-        layout->setRowVisible(replacement, !names);
-        replace->setVisible(!names);
+    auto updateScope = [dialog, layout, replacement, replace, scopeKind, clear] {
+        auto const kind = scopeKind();
+        QString title = tr("Find in Captions");
+        if (kind == FindScope::PanelNames)
+            title = tr("Find Panel Names");
+        else if (kind == FindScope::SceneNames)
+            title = tr("Find Scene Names");
+        dialog->setWindowTitle(title);
+        bool const captions = kind == FindScope::Captions;
+        layout->setRowVisible(replacement, captions);
+        replace->setVisible(captions);
         clear();
     };
     connect(scope, &QComboBox::currentIndexChanged, dialog, updateScope);
     updateScope();
-    auto search = [this, query, results, status, sensitivity, panelsOnly, clearDraftHint] {
+    auto search = [this, query, results, status, sensitivity, scopeKind, clearDraftHint] {
         clearDraftHint();
         results->clear();
         m_captions->clearMatchHighlight();
@@ -106,21 +115,38 @@ void BoardWindow::findInCaptions()
         if (needle.isEmpty())
             return;
         auto const mode = sensitivity();
-        bool const names = panelsOnly();
+        auto const kind = scopeKind();
         auto hasRoom = [results, status] {
             if (results->count() < maxMatches)
                 return true;
             status->setText(tr("Showing the first %1 matches.").arg(maxMatches));
             return false;
         };
+        auto addNameMatch = [results](QString const& label, int scene, int panel) {
+            auto* item = new QListWidgetItem(label, results);
+            item->setData(Qt::UserRole, QVariantList{scene, panel});
+            item->setToolTip(Qt::mightBeRichText(label) ? QStringLiteral("<qt>%1</qt>").arg(label.toHtmlEscaped()) : label);
+        };
         auto const& project = m_document.project();
         for (int s = 0; s < project.shots.size(); ++s) {
             auto const& shot = project.shots[s];
+            if (kind == FindScope::SceneNames) {
+                if (shot.panels.isEmpty() || !shot.name.contains(needle, mode))
+                    continue;
+                if (!hasRoom())
+                    return;
+                QString const position = tr("Scene %1").arg(s + 1);
+                QString label = tr("%1 \u00b7 %2").arg(position, shot.name);
+                if (!shot.sequence.trimmed().isEmpty())
+                    label = tr("%1 \u00b7 Sequence %2").arg(label, shot.sequence);
+                addNameMatch(label, s, 0);
+                continue;
+            }
             for (int p = 0; p < shot.panels.size(); ++p) {
                 auto const& panel = shot.panels[p];
                 QString const customName = panel.name.trimmed();
                 QString const name = customName.isEmpty() ? QString::number(p + 1) : customName;
-                if (names) {
+                if (kind == FindScope::PanelNames) {
                     if (!name.contains(needle, mode))
                         continue;
                     if (!hasRoom())
@@ -130,9 +156,7 @@ void BoardWindow::findInCaptions()
                     QString const label = customName.isEmpty()
                         ? tr("%1 \u00b7 %2").arg(position, shot.name)
                         : tr("%1 \u00b7 %2 \u00b7 %3").arg(position, name, shot.name);
-                    auto* item = new QListWidgetItem(label, results);
-                    item->setData(Qt::UserRole, QVariantList{s, p});
-                    item->setToolTip(Qt::mightBeRichText(label) ? QStringLiteral("<qt>%1</qt>").arg(label.toHtmlEscaped()) : label);
+                    addNameMatch(label, s, p);
                     continue;
                 }
                 for (auto const& caption : panel.captions) {
@@ -192,8 +216,8 @@ void BoardWindow::findInCaptions()
     };
     connect(results, &QListWidget::itemClicked, dialog, retryMatch);
     connect(results, &QListWidget::itemActivated, dialog, retryMatch);
-    connect(replace, &QPushButton::clicked, dialog, [this, dialog, query, replacement, status, sensitivity, panelsOnly] {
-        if (panelsOnly())
+    connect(replace, &QPushButton::clicked, dialog, [this, dialog, query, replacement, status, sensitivity, captionsOnly] {
+        if (!captionsOnly())
             return;
         // A real caption edit reloads the Stage's artwork, even when it only
         // changes a different panel. Use the same matcher for legitimate no-ops.
