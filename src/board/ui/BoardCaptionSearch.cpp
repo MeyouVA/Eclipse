@@ -3,6 +3,8 @@
 #include "board/ui/BoardPlayback.h"
 
 #include <QCheckBox>
+#include <QComboBox>
+#include <QTextDocument>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -29,12 +31,16 @@ void BoardWindow::findInCaptions()
         return;
     auto* dialog = new QDialog(this);
     dialog->setObjectName(QStringLiteral("BoardFindCaptionDialog"));
-    dialog->setWindowTitle(tr("Find in Captions"));
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->resize(620, 440);
     auto* layout = new QFormLayout(dialog);
     auto* query = new QLineEdit(dialog);
     query->setObjectName(QStringLiteral("BoardCaptionQuery"));
+    auto* scope = new QComboBox(dialog);
+    scope->setObjectName(QStringLiteral("BoardFindScope"));
+    scope->setAccessibleName(tr("Search in"));
+    scope->addItem(tr("Captions"), false);
+    scope->addItem(tr("Panel Names"), true);
     auto* replacement = new QLineEdit(dialog);
     replacement->setObjectName(QStringLiteral("BoardCaptionReplacement"));
     auto* sensitive = new QCheckBox(tr("Match case"), dialog);
@@ -48,6 +54,7 @@ void BoardWindow::findInCaptions()
     auto* replace = buttons->addButton(tr("Replace All"), QDialogButtonBox::ActionRole);
     replace->setObjectName(QStringLiteral("BoardReplaceCaptionButton"));
     layout->addRow(tr("Find"), query);
+    layout->addRow(tr("Search in"), scope);
     layout->addRow(tr("Replace with"), replacement);
     layout->addRow(sensitive);
     layout->addRow(results);
@@ -56,41 +63,71 @@ void BoardWindow::findInCaptions()
     connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::close);
 
     auto sensitivity = [sensitive] { return sensitive->isChecked() ? Qt::CaseSensitive : Qt::CaseInsensitive; };
-    auto clear = [this, results, status, query, find, replace] {
+    auto panelsOnly = [scope] { return scope->currentData().toBool(); };
+    auto clear = [this, results, status, query, find, replace, panelsOnly] {
         results->clear();
         m_captions->clearMatchHighlight();
         status->clear();
         bool const enabled = !m_document.path().isEmpty() && !query->text().isEmpty();
         find->setEnabled(enabled);
-        replace->setEnabled(enabled);
+        replace->setEnabled(enabled && !panelsOnly());
     };
     connect(query, &QLineEdit::textChanged, dialog, clear);
     connect(sensitive, &QCheckBox::toggled, dialog, clear);
     connect(&m_document, &BoardDocument::projectChanged, dialog, clear);
-    clear();
-    auto search = [this, query, results, status, sensitivity] {
+    auto updateScope = [dialog, layout, replacement, replace, panelsOnly, clear] {
+        bool const names = panelsOnly();
+        dialog->setWindowTitle(names ? tr("Find Panel Names") : tr("Find in Captions"));
+        layout->setRowVisible(replacement, !names);
+        replace->setVisible(!names);
+        clear();
+    };
+    connect(scope, &QComboBox::currentIndexChanged, dialog, updateScope);
+    updateScope();
+    auto search = [this, query, results, status, sensitivity, panelsOnly] {
         results->clear();
         m_captions->clearMatchHighlight();
         QString const needle = query->text();
         if (needle.isEmpty())
             return;
         auto const mode = sensitivity();
+        bool const names = panelsOnly();
+        auto hasRoom = [results, status] {
+            if (results->count() < maxMatches)
+                return true;
+            status->setText(tr("Showing the first %1 matches.").arg(maxMatches));
+            return false;
+        };
         auto const& project = m_document.project();
         for (int s = 0; s < project.shots.size(); ++s) {
             auto const& shot = project.shots[s];
             for (int p = 0; p < shot.panels.size(); ++p) {
                 auto const& panel = shot.panels[p];
-                QString const name = panel.name.trimmed().isEmpty() ? QString::number(p + 1) : panel.name.trimmed();
+                QString const customName = panel.name.trimmed();
+                QString const name = customName.isEmpty() ? QString::number(p + 1) : customName;
+                if (names) {
+                    if (!name.contains(needle, mode))
+                        continue;
+                    if (!hasRoom())
+                        return;
+                    // Keep the position visible even if a long name must elide.
+                    QString const position = tr("Scene %1, Panel %2").arg(s + 1).arg(p + 1);
+                    QString const label = customName.isEmpty()
+                        ? tr("%1 \u00b7 %2").arg(position, shot.name)
+                        : tr("%1 \u00b7 %2 \u00b7 %3").arg(position, name, shot.name);
+                    auto* item = new QListWidgetItem(label, results);
+                    item->setData(Qt::UserRole, QVariantList{s, p});
+                    item->setToolTip(Qt::mightBeRichText(label) ? QStringLiteral("<qt>%1</qt>").arg(label.toHtmlEscaped()) : label);
+                    continue;
+                }
                 for (auto const& caption : panel.captions) {
                     QString text = caption.text;
                     text.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
                     text.replace(u'\r', u'\n');
                     for (qsizetype at = text.indexOf(needle, 0, mode); at >= 0;
                          at = text.indexOf(needle, at + needle.size(), mode)) {
-                        if (results->count() == maxMatches) {
-                            status->setText(tr("Showing the first %1 matches.").arg(maxMatches));
+                        if (!hasRoom())
                             return;
-                        }
                         qsizetype const from = std::max(qsizetype(0), at - 18);
                         QString const excerpt = text.mid(from, 78).simplified();
                         auto* item = new QListWidgetItem(tr("%1 · %2 · %3 — %4").arg(shot.name, name, caption.field, excerpt), results);
@@ -107,15 +144,25 @@ void BoardWindow::findInCaptions()
         if (!item)
             return;
         auto const values = item->data(Qt::UserRole).toList();
+        bool const captionMatch = values.size() == 5;
+        if (!captionMatch && values.size() != 2)
+            return;
         int const scene = values[0].toInt(), panel = values[1].toInt();
+        if (!m_document.panel(scene, panel))
+            return;
         m_playback->stop();
-        // Reveal the caption without taking keyboard focus away from the results.
-        revealView(QStringLiteral("captions"), false);
+        // Reveal a matching caption without taking focus from the results.
+        // Name results leave the current Inspector page and dock layout alone.
+        if (captionMatch)
+            revealView(QStringLiteral("captions"), false);
         if (m_selected != qMakePair(scene, panel))
             selectPanel(scene, panel);
-        m_captions->highlightMatch(values[2].toString(), values[3].toInt(), values[4].toInt());
+        if (captionMatch)
+            m_captions->highlightMatch(values[2].toString(), values[3].toInt(), values[4].toInt());
     });
-    connect(replace, &QPushButton::clicked, dialog, [this, dialog, query, replacement, status, sensitivity] {
+    connect(replace, &QPushButton::clicked, dialog, [this, dialog, query, replacement, status, sensitivity, panelsOnly] {
+        if (panelsOnly())
+            return;
         QString error;
         int const changed = m_document.replaceCaptionText(query->text(), replacement->text(), sensitivity(), &error);
         if (changed < 0)
