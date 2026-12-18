@@ -775,10 +775,29 @@ void ViewTitleBar::showAddMenu()
     // Every view that is not in this panel already; choosing one brings it here.
     QMenu menu(this);
     QList<QDockWidget*> const together = m_window->tabifiedDockWidgets(m_dock);
-    for (QDockWidget* d : *m_all) {
+    QList<QDockWidget*> candidates;
+    QHash<QString, int> occurrences;
+    for (QDockWidget* const d : *m_all) {
         if (d == m_dock || (together.contains(d) && !d->isHidden()))
             continue;
-        connect(menu.addAction(d->windowTitle()), &QAction::triggered, this, [this, d] {
+        candidates << d;
+        ++occurrences[d->windowTitle()];
+    }
+    QSet<QString> labels;
+    for (QDockWidget* const d : std::as_const(candidates)) {
+        QString const name = d->windowTitle();
+        QString label = name;
+        if (occurrences.value(name) > 1) {
+            QString const original = d->property("defaultPanelTitle").toString();
+            if (!original.isEmpty() && original != name)
+                label = tr("%1 (%2)").arg(name, original);
+            QString const preferred = label;
+            for (int n = 2; labels.contains(label) || (label != name && occurrences.contains(label)); ++n)
+                label = tr("%1, panel %2").arg(preferred).arg(n);
+        }
+        labels.insert(label);
+        label.replace(u'&', QStringLiteral("&&"));
+        connect(menu.addAction(label), &QAction::triggered, this, [this, d] {
             transferDockTab(*m_window, *m_dock, *d);
         });
     }
