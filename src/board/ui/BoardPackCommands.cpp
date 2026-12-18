@@ -11,7 +11,7 @@
 #include <QPushButton>
 #include <QStatusBar>
 
-bool BoardWindow::loadPack(QString const& pack)
+bool BoardWindow::loadPack(QString const& pack, ProjectLeave const* leave)
 {
     auto const cached = BoardPackCache::find(pack);
     bool keep = false;
@@ -29,6 +29,8 @@ bool BoardWindow::loadPack(QString const& pack)
             return false;
         keep = prompt.clickedButton() == cachedButton;
     }
+    if (leave && !validProjectLeave(*leave))
+        return false;
     QString error;
     if (!m_document.openPack(pack, keep, &error)) {
         QMessageBox::warning(this, tr("Eclipse Storyboard"),
@@ -141,7 +143,8 @@ void BoardWindow::offerPackRecovery()
         prompt.exec();
         if (open && prompt.clickedButton() == open) {
             BoardPackCache::Entry drop;
-            if (confirmDiscard() && settlePack(&drop)) {
+            ProjectLeave leave;
+            if (confirmDiscard(leave) && settlePack(&drop) && validProjectLeave(leave)) {
                 QString error;
                 if (m_document.openPack(entry.pack, true, &error)) {
                     dropPackCache(drop);

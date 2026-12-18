@@ -146,7 +146,8 @@ void BoardWindow::updateProjectState()
 void BoardWindow::closeEvent(QCloseEvent* event)
 {
     BoardPackCache::Entry drop;
-    if (!confirmDiscard() || !settlePack(&drop) || !saveWorkspaceSettings()) {
+    ProjectLeave leave;
+    if (!confirmDiscard(leave) || !settlePack(&drop) || !saveWorkspaceSettings() || !validProjectLeave(leave)) {
         event->ignore();
         return;
     }

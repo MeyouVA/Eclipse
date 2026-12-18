@@ -100,6 +100,7 @@ void BoardDocument::close()
 
 void BoardDocument::resetProject(BoardProject project, QString path, bool legacy)
 {
+    emit projectAboutToReset();
     {
         QSignalBlocker const block(&m_undo);
         m_undo.clear();

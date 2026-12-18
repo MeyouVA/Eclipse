@@ -37,6 +37,7 @@ public:
         std::optional<int> frames;
     };
     std::optional<PendingPanelEdit> pendingPanelEdit() const;
+    bool matchesPendingPanelEdit(PendingPanelEdit const& edit) const;
     void resumePanelEdit(PendingPanelEdit const& edit);
     void discardPanelEdit(PendingPanelEdit const& edit);
     void setCustomPanelNames(bool enabled);

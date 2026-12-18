@@ -84,6 +84,7 @@ public:
     QPair<int, int> movePanel(int sourceShot, int sourcePanel, int targetShot, int targetPanel, bool after);
 
 signals:
+    void projectAboutToReset();
     void projectChanged();
 
 private:

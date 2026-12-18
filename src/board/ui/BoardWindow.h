@@ -5,6 +5,7 @@
 #include "board/model/BoardPackCache.h"
 
 #include <QMainWindow>
+#include <QPointer>
 #include <optional>
 
 class ActionManager;
@@ -20,6 +21,7 @@ class QDockWidget;
 class QMenu;
 class QListView;
 class QPersistentModelIndex;
+class QPlainTextEdit;
 class QTabWidget;
 class QTimer;
 class QToolBar;
@@ -89,22 +91,29 @@ private slots:
     void collapseViews(QString const& region);
 
 private:
+    struct ProjectLeave {
+        QPointer<QPlainTextEdit> editor;
+        int revision = -1;
+        QObject scope;
+        bool matches(QPlainTextEdit const* current) const;
+    };
     std::optional<bool> viewUnwritableProject(QString const& path);
-    bool loadProject(QString const& path);
-    bool loadPack(QString const& pack);
+    bool loadProject(QString const& path, ProjectLeave const* leave = nullptr);
+    bool loadPack(QString const& pack, ProjectLeave const* leave = nullptr);
     bool settlePack(BoardPackCache::Entry* drop = nullptr);
     void dropPackCache(BoardPackCache::Entry const& entry);
     void savePacked(QString const& destination);
     void offerPackRecovery();
     void offerLegacyConversion(QString const& path);
     void offerProjectRecovery(QString const& path);
-    bool restoreMissingArtwork(QString const& path, QString& error);
+    bool restoreMissingArtwork(QString const& path, QString& error, ProjectLeave const* leave);
     bool saveChanges();
     void saveProjectCopy(QString const& path);
     void extractScenes(bool split);
     void insertScenes(bool append);
     void rememberProjectPath();
-    bool confirmDiscard();
+    bool confirmDiscard(ProjectLeave& leave);
+    bool validProjectLeave(ProjectLeave const& leave);
     void updateProjectState();
     void buildWorkspace();
     void buildViewMenus();

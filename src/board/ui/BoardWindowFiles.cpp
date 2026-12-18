@@ -1,17 +1,22 @@
 #include "board/ui/BoardWindow.h"
+#include "board/ui/BoardCameraCanvas.h"
 #include "board/ui/BoardCaptions.h"
+#include "board/ui/BoardStage.h"
 #include "actions/manager/ActionManager.h"
 #include "actions/theme/AppSettings.h"
 #include "launcher/WelcomeDialog.h"
 
+#include <QApplication>
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QStatusBar>
+#include <QTextDocument>
 #include <QTimer>
 
 bool BoardWindow::openProject(QString const& path)
@@ -29,21 +34,25 @@ bool BoardWindow::openProject(QString const& path, bool* viewed)
         return *result;
     }
     BoardPackCache::Entry drop;
-    if (!confirmDiscard() || !settlePack(&drop) || !loadProject(path))
+    ProjectLeave leave;
+    if (!confirmDiscard(leave) || !settlePack(&drop) || !loadProject(path, &leave))
         return false;
     dropPackCache(drop);
     return true;
 }
 
-bool BoardWindow::loadProject(QString const& path)
+bool BoardWindow::loadProject(QString const& path, ProjectLeave const* leave)
 {
+    if (leave && !validProjectLeave(*leave))
+        return false;
     QString error;
     if (BoardPackCache::isPack(path)) {
-        if (!loadPack(path))
+        if (!loadPack(path, leave))
             return false;
-    } else if (!m_document.open(path, &error) && !restoreMissingArtwork(path, error)) {
-        QMessageBox::warning(this, tr("Eclipse Storyboard"),
-                             tr("Could not open %1:\n%2").arg(QDir::toNativeSeparators(path), error));
+    } else if (!m_document.open(path, &error) && !restoreMissingArtwork(path, error, leave)) {
+        if (!leave || validProjectLeave(*leave))
+            QMessageBox::warning(this, tr("Eclipse Storyboard"),
+                                 tr("Could not open %1:\n%2").arg(QDir::toNativeSeparators(path), error));
         return false;
     }
     rememberProjectPath();
@@ -120,7 +129,8 @@ void BoardWindow::saveProject()
 void BoardWindow::closeProject()
 {
     BoardPackCache::Entry drop;
-    if (m_document.path().isEmpty() || !confirmDiscard() || !settlePack(&drop))
+    ProjectLeave leave;
+    if (m_document.path().isEmpty() || !confirmDiscard(leave) || !settlePack(&drop) || !validProjectLeave(leave))
         return;
     showCameraPreview(false);
     m_actions->setChecked(QStringLiteral("BoardCameraPreview"), false);
@@ -129,40 +139,109 @@ void BoardWindow::closeProject()
     setWindowFilePath(QString());
 }
 
-bool BoardWindow::confirmDiscard()
+bool BoardWindow::ProjectLeave::matches(QPlainTextEdit const* current) const
 {
-    bool const clean = m_document.undoStack()->isClean();
-    auto const draft = clean ? m_captions->pendingPanelEdit() : std::nullopt;
-    if (clean && !draft)
-        return true;
+    return current ? current == editor && current->document()->revision() == revision : revision < 0;
+}
 
+bool BoardWindow::validProjectLeave(ProjectLeave const& leave)
+{
+    if (leave.matches(m_stage->canvas()->textEntryEditor()))
+        return true;
+    statusBar()->showMessage(tr("The Stage text changed before leaving. The project is still open."), 4500);
+    return false;
+}
+
+bool BoardWindow::confirmDiscard(ProjectLeave& leave)
+{
+    auto* const canvas = m_stage->canvas();
+    QPointer<QPlainTextEdit> const editor = canvas->textEntryEditor();
+    int const revision = editor ? editor->document()->revision() : -1;
+    bool const stageDraft = editor && editor->document()->isModified() && !editor->document()->toRawText().trimmed().isEmpty();
+    bool const clean = m_document.undoStack()->isClean();
+    auto const draft = clean || stageDraft ? m_captions->pendingPanelEdit() : std::nullopt;
+
+    auto readyToLeave = [this, canvas, &leave] {
+        leave.editor = canvas->textEntryEditor();
+        if (leave.editor) {
+            leave.revision = leave.editor->document()->revision();
+            // Even after Discard, keep the editor if a later chooser, save
+            // or load fails. Cancel it only when replacement really begins.
+            connect(&m_document, &BoardDocument::projectAboutToReset, &leave.scope, [canvas, &leave] {
+                if (leave.matches(canvas->textEntryEditor()))
+                    canvas->discardTextEntry();
+            });
+        }
+        return true;
+    };
+    if (clean && !draft && !stageDraft)
+        return readyToLeave();
+
+    auto const selected = m_selected;
+    auto const path = m_document.path();
+    auto const pack = m_document.packPath();
+    QPointer<QWidget> const focus = QApplication::focusWidget() ? QApplication::focusWidget() : focusWidget();
+    auto restoreFocus = [&focus] {
+        if (focus && focus->isVisible() && focus->isEnabled())
+            focus->setFocus(Qt::OtherFocusReason);
+    };
     bool stale = false;
     QObject confirmation;
     std::optional<QSignalBlocker> pauseEditor;
     if (draft) {
-        // Moving focus into the question must not accept the edit before the answer.
+        // The dialog and the Stage commit must not implicitly accept the Inspector draft.
         pauseEditor.emplace(draft->editor);
-        connect(&m_document, &BoardDocument::projectChanged, &confirmation, [&stale] { stale = true; });
     }
+    QMetaObject::Connection watch;
+    if (draft || stageDraft)
+        watch = connect(&m_document, &BoardDocument::projectChanged, &confirmation, [&stale] { stale = true; });
     auto const choice = QMessageBox::warning(this, tr("Eclipse Storyboard"), tr("Save changes to the current project?"),
         QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
-    pauseEditor.reset();
-    if (draft) {
-        if (stale)
-            return false;
-        if (choice == QMessageBox::Save) {
-            bool const accepted = draft->frames ? m_document.setPanelLength(draft->shot, draft->panel, *draft->frames)
-                : m_document.setPanelName(draft->shot, draft->panel, draft->text);
-            return accepted && saveChanges();
+    disconnect(watch);
+
+    if (stale || path != m_document.path() || pack != m_document.packPath()
+        || (stageDraft && selected != m_selected) || canvas->textEntryEditor() != editor
+        || (revision >= 0 && (!editor || editor->document()->revision() != revision))
+        || (stageDraft && draft && !m_captions->matchesPendingPanelEdit(*draft))) {
+        pauseEditor.reset();
+        if (stageDraft || editor || canvas->textEntryActive()) {
+            restoreFocus();
+            statusBar()->showMessage(tr("A draft changed while the question was open. The project is still open."), 4500);
         }
-        if (choice == QMessageBox::Discard) {
-            m_captions->discardPanelEdit(*draft);
-            return true;
-        }
-        m_captions->resumePanelEdit(*draft);
         return false;
     }
-    return choice == QMessageBox::Discard || (choice == QMessageBox::Save && saveChanges());
+
+    auto resumeEditing = [&] {
+        pauseEditor.reset();
+        if (draft)
+            m_captions->resumePanelEdit(*draft);
+        else if (stageDraft)
+            restoreFocus();
+    };
+    if (choice != QMessageBox::Save && choice != QMessageBox::Discard) {
+        resumeEditing();
+        return false;
+    }
+    if (choice == QMessageBox::Save && stageDraft
+        && !m_stage->commitTextForPanel(selected.first, selected.second)) {
+        resumeEditing();
+        statusBar()->showMessage(tr("The original Stage text could not be saved safely. The project is still open."), 4500);
+        return false;
+    }
+
+    pauseEditor.reset();
+    if (choice == QMessageBox::Discard) {
+        if (draft)
+            m_captions->discardPanelEdit(*draft);
+        return readyToLeave();
+    }
+    if (draft) {
+        bool const accepted = draft->frames ? m_document.setPanelLength(draft->shot, draft->panel, *draft->frames)
+            : m_document.setPanelName(draft->shot, draft->panel, draft->text);
+        if (!accepted)
+            return false;
+    }
+    return saveChanges() && readyToLeave();
 }
 
 void BoardWindow::showWelcome()

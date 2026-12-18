@@ -212,6 +212,16 @@ std::optional<BoardCaptions::PendingPanelEdit> BoardCaptions::pendingPanelEdit()
     return PendingPanelEdit{m_shot, m_panel, editor, line, line->text(), caret, anchor, frames};
 }
 
+bool BoardCaptions::matchesPendingPanelEdit(PendingPanelEdit const& edit) const
+{
+    if (edit.shot != m_shot || edit.panel != m_panel)
+        return false;
+    // The spin box may canonicalize the same input (e.g. leading zeroes) on focus-out.
+    if (edit.frames)
+        return edit.editor == m_duration && m_duration->hasAcceptableInput() && m_duration->inputValue() == *edit.frames;
+    return edit.editor == m_panelField && !m_panelField->isReadOnly() && m_panelField->text() == edit.text;
+}
+
 void BoardCaptions::resumePanelEdit(PendingPanelEdit const& edit)
 {
     if (edit.shot != m_shot || edit.panel != m_panel || !edit.editor->isVisible())

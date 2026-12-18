@@ -153,7 +153,7 @@ void BoardWindow::restoreRecoveredAssets()
     QMessageBox::information(this, title, lines.join(QStringLiteral("\n\n")));
 }
 
-bool BoardWindow::restoreMissingArtwork(QString const& path, QString& error)
+bool BoardWindow::restoreMissingArtwork(QString const& path, QString& error, ProjectLeave const* leave)
 {
     QStringList const missing = BoardRecoveredAssets::missingArtwork(path);
     if (missing.isEmpty())
@@ -184,7 +184,7 @@ bool BoardWindow::restoreMissingArtwork(QString const& path, QString& error)
     prompt.setEscapeButton(cancel);
     prompt.setDetailedText(found.join(QLatin1Char('\n')));
     prompt.exec();
-    if (prompt.clickedButton() != restore)
+    if (prompt.clickedButton() != restore || (leave && !validProjectLeave(*leave)))
         return false;
     for (auto const& [folder, files] : sources) {
         BoardRecoveredAssets::Result result;

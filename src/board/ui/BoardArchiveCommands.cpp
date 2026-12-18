@@ -73,7 +73,8 @@ void BoardWindow::restoreArchive()
     QString const parent = QFileDialog::getExistingDirectory(this, tr("Choose a Folder for the Restored Project"),
         QFileInfo(archive).absolutePath());
     BoardPackCache::Entry drop;
-    if (parent.isEmpty() || !confirmDiscard() || !settlePack(&drop))
+    ProjectLeave leave;
+    if (parent.isEmpty() || !confirmDiscard(leave) || !settlePack(&drop) || !validProjectLeave(leave))
         return;
     m_playback->stop();
     QString error;
@@ -82,6 +83,6 @@ void BoardWindow::restoreArchive()
         QMessageBox::warning(this, title, error);
         return;
     }
-    if (loadProject(restored))
+    if (loadProject(restored, &leave))
         dropPackCache(drop);
 }

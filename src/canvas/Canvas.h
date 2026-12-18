@@ -21,6 +21,7 @@
 
 class Document;
 class QMenu;
+class QPlainTextEdit;
 struct LayerEffectSpace;
 
 class ECLIPSE_CANVAS_API Canvas : public QWidget, public CanvasSettings {
@@ -127,8 +128,10 @@ public:
     void cancelPlaneInput();
     bool planeInputActive() const { return m_drag != DragNone || m_bending || m_polyActive; }
     bool textEntryActive() const { return m_textEntry != nullptr; }
+    QPlainTextEdit* textEntryEditor() const;
     // Hosts may accept text while the current drawing is still bound. False leaves an uneditable entry intact.
     bool commitTextEntry();
+    void discardTextEntry();
     // While playing, nothing but the frame itself is shown (no onion skin, no editing).
     void setPlaying(bool playing);
     bool showsPlanningControls() const { return !m_playing && (m_showControl || m_tx.controlPointsOnSelected); }

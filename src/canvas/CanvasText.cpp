@@ -203,6 +203,10 @@ void Canvas::beginText(QPointF widgetPos, QPointF layerPos, QString const& words
     m_textEntry->setFocus();
 }
 
+QPlainTextEdit* Canvas::textEntryEditor() const { return m_textEntry; }
+
+void Canvas::discardTextEntry() { endText(false); }
+
 bool Canvas::commitTextEntry()
 {
     if (!m_textEntry)
