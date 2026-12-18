@@ -12,7 +12,10 @@ void Canvas::penDown(QPointF widgetPos, float pressure, bool panning, Qt::Keyboa
     Scene const& scene = m_document->scene();
     if (!panning && !m_spaceDown && !m_playing && !m_morphMacro && !looking.contains(m_tool)
         && m_layer >= 0 && m_layer < scene.layers.size() && !scene.layers[m_layer].locked
-        && scene.layers[m_layer].holdsDrawings() && scene.layers[m_layer].morphing(m_frame)) {
+        && scene.layers[m_layer].holdsDrawings() && scene.layers[m_layer].morphing(m_frame)
+        // Do not bake a refused hidden-layer press. Keep the early Pivot, Trace and guide paths.
+        && (scene.layers[m_layer].visible || m_tool == DrawingPivot || m_tool == ShiftTrace || guideHandleAt(widgetPos) >= 0
+            || (m_tool == Select && handleAt(widgetPos) == NoHandle && lineGuideAt(widgetPos) >= 0))) {
         m_document->beginMacro(tr("Draw on Morphing"));
         m_morphMacro = true;
         if (m_document->convertMorph(m_layer, m_frame))
