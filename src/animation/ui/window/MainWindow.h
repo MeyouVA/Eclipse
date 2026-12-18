@@ -46,6 +46,7 @@ class PalettePanel;
 class ColourEditor;
 #include "animation/ui/timeline/Timeline.h"
 class ViewTitleBar;
+class WorkspaceShelf;
 
 struct MovieChoices {
     int first = 0;
@@ -1065,6 +1066,7 @@ private:
     // Undo / Redo, and with that preference, to the drawing it changed.
     void stepUndo(bool redo);
     void refreshWorkspaceBox();
+    void refreshWorkspaceShelf();
     QDockWidget* dockOf(char const* objectName) const;
     // Brings the tabs across the top of every panel up to date with where the views are.
     void refreshViewTabs();
@@ -1254,6 +1256,7 @@ private:     // while a template is being edited: the scene put aside
     QString m_workspace = QStringLiteral("Default");
     bool m_persistWorkspaces = false;  // set once the saved arrangement has been restored
     QComboBox* m_workspaceBox = nullptr;
+    WorkspaceShelf* m_workspaceShelf = nullptr;
     Xsheet* m_xsheet = nullptr;
     // Inside symbols: for each one entered, the cells of the layer showing it and the frame of the scene around it.
     struct GlobalFrame {

@@ -52,6 +52,44 @@ QToolBar {
     padding: 0px 1px;
     spacing: 1px;
 }
+
+/* Animation's workspace controls share the existing vertical toolbar rhythm. */
+#WorkspaceShelfCaption {
+    background-color: transparent;
+    color: $[textStrong];
+    font-weight: bold;
+}
+#WorkspaceShelf QToolButton#WorkspaceLayoutButton,
+#WorkspaceShelf QToolButton#WorkspacePanelsButton,
+#WorkspaceShelf QToolButton#WorkspaceCompactButton {
+    background-color: $[panel];
+    border-color: $[border];
+    color: $[textStrong];
+}
+#WorkspaceShelf QToolButton#WorkspaceLayoutButton:hover,
+#WorkspaceShelf QToolButton#WorkspacePanelsButton:hover,
+#WorkspaceShelf QToolButton#WorkspaceCompactButton:hover {
+    background-color: $[hover];
+}
+#WorkspaceShelf QToolButton#WorkspaceLayoutButton:focus,
+#WorkspaceShelf QToolButton#WorkspacePanelsButton:focus,
+#WorkspaceShelf QToolButton#WorkspaceCompactButton:focus {
+    border-color: $[accent];
+}
+#WorkspaceShelf QToolButton#WorkspaceLayoutButton[presetPreview="true"],
+#WorkspaceShelf QToolButton#WorkspaceCompactButton[presetPreview="true"] {
+    background-color: $[accentSoft];
+    border-color: $[accent];
+    color: $[textStrong];
+}
+#WorkspaceShelf QToolButton#WorkspaceLayoutButton[presetPreview="true"]:focus,
+#WorkspaceShelf QToolButton#WorkspaceCompactButton[presetPreview="true"]:focus {
+    border-color: $[textStrong];
+}
+QMenu#WorkspaceLayoutMenu, QMenu#WorkspacePanelsMenu, QMenu#WorkspaceCompactMenu {
+    menu-scrollable: 1;
+}
+
 /* The Playback commands shown only while the picture area is empty. */
 #PlaybackEmptyState {
     background-color: $[panel];

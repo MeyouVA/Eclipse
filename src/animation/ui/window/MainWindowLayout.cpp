@@ -8,6 +8,8 @@
 #include <QMenu>
 #include <QToolBar>
 #include <QShortcut>
+#include <QStackedWidget>
+#include <QWidgetAction>
 #include <QWindow>
 
 #include "actions/manager/ActionManager.h"
@@ -298,6 +300,215 @@ QDockWidget* MainWindow::dockOf(char const* objectName) const
     return nullptr;
 }
 
+
+class WorkspaceShelf final : public QStackedWidget {
+public:
+    WorkspaceShelf(QToolBar* toolbar, QComboBox* workspace, QMenu* layout, QMenu* panels, QMenu* compact,
+                   QAction* find, std::function<void()> restore)
+        : QStackedWidget(toolbar), m_toolbar(toolbar), m_workspace(workspace)
+    {
+        setObjectName(QStringLiteral("WorkspaceShelf"));
+        setFrameShape(QFrame::NoFrame);
+        setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+
+        m_full = new QWidget(this);
+        // The full page stays available to measure, but must not set the toolbar's minimum.
+        m_full->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        auto* const row = new QHBoxLayout(m_full);
+        row->setContentsMargins(5, 0, 4, 0);
+        row->setSpacing(5);
+        auto* const caption = new QLabel(MainWindow::tr("Workspace"), m_full);
+        caption->setObjectName(QStringLiteral("WorkspaceShelfCaption"));
+        caption->setBuddy(workspace);
+        row->addWidget(caption);
+        row->addWidget(workspace);
+
+        auto menuButton = [](QWidget* parent, char const* id, QString const& text, QMenu* menu) {
+            auto* const button = new QToolButton(parent);
+            button->setObjectName(QLatin1String(id));
+            button->setText(text);
+            button->setToolButtonStyle(Qt::ToolButtonTextOnly);
+            button->setFocusPolicy(Qt::TabFocus);
+            button->setMenu(menu);
+            button->setPopupMode(QToolButton::InstantPopup);
+            button->ensurePolished();
+            return button;
+        };
+
+        m_layout = menuButton(m_full, "WorkspaceLayoutButton", MainWindow::tr("Layout"), layout);
+        int const layoutWidth = m_layout->sizeHint().width();
+        m_layout->setText(MainWindow::tr("Preview: Restore"));
+        m_layout->setPopupMode(QToolButton::MenuButtonPopup);
+        m_layout->setFixedWidth(qMax(layoutWidth, m_layout->sizeHint().width()));
+        connect(m_layout, &QToolButton::clicked, this, [this, restore = std::move(restore)] {
+            if (m_preview)
+                restore();
+        });
+        row->addWidget(m_layout);
+
+        m_panels = menuButton(m_full, "WorkspacePanelsButton", MainWindow::tr("Panels"), panels);
+        m_panels->setToolTip(MainWindow::tr("Show or hide workspace panels"));
+        row->addWidget(m_panels);
+
+        auto findButton = [toolbar, find](QWidget* page, char const* id) {
+            if (!find)
+                return static_cast<QToolButton*>(nullptr);
+            auto* const button = new QToolButton(page);
+            button->setObjectName(QLatin1String(id));
+            button->setDefaultAction(find);
+            button->setIconSize(toolbar->iconSize());
+            connect(toolbar, &QToolBar::iconSizeChanged, button, &QToolButton::setIconSize);
+            button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+            button->setFocusPolicy(Qt::StrongFocus);
+            button->setAccessibleName(MainWindow::tr("Find Tools and Views"));
+            return button;
+        };
+        m_find = findButton(m_full, "WorkspaceFindButton");
+        if (m_find)
+            row->addWidget(m_find);
+        row->addStretch();
+
+        m_compactPage = new QWidget(this);
+        m_compactPage->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        auto* const small = new QHBoxLayout(m_compactPage);
+        small->setContentsMargins(0, 0, 0, 0);
+        small->setSpacing(5);
+        m_compact = menuButton(m_compactPage, "WorkspaceCompactButton", MainWindow::tr("Workspace"), compact);
+        int const compactWidth = m_compact->sizeHint().width();
+        m_compactChrome = compactWidth - m_compact->fontMetrics().horizontalAdvance(m_compact->text());
+        m_compact->setText(MainWindow::tr("Preset Preview"));
+        m_compactMinimum = qMax(compactWidth, m_compact->sizeHint().width());
+        small->addWidget(m_compact);
+        m_compactFind = findButton(m_compactPage, "WorkspaceCompactFindButton");
+        if (m_compactFind)
+            small->addWidget(m_compactFind);
+        small->addStretch();
+        m_compactAction = new QWidgetAction(toolbar);
+        m_compactAction->setDefaultWidget(this);
+        // Associate the action with the same menu as the compact button.
+        m_compactAction->setMenu(compact);
+
+        addWidget(m_full);
+        addWidget(m_compactPage);
+        present(QString(), false);
+        connect(toolbar, &QToolBar::orientationChanged, this, [this] {
+            updateGeometry();
+            choosePage();
+        });
+        choosePage();
+        toolbar->addAction(m_compactAction);
+    }
+
+    void arrangeTabOrder()
+    {
+        // QWidgetAction reparents its shelf; set the order after the toolbar is installed.
+        QWidget::setTabOrder(m_workspace, m_layout);
+        QWidget::setTabOrder(m_layout, m_panels);
+        if (m_find)
+            QWidget::setTabOrder(m_panels, m_find);
+        if (m_compactFind)
+            QWidget::setTabOrder(m_compact, m_compactFind);
+    }
+
+    QSize sizeHint() const override
+    {
+        QSize const full = m_full->sizeHint();
+        int const width = m_toolbar->orientation() == Qt::Horizontal ? full.width() : m_compactMinimum;
+        return QSize(width, qMax(full.height(), m_compact->sizeHint().height()));
+    }
+
+    QSize minimumSizeHint() const override
+    {
+        return QSize(m_compactMinimum, sizeHint().height());
+    }
+
+    void present(QString const& name, bool preview)
+    {
+        m_preview = preview;
+        m_name = name;
+        QString const current = name.isEmpty() ? MainWindow::tr("Workspace") : MainWindow::tr("Workspace: %1").arg(name);
+        m_workspace->setToolTip(current);
+        m_layout->setText(preview ? MainWindow::tr("Preview: Restore") : MainWindow::tr("Layout"));
+        m_layout->setPopupMode(preview ? QToolButton::MenuButtonPopup : QToolButton::InstantPopup);
+        m_layout->setAccessibleName(preview ? MainWindow::tr("Restore My Layout") : MainWindow::tr("Workspace Layout"));
+        m_layout->setToolTip(preview ? MainWindow::tr("Previewing preset defaults. Restore your workspace layout.")
+                                     : MainWindow::tr("Preview, save or manage workspace layouts"));
+        QString const accessible = preview ? MainWindow::tr("%1 (preset preview)").arg(current) : current;
+        m_compact->setAccessibleName(accessible);
+        m_compact->setToolTip(accessible);
+        m_compactAction->setText(preview ? MainWindow::tr("Workspace: Preset Preview") : MainWindow::tr("Workspace"));
+        updateCompact();
+        for (auto* const button : {m_layout, m_compact}) {
+            if (button->property("presetPreview").isValid() && button->property("presetPreview").toBool() == preview)
+                continue;
+            button->setProperty("presetPreview", preview);
+            button->style()->unpolish(button);
+            button->style()->polish(button);
+            button->update();
+        }
+    }
+
+protected:
+    void resizeEvent(QResizeEvent* event) override
+    {
+        QStackedWidget::resizeEvent(event);
+        choosePage();
+    }
+
+private:
+    void choosePage()
+    {
+        if (!m_compact)
+            return;
+        setCurrentWidget(m_toolbar->orientation() == Qt::Horizontal && width() >= m_full->sizeHint().width()
+                             ? m_full : m_compactPage);
+        updateCompact();
+    }
+
+    void updateCompact()
+    {
+        bool const horizontal = m_toolbar->orientation() == Qt::Horizontal;
+        QFontMetrics const metrics = m_compact->fontMetrics();
+        QString const current = m_name.isEmpty() ? MainWindow::tr("Workspace") : MainWindow::tr("Workspace: %1").arg(m_name);
+        int const desired = qBound(m_compactMinimum, metrics.horizontalAdvance(current) + m_compactChrome, qMax(280, m_compactMinimum));
+        int const findWidth = m_compactFind ? m_compactFind->sizeHint().width() + 5 : 0;
+        bool const showFind = horizontal && m_compactFind && width() >= m_compactMinimum + findWidth;
+        if (m_compactFind)
+            m_compactFind->setVisible(showFind);
+        int const buttonWidth = horizontal ? qBound(m_compactMinimum, width() - (showFind ? findWidth : 0), desired) : m_compactMinimum;
+        m_compact->setFixedWidth(buttonWidth);
+        if (m_preview)
+            m_compact->setText(MainWindow::tr("Preset Preview"));
+        else if (buttonWidth - m_compactChrome >= metrics.horizontalAdvance(current))
+            m_compact->setText(current);
+        else if (buttonWidth > m_compactMinimum + 20)
+            m_compact->setText(metrics.elidedText(current, Qt::ElideRight, buttonWidth - m_compactChrome));
+        else
+            m_compact->setText(MainWindow::tr("Workspace"));
+    }
+
+    QToolBar* const m_toolbar;
+    QComboBox* const m_workspace;
+    QWidget* m_full = nullptr;
+    QWidget* m_compactPage = nullptr;
+    QToolButton* m_layout = nullptr;
+    QToolButton* m_panels = nullptr;
+    QToolButton* m_find = nullptr;
+    QToolButton* m_compact = nullptr;
+    QToolButton* m_compactFind = nullptr;
+    QWidgetAction* m_compactAction = nullptr;
+    QString m_name;
+    int m_compactMinimum = 0;
+    int m_compactChrome = 0;
+    bool m_preview = false;
+};
+
+void MainWindow::refreshWorkspaceShelf()
+{
+    if (m_workspaceShelf)
+        m_workspaceShelf->present(m_workspace, bool(m_workspacePreview));
+}
+
 void MainWindow::createToolbars()
 {
     auto add = [this](char const* id, Qt::ToolBarArea area) {
@@ -316,24 +527,49 @@ void MainWindow::createToolbars()
 
     QToolBar* const workspace = new QToolBar(tr("Workspace"), this);
     workspace->setObjectName(QStringLiteral("WorkspaceToolbar"));
-    m_workspaceBox = new QComboBox(this);
+    m_workspaceBox = new QComboBox(workspace);
+    m_workspaceBox->setObjectName(QStringLiteral("WorkspaceSelector"));
     m_workspaceBox->setAccessibleName(tr("Workspace"));
-    m_workspaceBox->setMinimumWidth(130);
-    m_workspaceBox->setToolTip(tr("Workspace: the arrangement of the views"));
+    m_workspaceBox->setFixedWidth(138);
     connect(m_workspaceBox, &QComboBox::currentTextChanged, this, [this](QString const& name) { switchWorkspace(name); });
-    workspace->addWidget(m_workspaceBox);
-    if (QAction* const find = m_actions->action(QStringLiteral("FindToolsAndViews"))) {
+
+    auto makeMenu = [workspace](char const* id, QString const& title) {
+        auto* const menu = new QMenu(title, workspace);
+        menu->setObjectName(QLatin1String(id));
+        return menu;
+    };
+    QMenu* const layouts = makeMenu("WorkspaceLayoutMenu", tr("Layout"));
+    connect(layouts, &QMenu::aboutToShow, this, [this, layouts] { onShowWorkspaces(layouts); });
+    QMenu* const panels = makeMenu("WorkspacePanelsMenu", tr("&Panels"));
+    connect(panels, &QMenu::aboutToShow, this, [this, panels] {
+        panels->clear();
+        onShowWindows(panels);
+    });
+    QAction* const find = m_actions->action(QStringLiteral("FindToolsAndViews"));
+    if (find)
         find->setIconText(tr("Find"));
-        workspace->addAction(find);
-        if (auto* const button = qobject_cast<QToolButton*>(workspace->widgetForAction(find))) {
-            button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-            button->setFocusPolicy(Qt::StrongFocus);
-            button->setAccessibleName(tr("Find Tools and Views"));
-        }
-    }
+    QMenu* const compact = makeMenu("WorkspaceCompactMenu", tr("Workspace"));
+    connect(compact, &QMenu::aboutToShow, this, [this, compact, panels, find] {
+        onShowWorkspaces(compact);
+        if (m_workspacePreview)
+            for (QAction* const a : compact->actions())
+                if (a->objectName() == QLatin1String("PreviewPresetDefaults")) {
+                    compact->removeAction(a);
+                    compact->insertAction(compact->actions().value(0), a);
+                    break;
+                }
+        compact->insertSection(compact->actions().value(0), tr("Workspace: %1").arg(m_workspace));
+        compact->addSeparator();
+        compact->addMenu(panels);
+        if (find)
+            compact->addAction(find);
+    });
+    m_workspaceShelf = new WorkspaceShelf(workspace, m_workspaceBox, layouts, panels, compact, find,
+                                          [this] { toggleWorkspacePreview(); });
     addToolBar(Qt::TopToolBarArea, workspace);
     m_toolbars << workspace;
     createFlipToolbar();
+    m_workspaceShelf->arrangeTabOrder();
 }
 
 void MainWindow::onShowToolbars(QMenu* menu)

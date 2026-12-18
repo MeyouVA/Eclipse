@@ -685,6 +685,7 @@ void MainWindow::refreshWorkspaceBox()
         if (workspaceInToolbar(name) || name == m_workspace)
             m_workspaceBox->addItem(name);
     m_workspaceBox->setCurrentText(m_workspace);
+    refreshWorkspaceShelf();
 }
 
 
@@ -718,6 +719,7 @@ void MainWindow::toggleWorkspacePreview()
     m_workspacePreview->settledLayout = saveState(kLayoutVersion);
     setDrawingWindowShown(false);
     applyBuiltinWorkspace(m_workspace);
+    refreshWorkspaceShelf();
     statusBar()->showMessage(tr("Previewing preset defaults. Windows > Workspace > Restore My Layout returns to your layout."), 9000);
 }
 
@@ -782,6 +784,7 @@ bool MainWindow::restoreWorkspacePreview(bool restoreFocus)
     restoreProjectLayoutNavigation(saved.state);
     QPointer<QWidget> const focus = saved.focus;
     m_workspacePreview.reset();
+    refreshWorkspaceShelf();
     if (restoreFocus && focus)
         QTimer::singleShot(0, this, [this, focus] {
             if (m_workspacePreview || !focus || !focus->isVisible() || QApplication::activeModalWidget() || QApplication::activePopupWidget())
