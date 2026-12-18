@@ -198,9 +198,8 @@ NodeLibraryView::NodeLibraryView(QWidget* parent) : QWidget(parent)
     for (Item const& e : items())
         if (e.effect)
             entry(e);
-    QPushButton* const addButton = new QPushButton(tr("Add"), this);
-    addButton->setObjectName(QStringLiteral("NodeLibraryAdd"));
-    addButton->setToolTip(tr("Adds what is chosen to the scene. A double click does the same."));
+    m_addButton = new QPushButton(tr("Add"), this);
+    m_addButton->setObjectName(QStringLiteral("NodeLibraryAdd"));
     QVBoxLayout* const layout = new QVBoxLayout(this);
     layout->setContentsMargins(4, 4, 4, 4);
     // The kinds there are, down the left: one chosen shows only what is of that kind.
@@ -215,14 +214,27 @@ NodeLibraryView::NodeLibraryView(QWidget* parent) : QWidget(parent)
     lists->addWidget(m_list, 1);
     layout->addWidget(m_search);
     layout->addLayout(lists, 1);
-    layout->addWidget(addButton, 0, Qt::AlignRight);
+    layout->addWidget(m_addButton, 0, Qt::AlignRight);
     connect(m_search, &QLineEdit::textChanged, this, &NodeLibraryView::filter);
     connect(m_categories, &QListWidget::currentRowChanged, this, [this] { filter(m_search->text()); });
     connect(m_list, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* item) { add(item->data(Qt::UserRole).toString()); });
-    connect(addButton, &QPushButton::clicked, this, [this] {
-        if (QListWidgetItem* const item = m_list->currentItem())
-            add(item->data(Qt::UserRole).toString());
-    });
+    connect(m_list, &QListWidget::currentItemChanged, this, &NodeLibraryView::updateAddButton);
+    connect(m_list, &QListWidget::itemSelectionChanged, this, &NodeLibraryView::updateAddButton);
+    connect(m_addButton, &QPushButton::clicked, this, [this] { add(selectedWhatForAdd()); });
+}
+
+QString NodeLibraryView::selectedWhatForAdd() const
+{
+    auto const* const item = m_list->currentItem();
+    return item && item->isSelected() && !item->isHidden() ? item->data(Qt::UserRole).toString() : QString();
+}
+
+void NodeLibraryView::updateAddButton()
+{
+    bool const canAdd = !selectedWhatForAdd().isEmpty();
+    m_addButton->setEnabled(canAdd);
+    m_addButton->setToolTip(canAdd ? tr("Adds what is chosen to the scene. A double click does the same.")
+                                  : tr("Select a result to add it to the scene."));
 }
 
 void NodeLibraryView::filter(QString const& text)
@@ -240,6 +252,7 @@ void NodeLibraryView::filter(QString const& text)
                           || (own ? m_user.value(category).contains(item->data(Qt::UserRole).toString()) : item->data(Qt::UserRole + 1).toString() == category);
         item->setHidden(!(worded && kind));
     }
+    updateAddButton();
 }
 
 void NodeLibraryView::loadCategories()

@@ -12,6 +12,7 @@
 class QLineEdit;
 class QListWidget;
 class QMenu;
+class QPushButton;
 
 class ECLIPSE_UI_API NodeLibraryView : public QWidget {
     Q_OBJECT
@@ -70,6 +71,8 @@ protected:
 
 private:
     void filter(QString const& text);
+    QString selectedWhatForAdd() const;
+    void updateAddButton();
     void loadCategories();
     void saveCategories() const;
     void fillCategories(QString const& current);
@@ -79,4 +82,5 @@ private:
     QLineEdit* m_search;
     QListWidget* m_list;
     QListWidget* m_categories = nullptr;
+    QPushButton* m_addButton;
 };
