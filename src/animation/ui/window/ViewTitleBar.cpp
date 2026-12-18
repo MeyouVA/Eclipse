@@ -4,12 +4,14 @@
 #include <algorithm>
 
 #include <QApplication>
+#include <QContextMenuEvent>
 #include <QDockWidget>
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QKeyEvent>
 #include <QMainWindow>
 #include <QMenu>
+#include <QPointer>
 #include <QSettings>
 
 #include <tuple>
@@ -21,6 +23,76 @@ QString const timelineCommandOwner = QStringLiteral("TimelineOptionsCommandOwner
 bool isTimelineDock(QDockWidget const* dock)
 {
     return dock && dock->objectName() == QLatin1String("TimelineDock");
+}
+
+
+enum class DockMenuScope { Header, Tab };
+
+void appendDockActions(QMenu& menu, ViewTitleBar& owner, QDockWidget& dock, DockMenuScope scope)
+{
+    bool const inTab = scope == DockMenuScope::Tab;
+    bool const floatView = !dock.isFloating();
+    QString const floatLabel = inTab ? (floatView ? ViewTitleBar::tr("Float View") : ViewTitleBar::tr("Dock View"))
+                                     : ViewTitleBar::tr("Float");
+    QAction* const floating = menu.addAction(floatLabel);
+    floating->setObjectName(QStringLiteral("ViewFloatDock"));
+    floating->setStatusTip(floatView ? ViewTitleBar::tr("Open this view in its own window")
+                                     : ViewTitleBar::tr("Return this view to the workspace"));
+    if (inTab) {
+        floating->setEnabled(!floatView || dock.features().testFlag(QDockWidget::DockWidgetFloatable));
+        QPointer<QDockWidget> const previous = qobject_cast<QDockWidget*>(owner.parentWidget());
+        QObject::connect(floating, &QAction::triggered, &dock, [target = &dock, floatView, previous] {
+            bool const fromBackground = floatView && previous && previous != target;
+            // Qt parks inactive widgets off-screen; Float needs the current native tab geometry.
+            if (fromBackground)
+                target->raise();
+            target->setFloating(floatView);
+            // Keep the remaining group's former tab, without changing which window has focus.
+            if (fromBackground && previous && !previous->isHidden() && !previous->isFloating())
+                previous->raise();
+        });
+    } else {
+        floating->setCheckable(true);
+        floating->setChecked(!floatView);
+        QObject::connect(floating, &QAction::triggered, &dock, &QDockWidget::setFloating);
+    }
+
+    // Relabel the dock itself, not a tab index or a visible title, which can change while a menu is open.
+    QAction* const rename = menu.addAction(ViewTitleBar::tr("Rename Tab..."));
+    rename->setObjectName(QStringLiteral("ViewRenameTab"));
+    QObject::connect(rename, &QAction::triggered, &owner, [&owner, target = QPointer<QDockWidget>(&dock)] {
+        if (!target)
+            return;
+        bool ok = false;
+        QString const name = QInputDialog::getText(&owner, ViewTitleBar::tr("Rename Tab"), ViewTitleBar::tr("Enter new tab name:"),
+                                                   QLineEdit::Normal, target->windowTitle(), &ok).trimmed();
+        if (!ok || name.isEmpty() || !target)
+            return;
+        QString const id = target->objectName();
+        target->setWindowTitle(name);
+        QSettings(QStringLiteral("Eclipse"), QStringLiteral("Eclipse")).setValue(QStringLiteral("viewNames/") + id, name);
+    });
+
+    QAction* const close = menu.addAction(ViewTitleBar::tr("Close View"));
+    close->setObjectName(QStringLiteral("ViewClose"));
+    if (inTab)
+        close->setEnabled(dock.features().testFlag(QDockWidget::DockWidgetClosable));
+    QObject::connect(close, &QAction::triggered, &dock, &QDockWidget::close);
+}
+
+void showDockTabMenu(ViewTitleBar& owner, QDockWidget& dock, QPoint anchor)
+{
+    QMenu menu(&owner);
+    menu.setObjectName(QStringLiteral("ViewTabContextMenu"));
+    menu.setAccessibleName(ViewTitleBar::tr("%1 tab options").arg(dock.windowTitle()));
+    QString title = dock.windowTitle();
+    title.replace(QLatin1Char('&'), QStringLiteral("&&"));
+    QAction* const heading = menu.addAction(title);
+    heading->setObjectName(QStringLiteral("ViewTabContextTitle"));
+    heading->setEnabled(false);
+    menu.addSeparator();
+    appendDockActions(menu, owner, dock, DockMenuScope::Tab);
+    menu.exec(anchor);
 }
 
 // Selection follows the active view, not repeated presses on its button.
@@ -155,8 +227,10 @@ void ViewTitleBar::refresh()
         b->setChecked(active);
         b->setFocusPolicy(active ? Qt::TabFocus : Qt::NoFocus);
         b->setAccessibleName(title);
-        b->setAccessibleDescription(tr("Use the Left and Right arrow keys to switch views."));
-        b->setToolTip(tr("%1: use Left or Right to switch views").arg(title));
+        b->setAccessibleDescription(dock ? tr("Use Left or Right to switch views. Press Menu or Shift+F10 for tab actions.")
+                                         : tr("Use the Left and Right arrow keys to switch views."));
+        b->setToolTip((dock ? tr("%1: right-click for tab actions, or use Left and Right to switch views")
+                            : tr("%1: use Left or Right to switch views")).arg(title));
         b->show();
         ++index;
     };
@@ -228,9 +302,35 @@ void ViewTitleBar::chooseTab(int index, bool focus)
 
 bool ViewTitleBar::eventFilter(QObject* watched, QEvent* event)
 {
-    if ((event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress) && m_tabs->count() > 1) {
+    bool const contextEvent = event->type() == QEvent::ContextMenu;
+    bool const keyEvent = event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress;
+    if (!contextEvent && !keyEvent)
+        return QWidget::eventFilter(watched, event);
+    auto* const button = qobject_cast<QWidget*>(watched);
+    int const tab = m_tabs->indexOf(button);
+    if (QDockWidget* const dock = m_dock && tab >= 0 ? m_tabDocks.value(tab) : nullptr) {
+        if (contextEvent) {
+            auto const* const context = static_cast<QContextMenuEvent const*>(event);
+            QPoint const anchor = context->reason() == QContextMenuEvent::Mouse ? context->globalPos()
+                                                                               : button->mapToGlobal(QPoint(0, button->height()));
+            event->accept();
+            showDockTabMenu(*this, *dock, anchor);
+            return true;
+        }
+        if (keyEvent) {
+            auto const* const key = static_cast<QKeyEvent const*>(event);
+            if ((key->key() == Qt::Key_Menu && key->modifiers() == Qt::NoModifier)
+                || (key->key() == Qt::Key_F10 && key->modifiers() == Qt::ShiftModifier)) {
+                event->accept();
+                if (event->type() == QEvent::KeyPress && !key->isAutoRepeat())
+                    showDockTabMenu(*this, *dock, button->mapToGlobal(QPoint(0, button->height())));
+                return true;
+            }
+        }
+    }
+    if (keyEvent && m_tabs->count() > 1) {
         auto* key = static_cast<QKeyEvent*>(event);
-        int const i = m_tabs->indexOf(qobject_cast<QWidget*>(watched));
+        int const i = tab;
         if (i >= 0 && key->modifiers() == Qt::NoModifier) {
             int next = i;
             switch (key->key()) {
@@ -322,24 +422,7 @@ void ViewTitleBar::fillViewMenu(QMenu& menu)
         menu.addSeparator();
     }
     if (m_dock) {
-        QAction* const floating = menu.addAction(tr("Float"));
-        floating->setCheckable(true);
-        floating->setChecked(m_dock->isFloating());
-        floating->setStatusTip(m_dock->isFloating() ? tr("Return this view to the workspace") : tr("Open this view in its own window"));
-        connect(floating, &QAction::triggered, m_dock, &QDockWidget::setFloating);
-        // Its tab's name, as you like it (kept for next time).
-        QAction* const rename = menu.addAction(tr("Rename Tab..."));
-        rename->setObjectName(QStringLiteral("ViewRenameTab"));
-        connect(rename, &QAction::triggered, this, [this] {
-            bool ok = false;
-            QString const name = QInputDialog::getText(this, tr("Rename Tab"), tr("Enter new tab name:"), QLineEdit::Normal, m_dock->windowTitle(), &ok)
-                                     .trimmed();
-            if (!ok || name.isEmpty())
-                return;
-            m_dock->setWindowTitle(name);
-            QSettings(QStringLiteral("Eclipse"), QStringLiteral("Eclipse")).setValue(QStringLiteral("viewNames/") + m_dock->objectName(), name);
-        });
-        connect(menu.addAction(tr("Close View")), &QAction::triggered, m_dock, &QDockWidget::close);
+        appendDockActions(menu, *this, *m_dock, DockMenuScope::Header);
         // Every view in this panel: this one and those tabbed with it.
         QAction* const closeAll = menu.addAction(tr("Close All"));
         closeAll->setObjectName(QStringLiteral("ViewCloseAll"));
