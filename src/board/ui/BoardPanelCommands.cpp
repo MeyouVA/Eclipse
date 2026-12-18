@@ -150,11 +150,18 @@ void BoardWindow::showOutlineContext(QModelIndex const& index, QPoint const& anc
     auto const selected = m_selected;
     QPersistentModelIndex const target(index);
     auto validTarget = [this, reveal, target, address, selected] {
-        return reveal && reveal->isEnabled() && target.isValid() && target.model() == m_outline->model()
-            && m_thumbnails->panelAddress(target) == address && m_selected == selected
-            && m_document.panel(address.first, address.second) && !m_document.path().isEmpty()
-            && m_outline->isVisible() && !m_outline->visibleRegion().isEmpty()
-            && !m_playback->playing() && !panelEditInProgress();
+        if (!reveal || !reveal->isEnabled() || !target.isValid() || target.model() != m_outline->model()
+            || m_thumbnails->panelAddress(target) != address || m_selected != selected
+            || !m_document.panel(address.first, address.second) || m_document.path().isEmpty()
+            || !m_outline->isVisible() || m_outline->visibleRegion().isEmpty()
+            || m_playback->playing() || panelEditInProgress())
+            return false;
+        // Overview can hide a live Stage editor. Same-panel details leave that draft alone.
+        if (address != selected && m_stage->canvas()->textEntryActive()) {
+            statusBar()->showMessage(tr("Use Go to Stage to finish or cancel the text before showing another panel."), 4000);
+            return false;
+        }
+        return true;
     };
     if (QApplication::activePopupWidget() || !validTarget())
         return;
