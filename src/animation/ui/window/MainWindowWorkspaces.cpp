@@ -7,6 +7,7 @@
 #include <QJsonArray>
 #include <QDockWidget>
 #include <QIODevice>
+#include <QResizeEvent>
 #include <QShowEvent>
 
 #include <algorithm>
@@ -447,7 +448,7 @@ bool MainWindow::restoreSavedDockLayout(QByteArray const& state)
     return false;
 }
 
-void MainWindow::loadWorkspace(QString const& name)
+void MainWindow::loadWorkspace(QString const& name, bool deferClean)
 {
     m_explicitWorkspaceSnapshot.reset();
     QByteArray const saved = m_persistWorkspaces ? settings().value(QStringLiteral("workspaces/") + name).toByteArray() : QByteArray();
@@ -459,7 +460,7 @@ void MainWindow::loadWorkspace(QString const& name)
     if (m_persistWorkspaces)
         loadWorkspaceExtras(name);
     // (What it is now is what it was opened as: changes are told from that, once the window has settled.)
-    if (isVisible())
+    if (isVisible() && deferClean)
         QTimer::singleShot(0, this, [this] { markWorkspaceClean(); });
 }
 
@@ -869,6 +870,7 @@ void MainWindow::restoreWorkspace()
         m_restoreWorkspacePending = true;
         return;
     }
+    bool const firstRestore = !m_persistWorkspaces;
     m_persistWorkspaces = true;
     applyPreferences();
     // Preferences: the drawing tool in hand to begin with.
@@ -877,9 +879,15 @@ void MainWindow::restoreWorkspace()
         tool->trigger();
     QString const name = s.value(QStringLiteral("window/workspace"), QStringLiteral("Default")).toString();
     m_workspace = workspaces().contains(name) ? name : QStringLiteral("Default");
-    loadWorkspace(m_workspace);
+    loadWorkspace(m_workspace, !firstRestore);
     refreshWorkspaceBox();
     holdBackFloating();
+    if (firstRestore) {
+        // Capture the restored arrangement before the window can receive any user input.
+        markWorkspaceClean();
+        if (isMaximized() && !isMinimized() && windowHandle() && !windowHandle()->isExposed())
+            m_startupWorkspaceSizing = StartupWorkspaceSizing::AwaitNativeResize;
+    }
 }
 
 void MainWindow::holdBackFloating()
@@ -901,9 +909,10 @@ void MainWindow::holdBackFloating()
 void MainWindow::showEvent(QShowEvent* event)
 {
     QMainWindow::showEvent(event);
-    if (std::exchange(m_restoreWorkspacePending, false))
+    bool const restored = std::exchange(m_restoreWorkspacePending, false);
+    if (restored)
         restoreWorkspace();
-    // The arrangement as it is first seen: changes to the workspace are told from it.
+    // Windows that do not restore a workspace still start with their shown arrangement.
     if (m_cleanWorkspace.isEmpty())
         QTimer::singleShot(0, this, [this] { markWorkspaceClean(); });
     // The floating panels held back until now come out with it.
@@ -911,6 +920,17 @@ void MainWindow::showEvent(QShowEvent* event)
     for (QPointer<QWidget> const& w : held)
         if (w)
             w->show();
+    if (restored && !held.isEmpty())
+        markWorkspaceClean();
+}
+
+void MainWindow::resizeEvent(QResizeEvent* event)
+{
+    bool const keepClean = std::exchange(m_startupWorkspaceSizing, StartupWorkspaceSizing::None)
+        == StartupWorkspaceSizing::KeepClean && event->spontaneous() && isMaximized();
+    QMainWindow::resizeEvent(event);
+    if (keepClean)
+        markWorkspaceClean();
 }
 
 void MainWindow::onActionRestoreDefaultWorkspace()

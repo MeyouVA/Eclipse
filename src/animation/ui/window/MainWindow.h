@@ -983,6 +983,7 @@ protected:
     void closeEvent(QCloseEvent*) override;
     bool eventFilter(QObject*, QEvent*) override;
     void showEvent(QShowEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
 
 private:
     int m_mergeStart = -1, m_mergeEnd = -1;  // Set Merge Range Start/End Frame
@@ -1037,7 +1038,7 @@ private:
     // Arranges the views the way a workspace that comes with the program has them.
     void applyBuiltinWorkspace(QString const& name);
     bool restoreSavedDockLayout(QByteArray const& state);
-    void loadWorkspace(QString const& name);
+    void loadWorkspace(QString const& name, bool deferClean = true);
     void toggleWorkspacePreview();
     bool restoreWorkspacePreview(bool restoreFocus = false);
     bool restoreProjectLayout(QJsonObject const& state, bool requireSavedLayout = false);
@@ -1054,6 +1055,8 @@ private:
     // The arrangement as it was opened or last saved, to tell whether it has changed since.
     void markWorkspaceClean();
     QByteArray m_cleanWorkspace;
+    enum class StartupWorkspaceSizing : unsigned char { None, AwaitNativeResize, KeepClean };
+    StartupWorkspaceSizing m_startupWorkspaceSizing = StartupWorkspaceSizing::None;
     bool m_autoSaveWorkspace = true;
     bool m_restoreDrawingOnUndo = false;
     int m_autoSaveQuiet = 1;            // seconds without input before saving by itself

@@ -8,6 +8,7 @@
 #include <QMenu>
 #include <QToolBar>
 #include <QShortcut>
+#include <QWindow>
 
 #include "actions/manager/ActionManager.h"
 #include "audio/sound/Sound.h"
@@ -200,6 +201,18 @@ void MainWindow::setActiveView(QWidget* frame)
 
 bool MainWindow::eventFilter(QObject* object, QEvent* event)
 {
+    // The first native maximize changes dock sizes before the widget's resize event.
+    // Only carry the clean reference across that resize if nothing moved since restore.
+    if (m_startupWorkspaceSizing != StartupWorkspaceSizing::None && object == windowHandle()) {
+        if (event->type() == QEvent::Resize) {
+            bool const pristine = m_startupWorkspaceSizing == StartupWorkspaceSizing::AwaitNativeResize
+                && event->spontaneous() && isMaximized() && !isMinimized() && !windowHandle()->isExposed()
+                && !m_workspacePreview && saveState(kLayoutVersion) == m_cleanWorkspace;
+            m_startupWorkspaceSizing = pristine ? StartupWorkspaceSizing::KeepClean : StartupWorkspaceSizing::None;
+        } else if (event->type() == QEvent::Expose || !isMaximized()) {
+            m_startupWorkspaceSizing = StartupWorkspaceSizing::None;
+        }
+    }
     if (m_cameraPickPrompt && (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::KeyPress)) {
         // Select in Camera: the next click in the Camera view picks the layer; Escape (or a click elsewhere) lets go.
         if (event->type() == QEvent::KeyPress && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape) {
