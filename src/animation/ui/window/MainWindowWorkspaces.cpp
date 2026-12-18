@@ -123,27 +123,38 @@ bool MainWindow::renameWorkspace(QString const& name, QString const& to)
 
 QString MainWindow::duplicateWorkspace(QString const& name)
 {
-    if (!workspaces().contains(name))
+    QStringList const names = workspaces();
+    if (!names.contains(name))
         return QString();
-    QString copy = tr("%1 Copy").arg(name);
-    for (int k = 2; workspaces().contains(copy); ++k)
-        copy = tr("%1 Copy %2").arg(name).arg(k);
     QSettings s = settings();
+    QString const layouts = QStringLiteral("workspaces/");
+    QString const bases = QStringLiteral("workspaceBase/");
+    QString copy = tr("%1 Copy").arg(name);
+    // Native settings can treat a case-only variant as the same existing key.
+    for (int k = 2; names.contains(copy) || s.contains(layouts + copy); ++k)
+        copy = tr("%1 Copy %2").arg(name).arg(k);
     if (name == m_workspace) {
         if (!restoreWorkspacePreview())
             return QString();
-        // The one in use: as it is now.
-        s.setValue(QStringLiteral("workspaces/") + copy, saveState(kLayoutVersion));
+        // Copy the live arrangement without storing transient folds as closed panes.
+        QByteArray const layout = expandedWorkspaceSnapshot(true);
+        if (layout.isEmpty()) {
+            statusBar()->showMessage(tr("Could not duplicate the workspace layout."), 5500);
+            return QString();
+        }
+        s.setValue(layouts + copy, layout);
         saveWorkspaceExtras(copy);
-    } else if (s.contains(QStringLiteral("workspaces/") + name)) {
-        s.setValue(QStringLiteral("workspaces/") + copy, s.value(QStringLiteral("workspaces/") + name));
+    } else if (s.contains(layouts + name)) {
+        s.setValue(layouts + copy, s.value(layouts + name));
+        if (s.contains(bases + name))
+            s.setValue(bases + copy, s.value(bases + name));
         for (QString const& key : s.allKeys())
             if (key.startsWith(QStringLiteral("workspaceExtras/") + name + QLatin1Char('/')))
                 s.setValue(QStringLiteral("workspaceExtras/") + copy + key.mid(QStringLiteral("workspaceExtras/").size() + name.size()), s.value(key));
     } else {
         // A built-in one never changed: made as that one is, when it is first opened.
-        s.setValue(QStringLiteral("workspaces/") + copy, QByteArray());
-        s.setValue(QStringLiteral("workspaceBase/") + copy, s.value(QStringLiteral("workspaceBase/") + name, name));
+        s.setValue(layouts + copy, QByteArray());
+        s.setValue(bases + copy, s.value(bases + name, name));
     }
     QStringList order = workspaces();
     order.removeAll(copy);
@@ -247,7 +258,6 @@ void MainWindow::onActionWorkspaceManager()
     rename->setToolTip(tr("Rename the selected workspace"));
     QPushButton* const duplicate = new QPushButton(tr("Duplicate"), &dialog);
     duplicate->setObjectName(QStringLiteral("WorkspaceDuplicate"));
-    duplicate->setToolTip(tr("Duplicate the selected workspace"));
     QPushButton* const remove = new QPushButton(tr("Delete"), &dialog);
     remove->setObjectName(QStringLiteral("WorkspaceDelete"));
     remove->setToolTip(tr("Delete the selected workspace"));
@@ -266,6 +276,11 @@ void MainWindow::onActionWorkspaceManager()
         rename->setEnabled(!name.isEmpty() && !builtin);
         remove->setEnabled(!name.isEmpty() && !builtin);
         duplicate->setEnabled(!name.isEmpty());
+        if (name == m_workspace)
+            duplicate->setToolTip(m_workspacePreview ? tr("Copy your layout, not the preset preview")
+                                                     : tr("Copy the current layout without switching workspaces"));
+        else
+            duplicate->setToolTip(tr("Copy the selected saved layout or preset"));
         up->setEnabled(list->currentRow() > 0);
         down->setEnabled(list->currentRow() >= 0 && list->currentRow() + 1 < list->count());
         use->setEnabled(!name.isEmpty() && name != m_workspace);
@@ -286,7 +301,8 @@ void MainWindow::onActionWorkspaceManager()
         enable();
     });
     connect(duplicate, &QPushButton::clicked, &dialog, [&, this] {
-        fill(duplicateWorkspace(current()));
+        if (QString const copy = duplicateWorkspace(current()); !copy.isEmpty())
+            fill(copy);
         enable();
     });
     connect(remove, &QPushButton::clicked, &dialog, [&, this] {
