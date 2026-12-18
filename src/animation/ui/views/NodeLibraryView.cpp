@@ -141,6 +141,30 @@ static Entry const kEffects[] = {
     {QT_TR_NOOP("Animate Pencil Texture"), "effect:73", QT_TR_NOOP("The grain of the pencil lines of the layer that comes in moved along them each frame (in a graph wired by hand)"), QT_TR_NOOP("Filter")},
 };
 
+bool plainListNavigation(Qt::KeyboardModifiers modifiers)
+{
+    return modifiers == Qt::NoModifier || modifiers == Qt::KeypadModifier;
+}
+
+class LibraryList : public QListWidget {
+public:
+    using QListWidget::QListWidget;
+
+protected:
+    bool event(QEvent* event) override
+    {
+        if (event->type() == QEvent::ShortcutOverride && hasFocus()) {
+            auto const* const key = static_cast<QKeyEvent const*>(event);
+            // Keep native Home and End ahead of the project's First and Last Frame.
+            if (plainListNavigation(key->modifiers()) && (key->key() == Qt::Key_Home || key->key() == Qt::Key_End)) {
+                event->accept();
+                return true;
+            }
+        }
+        return QListWidget::event(event);
+    }
+};
+
 }  // namespace
 
 QVector<NodeLibraryView::Item> NodeLibraryView::items()
@@ -160,11 +184,28 @@ NodeLibraryView::NodeLibraryView(QWidget* parent) : QWidget(parent)
     m_search->setPlaceholderText(tr("Search"));
     m_search->setClearButtonEnabled(true);
     // (A list whose items, dragged out, say what they are - to drop in the Node View.)
-    class Dragged : public QListWidget {
+    class Dragged : public LibraryList {
     public:
-        using QListWidget::QListWidget;
+        using LibraryList::LibraryList;
 
     protected:
+        QModelIndex moveCursor(CursorAction action, Qt::KeyboardModifiers modifiers) override
+        {
+            if (hasFocus() && plainListNavigation(modifiers) && (action == MoveHome || action == MoveEnd)) {
+                // Qt can choose a hidden end row; keep its selection behavior but give it an available result.
+                bool const first = action == MoveHome;
+                int const step = first ? 1 : -1;
+                for (int row = first ? 0 : count() - 1; row >= 0 && row < count(); row += step) {
+                    auto const* const result = item(row);
+                    if (!result->isHidden() && result->flags().testFlag(Qt::ItemIsEnabled)
+                        && result->flags().testFlag(Qt::ItemIsSelectable) && !result->data(Qt::UserRole).toString().isEmpty())
+                        return indexFromItem(result);
+                }
+                return {};
+            }
+            return LibraryList::moveCursor(action, modifiers);
+        }
+
         QMimeData* mimeData(QList<QListWidgetItem*> const& items) const override
         {
             QString const what = items.isEmpty() ? QString() : items.first()->data(Qt::UserRole).toString();
@@ -215,27 +256,7 @@ NodeLibraryView::NodeLibraryView(QWidget* parent) : QWidget(parent)
     QVBoxLayout* const layout = new QVBoxLayout(this);
     layout->setContentsMargins(4, 4, 4, 4);
     // The kinds there are, down the left: one chosen shows only what is of that kind.
-    class CategoryList final : public QListWidget {
-    public:
-        using QListWidget::QListWidget;
-
-    protected:
-        bool event(QEvent* event) override
-        {
-            if (event->type() == QEvent::ShortcutOverride && hasFocus()) {
-                auto const* const key = static_cast<QKeyEvent const*>(event);
-                auto const modifiers = key->modifiers();
-                // Keep the list's native Home and End ahead of the project's First and Last Frame.
-                if ((modifiers == Qt::NoModifier || modifiers == Qt::KeypadModifier)
-                    && (key->key() == Qt::Key_Home || key->key() == Qt::Key_End)) {
-                    event->accept();
-                    return true;
-                }
-            }
-            return QListWidget::event(event);
-        }
-    };
-    m_categories = new CategoryList(this);
+    m_categories = new LibraryList(this);
     m_categories->setObjectName(QStringLiteral("NodeLibraryCategories"));
     loadCategories();
     fillCategories(QString());
