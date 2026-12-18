@@ -4,6 +4,7 @@
 #include <QEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QResizeEvent>
 #include <QScrollBar>
 #include <QSlider>
 #include <QStyle>
@@ -301,13 +302,18 @@ int Timeline::rowAt(int y) const
     return row >= 0 && row < m_rows.size() ? row : -1;
 }
 
-int Timeline::headerWidth() const
+int Timeline::headerWidthForViewport(int viewportWidth)
 {
     // Leave room for frames before spending width on the header's names and values. At the floor,
     // keep the layer switches, editable values and row controls instead of squeezing their hit areas.
     constexpr int rulerRoom = 88;
     constexpr int minimumHeaderWidth = 210;
-    return std::clamp(viewport()->width() - rulerRoom, minimumHeaderWidth, kWideHeaderWidth);
+    return std::clamp(viewportWidth - rulerRoom, minimumHeaderWidth, kWideHeaderWidth);
+}
+
+int Timeline::headerWidth() const
+{
+    return headerWidthForViewport(viewport()->width());
 }
 
 int Timeline::parameterWidth() const
@@ -529,10 +535,29 @@ void Timeline::updateScrollBars()
     verticalScrollBar()->setSingleStep(kRowHeight);
 }
 
-void Timeline::resizeEvent(QResizeEvent*)
+void Timeline::resizeEvent(QResizeEvent* event)
 {
     hideMarkerToolTip();
+    int const oldWidth = event->oldSize().width();
+    int const newWidth = event->size().width();
+    int const oldRoom = oldWidth - headerWidthForViewport(oldWidth);
+    int const newRoom = newWidth - headerWidthForViewport(newWidth);
+    auto* const rail = horizontalScrollBar();
+    // Match the ruler's centre line on the frame, not the changing width of its layer header.
+    int const playhead = m_frame * m_cellWidth + m_cellWidth / 2;
+    int const before = playhead - rail->value();
+    bool const duringGesture = m_selecting || m_moving || m_scrubbing || m_dragEnd || m_dragOnion
+        || m_dragMarker >= 0 || m_dragLayer >= 0 || m_dragParamLayer >= 0;
+    bool const keepVisible = !duringGesture && newRoom > 0 && newRoom < oldRoom
+        && before >= 0 && before < oldRoom && viewport()->isVisible() && !viewport()->visibleRegion().isEmpty();
+
     updateScrollBars();
+    if (keepVisible && playhead - rail->value() >= newRoom) {
+        if (newRoom >= m_cellWidth)
+            revealCurrentFrame();
+        else
+            rail->setValue(playhead - newRoom + 1); // A zoomed column can be wider than the usable ruler.
+    }
     if (m_entry)
         m_entry->setGeometry(parameterValueRect(m_entryLayer, m_entryParam));
 }

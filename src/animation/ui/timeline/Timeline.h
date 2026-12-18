@@ -286,6 +286,7 @@ private:
     static constexpr int kSwitchWidth = 16;
     static constexpr int kSwitches = 5 * kSwitchWidth + 6;   // where the names start
     static constexpr int kWideParamWidth = 140;
+    static int headerWidthForViewport(int viewportWidth);
     int headerWidth() const;
     int parameterWidth() const;
     int parameterStart() const { return headerWidth() - parameterWidth(); }
