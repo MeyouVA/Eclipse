@@ -13,6 +13,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QKeyEvent>
 #include <QLineEdit>
 #include <QMenu>
 #include <QMessageBox>
@@ -214,7 +215,27 @@ NodeLibraryView::NodeLibraryView(QWidget* parent) : QWidget(parent)
     QVBoxLayout* const layout = new QVBoxLayout(this);
     layout->setContentsMargins(4, 4, 4, 4);
     // The kinds there are, down the left: one chosen shows only what is of that kind.
-    m_categories = new QListWidget(this);
+    class CategoryList final : public QListWidget {
+    public:
+        using QListWidget::QListWidget;
+
+    protected:
+        bool event(QEvent* event) override
+        {
+            if (event->type() == QEvent::ShortcutOverride && hasFocus()) {
+                auto const* const key = static_cast<QKeyEvent const*>(event);
+                auto const modifiers = key->modifiers();
+                // Keep the list's native Home and End ahead of the project's First and Last Frame.
+                if ((modifiers == Qt::NoModifier || modifiers == Qt::KeypadModifier)
+                    && (key->key() == Qt::Key_Home || key->key() == Qt::Key_End)) {
+                    event->accept();
+                    return true;
+                }
+            }
+            return QListWidget::event(event);
+        }
+    };
+    m_categories = new CategoryList(this);
     m_categories->setObjectName(QStringLiteral("NodeLibraryCategories"));
     loadCategories();
     fillCategories(QString());
