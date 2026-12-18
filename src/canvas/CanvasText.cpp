@@ -217,6 +217,15 @@ bool Canvas::commitTextEntry()
     return true;
 }
 
+std::optional<Canvas::TextArtwork> Canvas::textEntryArtwork() const
+{
+    if (!m_textEntry || !canEditDrawing())
+        return std::nullopt;
+    QString text = m_textEntry->text();
+    text.replace(QChar(kLineBreak), QLatin1Char('\n'));
+    return makeTextArtwork(m_textAt, text);
+}
+
 void Canvas::endText(bool keep)
 {
     if (!m_textEntry)
@@ -236,10 +245,16 @@ void Canvas::endText(bool keep)
 
 void Canvas::addText(QPointF layerPos, QString const& text)
 {
+    if (auto const artwork = makeTextArtwork(layerPos, text); artwork && artwork->drawing)
+        commitDrawing(*artwork->drawing, artwork->undoLabel);
+}
+
+std::optional<Canvas::TextArtwork> Canvas::makeTextArtwork(QPointF layerPos, QString const& text) const
+{
     Scene const& scene = m_document->scene();
     if (text.trimmed().isEmpty() || m_layer < 0 || m_layer >= scene.layers.size() || !scene.layers[m_layer].holdsDrawings()
         || scene.layers[m_layer].locked)
-        return;
+        return std::nullopt;
     QPainterPath path;
     double const spacing = m_textSpacing / 100.0;
     for (OutlineLine const& line : outlineLines(text, m_textFont, m_textAlign, spacing, m_textKerning, m_textIndent))
@@ -249,7 +264,7 @@ void Canvas::addText(QPointF layerPos, QString const& text)
         if (outline.size() >= 3)
             letters.outlines.push_back(outline);
     if (letters.outlines.isEmpty())
-        return;
+        return std::nullopt;
     letters.swatch = m_swatch;
     letters.color = scene.resolve(m_swatch, Qt::black);
     letters.text = text;
@@ -265,7 +280,7 @@ void Canvas::addText(QPointF layerPos, QString const& text)
         Fill const& old = edited.fills[m_textEdit];
         if (old.text == text && old.textFont == letters.textFont && old.textAlign == letters.textAlign && old.textSpacing == letters.textSpacing
             && old.textKerning == letters.textKerning && old.textIndent == letters.textIndent)
-            return;     // nothing was changed
+            return TextArtwork{};     // nothing was changed
         letters.swatch = old.swatch;
         letters.color = old.color;
         letters.group = old.group;
@@ -277,11 +292,10 @@ void Canvas::addText(QPointF layerPos, QString const& text)
             letters.textShape = old.textShape;
         }
         edited.fills[m_textEdit] = letters;
-        commitDrawing(edited, tr("Edit Text"));
-        return;
+        return TextArtwork{std::move(edited), tr("Edit Text")};
     }
     edited.fills.push_back(letters);
-    commitDrawing(edited, tr("Text"));
+    return TextArtwork{std::move(edited), tr("Text")};
 }
 
 namespace canvas_text {

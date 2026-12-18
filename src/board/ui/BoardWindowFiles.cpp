@@ -19,13 +19,6 @@
 #include <QTextDocument>
 #include <QTimer>
 
-namespace {
-bool hasStageTextDraft(QPlainTextEdit const* editor)
-{
-    return editor && editor->document()->isModified() && !editor->document()->toRawText().trimmed().isEmpty();
-}
-}
-
 bool BoardWindow::openProject(QString const& path)
 {
     return openProject(path, nullptr);
@@ -134,7 +127,7 @@ void BoardWindow::saveProject()
         statusBar()->showMessage(tr("Finish composing the Stage text, then save the project."), 4500);
         return;
     }
-    if (hasStageTextDraft(canvas->textEntryEditor())) {
+    if (canvas->hasTextEntryDraft()) {
         auto const draft = m_captions->pendingPanelEdit();
         std::optional<QSignalBlocker> pauseEditor;
         if (draft)
@@ -185,7 +178,7 @@ bool BoardWindow::confirmDiscard(ProjectLeave& leave)
     auto* const canvas = m_stage->canvas();
     QPointer<QPlainTextEdit> const editor = canvas->textEntryEditor();
     int const revision = editor ? editor->document()->revision() : -1;
-    bool const stageDraft = hasStageTextDraft(editor);
+    bool const stageDraft = canvas->hasTextEntryDraft();
     bool const clean = m_document.undoStack()->isClean();
     auto const draft = clean || stageDraft ? m_captions->pendingPanelEdit() : std::nullopt;
 

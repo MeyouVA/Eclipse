@@ -578,17 +578,21 @@ void BoardWindow::mirrorStage(bool mirrored)
     m_stage->setMirrored(mirrored);
 }
 
-void BoardWindow::storeView()
+BoardView BoardWindow::viewForSave() const
 {
-    if (m_document.path().isEmpty())
-        return;
     bool const previewing = m_workspacePreview && m_workspacePreview->projectPath == m_document.path();
     BoardView view = previewing ? m_workspacePreview->stageView : m_stage->view();
     if (!previewing || !m_document.panel(view.shot, view.panel)) {
         view.shot = std::max(0, m_selected.first);
         view.panel = std::max(0, m_selected.second);
     }
-    m_document.setView(view);
+    return view;
+}
+
+void BoardWindow::storeView()
+{
+    if (!m_document.path().isEmpty())
+        m_document.setView(viewForSave());
 }
 
 void BoardWindow::restoreView()

@@ -1,20 +1,82 @@
 #include "board/ui/BoardWindow.h"
+#include "board/ui/BoardCameraCanvas.h"
+#include "board/ui/BoardCaptions.h"
+#include "board/ui/BoardStage.h"
 #include "board/ui/BoardPlayback.h"
 #include "board/model/BoardPackCache.h"
 
+#include <QApplication>
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QMessageBox>
+#include <QPlainTextEdit>
 #include <QRegularExpression>
+#include <QScopeGuard>
+#include <QSignalBlocker>
 #include <QStatusBar>
+#include <QTextDocument>
 
 void BoardWindow::saveProjectAs()
 {
-    if (m_document.path().isEmpty())
+    QString const sourcePath = m_document.path();
+    if (sourcePath.isEmpty())
         return;
+    auto* const canvas = m_stage->canvas();
+    if (canvas->textEntryComposing()) {
+        statusBar()->showMessage(tr("Finish composing the Stage text, then save the copy."), 4500);
+        return;
+    }
+
+    bool const hasDraft = canvas->hasTextEntryDraft();
+    QString const sourcePack = m_document.packPath();
+    auto const address = m_selected;
+    ProjectLeave copyText;
+    if (hasDraft) {
+        copyText.editor = canvas->textEntryEditor();
+        copyText.revision = copyText.editor->document()->revision();
+    }
+
+    auto const metadata = hasDraft ? m_captions->pendingPanelEdit() : std::nullopt;
+    std::optional<QSignalBlocker> pauseInspector;
+    if (metadata)
+        pauseInspector.emplace(metadata->editor);
+    QPointer<QWidget> const focus = QApplication::focusWidget() ? QApplication::focusWidget() : focusWidget();
+    bool copied = false;
+    auto const restoreFocus = qScopeGuard([&] {
+        pauseInspector.reset();
+        if (!hasDraft)
+            return;
+        if (!copied && metadata && m_captions->matchesPendingPanelEdit(*metadata))
+            m_captions->resumePanelEdit(*metadata);
+        else if ((!copied || metadata) && focus && focus->isVisible() && focus->isEnabled())
+            focus->setFocus(Qt::OtherFocusReason);
+    });
+
+    auto canCopy = [&] {
+        bool const sameDraft = hasDraft ? copyText.matches(canvas->textEntryEditor()) && address == m_selected
+            && m_stage->textLayerForPanel(address.first, address.second) >= 0
+            && (!metadata || m_captions->matchesPendingPanelEdit(*metadata)) : !canvas->hasTextEntryDraft();
+        if (sourcePath == m_document.path() && sourcePack == m_document.packPath() && sameDraft && !canvas->textEntryComposing())
+            return true;
+        statusBar()->showMessage(tr("The project or draft changed while choosing a location. No copy was saved."), 4500);
+        return false;
+    };
+    auto prepareDraft = [&]() -> std::optional<BoardDocument::CopyDraft> {
+        auto artwork = canvas->textEntryArtwork();
+        if (!artwork) {
+            statusBar()->showMessage(tr("The original Stage text could not be prepared. No copy was saved."), 4500);
+            return std::nullopt;
+        }
+        BoardDocument::CopyDraft draft{viewForSave(), address.first, address.second,
+            m_stage->textLayerForPanel(address.first, address.second), std::move(artwork->drawing), std::move(artwork->undoLabel), {}};
+        if (metadata)
+            draft.metadata = BoardDocument::CopyDraft::PanelEdit{metadata->shot, metadata->panel, metadata->frames, metadata->text};
+        return draft;
+    };
+
     m_playback->stop();
-    QFileInfo const source(m_document.path());
+    QFileInfo const source(sourcePath);
     QString const folderType = tr("Eclipse Storyboard (*.ecb)");
     QString const packedType = tr("Packed Eclipse Storyboard (*.ecbz)");
     QFileDialog dialog(this, tr("Save Storyboard As"), source.absolutePath(), folderType + QStringLiteral(";;") + packedType);
@@ -33,15 +95,50 @@ void BoardWindow::saveProjectAs()
         if (QFileInfo::exists(chosen) && QMessageBox::question(this, tr("Save Storyboard As"),
                 tr("Replace the existing packed project “%1”?").arg(QFileInfo(chosen).fileName())) != QMessageBox::Yes)
             return;
-        savePacked(chosen);
+        if (!canCopy())
+            return;
+        if (!hasDraft) {
+            savePacked(chosen);
+            return;
+        }
+        auto draft = prepareDraft();
+        if (!draft)
+            return;
+        auto const drop = BoardPackCache::forProject(sourcePath);
+        auto const reset = connect(&m_document, &BoardDocument::projectAboutToReset, &copyText.scope, [&] {
+            if (copyText.matches(canvas->textEntryEditor()))
+                canvas->discardTextEntry();
+        });
+        QString error;
+        auto const result = m_document.saveAsPacked(chosen, *draft, &error);
+        disconnect(reset);
+        if (result != BoardDocument::PackedCopyResult::Opened) {
+            QMessageBox::warning(this, tr("Save Storyboard As"), result == BoardDocument::PackedCopyResult::Written
+                ? tr("The packed copy was saved but could not be opened. The original project is still open.\n%1").arg(error) : error);
+            return;
+        }
+        copied = true;
+        dropPackCache(drop);
+        rememberProjectPath();
+        restoreView();
+        updateProjectState();
+        statusBar()->showMessage(tr("Now working in the packed project %1").arg(QDir::toNativeSeparators(chosen)), 6000);
         return;
     }
     BoardPackCache::Entry drop;
-    if (!settlePack(&drop))
+    if (!canCopy() || !settlePack(&drop) || !canCopy())
         return;
-    QString const before = m_document.path();
-    saveProjectCopy(chosen);
-    if (m_document.path() != before)
+    if (hasDraft) {
+        auto draft = prepareDraft();
+        if (!draft || !saveProjectCopy(chosen, &*draft))
+            return;
+        copied = true;
+        if (copyText.matches(canvas->textEntryEditor()))
+            canvas->discardTextEntry();
+    } else {
+        saveProjectCopy(chosen);
+    }
+    if (m_document.path() != sourcePath)
         dropPackCache(drop);
 }
 
@@ -69,18 +166,20 @@ void BoardWindow::saveNewVersion()
     saveProjectCopy(folder.filePath(filename));
 }
 
-void BoardWindow::saveProjectCopy(QString const& path)
+bool BoardWindow::saveProjectCopy(QString const& path, BoardDocument::CopyDraft const* draft)
 {
     if (path.isEmpty())
-        return;
+        return false;
     m_playback->stop();
     QString error;
-    storeView();
-    if (!m_document.saveAs(path, &error)) {
+    if (!draft)
+        storeView();
+    if (!m_document.saveAs(path, &error, draft)) {
         QMessageBox::warning(this, tr("Save Storyboard Copy"), error);
-        return;
+        return false;
     }
     rememberProjectPath();
     updateProjectState();
     statusBar()->showMessage(tr("Saved %1").arg(QDir::toNativeSeparators(m_document.path())), 3500);
+    return true;
 }

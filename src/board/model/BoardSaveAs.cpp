@@ -23,7 +23,41 @@ bool sameContents(QString const& source, QString const& destination)
 }
 }
 
-bool BoardDocument::saveAs(QString const& path, QString* error)
+std::optional<BoardDocument::PreparedCopy> BoardDocument::prepareCopy(CopyDraft const& draft, QString* error) const
+{
+    auto fail = [error](QString const& message) -> std::optional<PreparedCopy> {
+        if (error)
+            *error = message;
+        return std::nullopt;
+    };
+    if (!hasLayer(draft.shot, draft.panel, draft.layer)
+        || m_project.shots[draft.shot].panels[draft.panel].layers[draft.layer].locked)
+        return fail(tr("The original Stage layer can no longer be saved safely."));
+
+    // Use the normal model edits on a detached document: validation, camera
+    // trimming and the artwork all match an explicit edit without touching live history.
+    BoardDocument snapshot;
+    snapshot.m_project = m_project;
+    snapshot.m_project.view = draft.view;
+    PreparedCopy prepared;
+    if (draft.artwork) {
+        if (!snapshot.setLayerDrawing(draft.shot, draft.panel, draft.layer, *draft.artwork, draft.artworkLabel))
+            return fail(tr("The Stage text could not be stored in the project copy."));
+        prepared.artworkStep = snapshot.m_project;
+        prepared.artworkLabel = snapshot.m_undo.undoText();
+    }
+    if (auto const& metadata = draft.metadata) {
+        bool const accepted = metadata->frames ? snapshot.setPanelLength(metadata->shot, metadata->panel, *metadata->frames)
+            : snapshot.setPanelName(metadata->shot, metadata->panel, metadata->name);
+        if (!accepted)
+            return fail(tr("The Inspector edit could not be stored in the project copy."));
+        prepared.metadataLabel = snapshot.m_undo.undoText();
+    }
+    prepared.project = std::move(snapshot.m_project);
+    return prepared;
+}
+
+bool BoardDocument::saveAs(QString const& path, QString* error, CopyDraft const* draft)
 {
     if (error)
         error->clear();
@@ -39,6 +73,10 @@ bool BoardDocument::saveAs(QString const& path, QString* error)
     QDir const folder = destination.absoluteDir();
     if (destination.suffix().compare(QLatin1String("ecb"), Qt::CaseInsensitive) != 0 || !folder.exists())
         return fail(tr("Choose a new .ecb file in an existing folder."));
+
+    auto prepared = draft ? prepareCopy(*draft, error) : std::nullopt;
+    if (draft && !prepared)
+        return false;
 
     QLockFile lock(folder.filePath(QLatin1String(BoardProjectFolder::copyLockName)));
     lock.setStaleLockTime(0);
@@ -97,7 +135,7 @@ bool BoardDocument::saveAs(QString const& path, QString* error)
     if (!staged.isValid())
         return fail(tr("Could not prepare the project copy: %1").arg(staged.errorString()));
     QString const projectFile = staged.filePath(QStringLiteral("copy.ecb"));
-    auto const bytes = m_project.toBytes(error);
+    auto const bytes = (prepared ? prepared->project : m_project).toBytes(error);
     if (bytes.isEmpty() || !BoardProjectFolder::save(projectFile, bytes, error, folder.absolutePath()))
         return false;
     QFile copy(projectFile);
@@ -111,6 +149,13 @@ bool BoardDocument::saveAs(QString const& path, QString* error)
     m_projectLock = std::move(projectLock);
     leavePack();
     m_legacy = false;
+    if (prepared) {
+        m_project.view = draft->view;
+        if (prepared->artworkStep)
+            apply(std::move(*prepared->artworkStep), prepared->artworkLabel);
+        if (draft->metadata)
+            apply(std::move(prepared->project), prepared->metadataLabel);
+    }
     m_undo.setClean();
     return true;
 }

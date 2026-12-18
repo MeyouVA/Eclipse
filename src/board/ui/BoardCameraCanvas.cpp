@@ -8,6 +8,7 @@
 #include <QPlainTextEdit>
 #include <QTabletEvent>
 #include <QTextBlock>
+#include <QTextDocument>
 #include <QTextLayout>
 #include <cmath>
 #include <numbers>
@@ -37,6 +38,12 @@ bool BoardCameraCanvas::textEntryComposing() const
     auto const* editor = textEntryEditor();
     auto const* layout = editor ? editor->textCursor().block().layout() : nullptr;
     return layout && !layout->preeditAreaText().isEmpty();
+}
+
+bool BoardCameraCanvas::hasTextEntryDraft() const
+{
+    auto const* editor = textEntryEditor();
+    return editor && editor->document()->isModified() && !editor->document()->toRawText().trimmed().isEmpty();
 }
 
 bool BoardCameraCanvas::eventFilter(QObject* object, QEvent* event)

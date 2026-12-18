@@ -6,6 +6,7 @@
 #include <QSet>
 #include <QUndoStack>
 #include <memory>
+#include <optional>
 
 class QLockFile;
 
@@ -26,7 +27,24 @@ public:
     bool commitPack(QString* error = nullptr);
     void close();
     bool save(QString* error = nullptr);
-    bool saveAs(QString const& path, QString* error = nullptr);
+    struct CopyDraft {
+        struct PanelEdit {
+            int shot;
+            int panel;
+            std::optional<int> frames;
+            QString name;
+        };
+        BoardView view;
+        int shot;
+        int panel;
+        int layer;
+        std::optional<Drawing> artwork;
+        QString artworkLabel;
+        std::optional<PanelEdit> metadata;
+    };
+    bool saveAs(QString const& path, QString* error = nullptr, CopyDraft const* draft = nullptr);
+    enum class PackedCopyResult { Failed, Written, Opened };
+    PackedCopyResult saveAsPacked(QString const& path, CopyDraft const& draft, QString* error = nullptr);
     bool hasRecovery() const;
     bool writeRecovery(QString* error = nullptr);
     bool recover(QString* error = nullptr);
@@ -88,6 +106,14 @@ signals:
     void projectChanged();
 
 private:
+    struct PreparedCopy {
+        std::optional<BoardProject> artworkStep;
+        QString artworkLabel;
+        BoardProject project;
+        QString metadataLabel;
+    };
+    std::optional<PreparedCopy> prepareCopy(CopyDraft const& draft, QString* error) const;
+    bool openPackLocked(QString const& canonical, bool keepCache, std::unique_ptr<QLockFile> lock, QString* error);
     bool hasPanel(int shot, int panel) const;
     bool hasLayer(int shot, int panel, int layer) const;
     static bool writePanelCaption(BoardPanel& panel, QString const& field, QString const& text);

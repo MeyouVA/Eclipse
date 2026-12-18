@@ -12,6 +12,7 @@
 #include <QWidget>
 
 #include <functional>
+#include <optional>
 #include <QPainterPath>
 
 #include "canvas/CanvasSettings.h"
@@ -132,6 +133,13 @@ public:
     // Hosts may accept text while the current drawing is still bound. False leaves an uneditable entry intact.
     bool commitTextEntry();
     void discardTextEntry();
+    struct TextArtwork {
+        // An unchanged existing text object has no replacement drawing.
+        std::optional<Drawing> drawing;
+        QString undoLabel;
+    };
+    // Prepare the same editable outlines as Enter without changing the editor or drawing.
+    std::optional<TextArtwork> textEntryArtwork() const;
     // While playing, nothing but the frame itself is shown (no onion skin, no editing).
     void setPlaying(bool playing);
     bool showsPlanningControls() const { return !m_playing && (m_showControl || m_tx.controlPointsOnSelected); }
@@ -1170,6 +1178,7 @@ private:
     void paintQuadAids(QPainter& painter);
     void beginText(QPointF widgetPos, QPointF layerPos, QString const& words = QString());
     void endText(bool keep);
+    std::optional<TextArtwork> makeTextArtwork(QPointF layerPos, QString const& text) const;
     void transformSelection(QTransform const& about, QString const& text);
     void repositionOthers(QTransform const& done, QString const& text);
     void arrangeSelection(bool front);

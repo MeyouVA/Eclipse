@@ -15,6 +15,7 @@ public:
     explicit BoardCameraCanvas(Document* document, QWidget* parent);
     void setProjectSaveAction(QAction* action);
     bool textEntryComposing() const;
+    bool hasTextEntryDraft() const;
     void setCameraTool(bool on);
     void setCameraGuide(bool on);
     void setCameraFrame(QSize size, BoardCameraPose const& pose, bool hasKeys, int frame);

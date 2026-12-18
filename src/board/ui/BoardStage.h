@@ -27,6 +27,7 @@ public:
     explicit BoardStage(BoardDocument* document, QWidget* parent = nullptr);
     void showPanel(int shot, int panel, int layer, bool fit);
     bool commitTextForPanel(int shot, int panel);
+    int textLayerForPanel(int shot, int panel) const;
     void chooseLayer(int layer);
     void chooseTool(QString const& tool);
     void fit();

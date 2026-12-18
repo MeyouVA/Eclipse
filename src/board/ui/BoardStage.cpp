@@ -172,6 +172,12 @@ bool BoardStage::commitTextForPanel(int shot, int panel)
 {
     if (!m_canvas->textEntryActive())
         return true;
+    // The normal Stage save callback still sees the old panel, old artwork and layer.
+    return textLayerForPanel(shot, panel) >= 0 && m_canvas->commitTextEntry();
+}
+
+int BoardStage::textLayerForPanel(int shot, int panel) const
+{
     // A reused layer number alone does not identify the editor's artwork.
     auto const address = qMakePair(shot, panel);
     auto const* old = m_board->panel(shot, panel);
@@ -179,15 +185,13 @@ bool BoardStage::commitTextForPanel(int shot, int panel)
         || m_textSource->panel != address || m_textSource->scene != m_scratchScene
         || m_textSource->layer != m_layer || m_layer < 0 || m_layer >= old->layers.size()
         || old->layers[m_layer].locked)
-        return false;
+        return -1;
     auto const& layers = m_scratch->scene().layers;
     int const mapped = int(layers.size()) - 1 - m_layer;
     if (layers.size() != old->layers.size() || mapped < 0
         || m_canvas->currentLayer() != mapped || m_canvas->currentFrame() != 0)
-        return false;
-
-    // The normal Stage save callback still sees the old panel, old artwork and layer.
-    return m_canvas->commitTextEntry();
+        return -1;
+    return m_layer;
 }
 
 void BoardStage::chooseLayer(int layer)

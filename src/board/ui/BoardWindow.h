@@ -108,7 +108,7 @@ private:
     void offerProjectRecovery(QString const& path);
     bool restoreMissingArtwork(QString const& path, QString& error, ProjectLeave const* leave);
     bool saveChanges();
-    void saveProjectCopy(QString const& path);
+    bool saveProjectCopy(QString const& path, BoardDocument::CopyDraft const* draft = nullptr);
     void extractScenes(bool split);
     void insertScenes(bool append);
     void rememberProjectPath();
@@ -119,6 +119,7 @@ private:
     void buildViewMenus();
     void revealView(QString const& view, bool focus);
     QDockWidget* dockFor(QString const& view) const;
+    BoardView viewForSave() const;
     void storeView();
     void restoreView();
     void syncViewActions();
