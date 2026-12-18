@@ -11,6 +11,7 @@
 #include <QFontMetrics>
 #include <QLayout>
 #include <QMenu>
+#include <QScopeGuard>
 #include <QScreen>
 #include <QStatusBar>
 #include <QStyle>
@@ -305,7 +306,20 @@ void BoardWindow::toggleWorkspacePreview()
         .thumbnailsVertical = m_thumbnails->flow() == QListView::TopToBottom,
         .sizeDefaultOnMaximize = m_sizeDefaultOnMaximize
     };
-    applyWorkspacePreset();
+    if (m_workspace == QLatin1String("overview")) {
+        // The base dock layout stacks panels that will sit side by side in
+        // Overview. Apply the size constraint only to the completed layout.
+        auto* const dockLayout = layout();
+        auto const constraint = dockLayout->sizeConstraint();
+        auto const restoreConstraint = qScopeGuard([dockLayout, constraint] {
+            dockLayout->setSizeConstraint(constraint);
+            dockLayout->activate();
+        });
+        dockLayout->setSizeConstraint(QLayout::SetNoConstraint);
+        applyWorkspacePreset();
+    } else {
+        applyWorkspacePreset();
+    }
     syncWorkspacePreviewAction();
     statusBar()->showMessage(tr("Previewing preset defaults. Windows > Workspace > Restore My Layout returns to your layout."), 9000);
 }
