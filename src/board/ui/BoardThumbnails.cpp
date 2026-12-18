@@ -26,6 +26,9 @@ constexpr QSize cardSize{204, 205};
 constexpr int namesLockedRole = Qt::UserRole + 1;
 constexpr int cardTitleRole = Qt::UserRole + 2;
 constexpr int layerNamesRole = Qt::UserRole + 3;
+constexpr int cardNamesRole = Qt::UserRole + 4;
+constexpr int cardTimecodeRole = Qt::UserRole + 5;
+constexpr int cardFramesRole = Qt::UserRole + 6;
 
 class ThumbnailCard : public QStyledItemDelegate {
 public:
@@ -61,7 +64,30 @@ public:
             title.adjust(0, 0, -18, 0);
         }
         painter->setPen(option.palette.windowText().color());
-        painter->drawText(title, Qt::AlignVCenter, option.fontMetrics.elidedText(index.data(cardTitleRole).toString(), Qt::ElideRight, title.width()));
+        auto const& metrics = option.fontMetrics;
+        QString heading = index.data(cardTitleRole).toString();
+        QString duration = index.data(cardTimecodeRole).toString();
+        constexpr int durationGap = 6;
+        int durationWidth = metrics.horizontalAdvance(duration) + 1;
+        // Give the duration its own space, with the same compact frame notation as the outline.
+        if (metrics.horizontalAdvance(heading) + durationGap + durationWidth > title.width()) {
+            duration = BoardThumbnails::tr("%1f").arg(index.data(cardFramesRole).toInt());
+            durationWidth = metrics.horizontalAdvance(duration) + 1;
+        }
+        if (durationWidth + durationGap < title.width()) {
+            QRect const durationArea(title.right() - durationWidth + 1, title.top(), durationWidth, title.height());
+            painter->drawText(durationArea, Qt::AlignRight | Qt::AlignVCenter, duration);
+            title.adjust(0, 0, -(durationWidth + durationGap), 0);
+        }
+        if (metrics.horizontalAdvance(heading) > title.width()) {
+            auto const names = index.data(cardNamesRole).toStringList();
+            QString const panel = names.value(1);
+            QString const pair = BoardThumbnails::tr("%1 \u00b7 %2");
+            int const sceneWidth = std::max(0, title.width() - metrics.horizontalAdvance(pair.arg(QString(), panel)));
+            QString const scene = metrics.elidedText(names.value(0), Qt::ElideRight, sceneWidth);
+            heading = scene.isEmpty() || scene == QStringLiteral("\u2026") ? panel : pair.arg(scene, panel);
+        }
+        painter->drawText(title, Qt::AlignVCenter, metrics.elidedText(heading, Qt::ElideRight, title.width()));
         auto const icon = index.data(Qt::DecorationRole).value<QIcon>();
         QRect const art(QPoint(inside.left() + 2, title.bottom() + 1), thumbnailSize);
         icon.paint(painter, art);
@@ -147,11 +173,16 @@ public:
                 layers.push_back(layer.name);
             return layers;
         }
-        if (role == cardTitleRole) {
+        if (role == cardTitleRole || role == cardNamesRole) {
             QString const name = panelName.isEmpty() ? QString::number(p + 1) : panelName;
-            return BoardThumbnails::tr("%1 (%2/%3)  %4").arg(shot.name, name).arg(shot.panels.size())
-                .arg(Storyboard::duration(panelData.length, project.fps, true));
+            if (role == cardNamesRole)
+                return QStringList{shot.name, name};
+            return BoardThumbnails::tr("%1 (%2/%3)").arg(shot.name, name).arg(shot.panels.size());
         }
+        if (role == cardTimecodeRole)
+            return Storyboard::duration(panelData.length, project.fps, true);
+        if (role == cardFramesRole)
+            return panelData.length;
         if (role == Qt::DisplayRole) {
             QString label = BoardThumbnails::tr("%1/%2").arg(p + 1).arg(shot.panels.size());
             if (!panelName.isEmpty())
