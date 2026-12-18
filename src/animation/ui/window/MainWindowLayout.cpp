@@ -805,6 +805,29 @@ void MainWindow::setDrawingWindowShown(bool on)
         QToolBar* const bar = new QToolBar(window);
         bar->setObjectName(QStringLiteral("DrawingWindowBar"));
         bar->setIconSize(QSize(18, 18));
+        QAction* const back = bar->addAction(tr("Back to Camera"));
+        back->setObjectName(QStringLiteral("DrawingWindowBackToCamera"));
+        QString const backHelp = tr("Show the Camera view and hide this Drawing window. Reopen Drawing from the Windows menu.");
+        back->setToolTip(backHelp);
+        if (auto* const button = qobject_cast<QToolButton*>(bar->widgetForAction(back))) {
+            button->setToolButtonStyle(Qt::ToolButtonTextOnly);
+            button->setFocusPolicy(Qt::TabFocus);
+            button->setAccessibleDescription(backHelp);
+        }
+        connect(back, &QAction::triggered, this, [this, view] {
+            // A keyboard activation can arrive before the current stroke releases.
+            if (view->planeInputActive())
+                return;
+            // Hide, rather than close or recreate, the independent drawing view.
+            setDrawingWindowShown(false);
+            setCameraShown(true);
+            m_canvas->setDrawingView(false);
+            QWidget* const cameraWindow = m_canvas->window();
+            cameraWindow->raise();
+            cameraWindow->activateWindow();
+            m_canvas->setFocus(Qt::OtherFocusReason);
+        });
+        bar->addSeparator();
         auto put = [&](char const* id, QString const& text) {
             QAction* const a = bar->addAction(text);
             if (QAction* const known = m_actions->action(QLatin1String(id)))
