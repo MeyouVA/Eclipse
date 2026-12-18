@@ -48,6 +48,17 @@ class NavigationFooter final : public QWidget {
 public:
     using QWidget::QWidget;
 
+    void setFindControls(QHBoxLayout* row, QLineEdit* editor, ElidedLabel* feedback, QToolButton* add, QString const& shortCaption)
+    {
+        m_findRow = row;
+        m_editor = editor;
+        m_findFeedback = feedback;
+        m_addNode = add;
+        m_findSpacing = row->spacing();
+        m_fullAdd = add->text();
+        m_shortAdd = shortCaption;
+    }
+
     void addViewMenu(QHBoxLayout* row, std::array<QToolButton*, 5> commands,
                      std::array<QString, 5> labels, QString const& name, QString const& tip,
                      QString const& longCaption, QString const& shortCaption)
@@ -83,6 +94,7 @@ public:
 
     void fitViewControls(int outerWidth, QString const& widestZoom)
     {
+        fitFindControls(outerWidth);
         auto const outer = layout()->contentsMargins();
         auto const inner = m_row->contentsMargins();
         int const room = outerWidth - outer.left() - outer.right() - inner.left() - inner.right();
@@ -129,7 +141,44 @@ public:
         m_viewMenu->setAccessibleDescription(description);
     }
 
+protected:
+    bool event(QEvent* event) override
+    {
+        // A submitted result or a cleared query can change what fits without a viewport resize.
+        if (event->type() == QEvent::LayoutRequest)
+            fitFindControls(width());
+        return QWidget::event(event);
+    }
+
 private:
+    void fitFindControls(int outerWidth)
+    {
+        if (!m_addNode)
+            return;
+        QString caption = m_fullAdd;
+        int spacing = m_findSpacing;
+        if (m_addNode->fontMetrics().inFont(QChar(u'+'))) {
+            auto const outer = layout()->contentsMargins();
+            auto const inner = m_findRow->contentsMargins();
+            bool const hasResult = !m_findFeedback->isHidden();
+            int const gaps = hasResult ? 2 : 1;
+            int const result = hasResult ? std::min(m_findFeedback->maximumWidth(), m_findFeedback->sizeHint().width()) : 0;
+            int const room = outerWidth - outer.left() - outer.right() - inner.left() - inner.right()
+                - m_editor->minimumSizeHint().width() - result;
+            if (room - gaps * spacing < fitWidth(m_addNode, m_fullAdd)) {
+                caption = m_shortAdd;
+                if (room - gaps * spacing < fitWidth(m_addNode, caption)) {
+                    caption = QStringLiteral("+");
+                    spacing = std::clamp((room - fitWidth(m_addNode, caption)) / gaps, 1, m_findSpacing);
+                }
+            }
+        }
+        if (caption != m_addNode->text())
+            m_addNode->setText(caption);
+        if (spacing != m_findRow->spacing())
+            m_findRow->setSpacing(spacing);
+    }
+
     QToolButton const* zoomReset() const { return m_commands[3]; }
     static int fitWidth(QToolButton const* button, QString const& newText)
     {
@@ -138,6 +187,12 @@ private:
         return std::max(button->minimumWidth(), button->sizeHint().width() + width(newText) - width(button->text()));
     }
 
+    QHBoxLayout* m_findRow = nullptr;
+    QLineEdit* m_editor = nullptr;
+    ElidedLabel* m_findFeedback = nullptr;
+    QToolButton* m_addNode = nullptr;
+    int m_findSpacing = 0;
+    QString m_fullAdd, m_shortAdd;
     QHBoxLayout* m_row = nullptr;
     std::array<QToolButton*, 5> m_commands{};
     int m_spacing = 0;
@@ -186,6 +241,7 @@ void NodeView::createNavigation()
     findRow->addWidget(feedback);
     auto* const add = button(findRow, "NodeAddButton", tr("Add Node…"), tr("Add node"),
                              tr("Choose a new node to add. Press Enter while the graph has focus to add near the pointer."));
+    footer->setFindControls(findRow, m_search, feedback, add, tr("Add"));
     connect(add, &QToolButton::clicked, this, [this] {
         showAddPicker(QPointF(width() / 2.0, (height() - m_navigation->height()) / 2.0));
     });
