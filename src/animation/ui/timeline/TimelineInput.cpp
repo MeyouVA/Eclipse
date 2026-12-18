@@ -16,6 +16,24 @@
 #include <QMimeData>
 #include <QScrollBar>
 
+int Timeline::markerAtRulerPosition(QPoint pos) const
+{
+    if (pos.x() < headerWidth() || pos.y() < 0 || pos.y() >= kMarkerBandHeight)
+        return -1;
+    Scene const& scene = m_document->scene();
+    for (int i = 0; i < scene.markers.size(); ++i)
+        if (markerRect(i).contains(pos))
+            return i;
+    return -1;
+}
+
+void Timeline::hideMarkerToolTip()
+{
+    if (!m_markerToolTip.isEmpty() && QToolTip::text() == m_markerToolTip)
+        QToolTip::hideText();
+    m_markerToolTip.clear();
+}
+
 bool Timeline::viewportEvent(QEvent* event)
 {
     if (event->type() != QEvent::ToolTip)
@@ -24,11 +42,35 @@ bool Timeline::viewportEvent(QEvent* event)
     auto const* const help = static_cast<QHelpEvent const*>(event);
     QPoint const pos = help->pos();
     int const header = headerWidth();
-    if (pos.x() >= header && pos.y() >= 0 && pos.y() < kRulerHeight) {
+    QRect const ruler(header, 0, viewport()->width() - header, kRulerHeight);
+    if (ruler.contains(pos)) {
         Scene const& scene = m_document->scene();
+        if (int const index = m_dragMarker < 0 ? markerAtRulerPosition(pos) : -1; index >= 0) {
+            // Keep the tooltip only on the visible part this marker actually owns.
+            QRegion target(markerRect(index).intersected(ruler));
+            if (!m_rulerLocked)
+                target -= sceneEndRect();
+            if (m_onionOn) {
+                target -= onionHandleRect(true).adjusted(-2, -2, 2, 2);
+                target -= onionHandleRect(false).adjusted(-2, -2, 2, 2);
+            }
+            for (int i = 0; i < index; ++i)
+                target -= markerRect(i);
+            for (QRect const& part : target) {
+                if (!part.contains(pos))
+                    continue;
+                Scene::Marker const& marker = scene.markers[index];
+                QString const name = marker.name.isEmpty() ? tr("Unnamed Scene Marker") : marker.name;
+                QString const span = marker.length == 1 ? tr("Frame %1").arg(marker.frame + 1)
+                    : tr("Frames %1\u2013%2").arg(marker.frame + 1).arg(marker.frame + marker.length);
+                m_markerToolTip = QStringLiteral("<qt><span style=\"white-space:pre-wrap\">%1</span><br>%2</qt>")
+                    .arg(name.toHtmlEscaped(), span.toHtmlEscaped());
+                QToolTip::showText(help->globalPos(), m_markerToolTip, viewport(), part);
+                return true;
+            }
+        }
         int const origin = header - horizontalScrollBar()->value();
         if (auto const range = timeline_playback_range::brackets(m_playStart, m_playStop, scene.frameCount(), origin, m_cellWidth)) {
-            QRect const ruler(header, 0, viewport()->width() - header, kRulerHeight);
             int const slack = m_cellWidth < 8 ? 1 : 2;
             auto const target = [ruler, slack](QRect post) {
                 post = post.intersected(ruler);
@@ -332,14 +374,13 @@ void Timeline::mousePressEvent(QMouseEvent* event)
             }
         }
         // A scene marker taken by its band along the top of the ruler: it is dragged to other frames.
-        for (int i = 0; pos.x() >= header && i < m_document->scene().markers.size(); ++i) {
-            if (markerRect(i).contains(pos)) {
-                Scene::Marker const& marker = m_document->scene().markers[i];
-                m_dragMarker = i;
-                m_markerFrame = marker.frame;
-                m_markerGrab = (pos.x() - header + horizontalScrollBar()->value()) / m_cellWidth - marker.frame;
-                return;
-            }
+        if (int const i = markerAtRulerPosition(pos); i >= 0) {
+            Scene::Marker const& marker = m_document->scene().markers[i];
+            hideMarkerToolTip();
+            m_dragMarker = i;
+            m_markerFrame = marker.frame;
+            m_markerGrab = (pos.x() - header + horizontalScrollBar()->value()) / m_cellWidth - marker.frame;
+            return;
         }
         int const row = rowAt(pos.y());
         if (pos.y() >= kRulerHeight && isParamRow(row) && pos.x() >= parameterStart() && pos.x() < header) {

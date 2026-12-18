@@ -110,6 +110,7 @@ Timeline::Timeline(Document* document, QWidget* parent) : QAbstractScrollArea(pa
     m_zoom->setToolTip(tr("Zoom: how wide the frames are"));
     addScrollBarWidget(m_zoom, Qt::AlignLeft);
     connect(m_zoom, &QSlider::valueChanged, this, &Timeline::setCellWidth);
+    connect(horizontalScrollBar(), &QScrollBar::valueChanged, this, &Timeline::hideMarkerToolTip);
     connect(m_document, &Document::changed, this, &Timeline::onDocumentChanged);
     auto* const span = new SelectionSpan(this, m_zoom);
     span->hide();
@@ -388,9 +389,8 @@ QRect Timeline::markerRect(int marker) const
     if (marker < 0 || marker >= scene.markers.size())
         return QRect();
     Scene::Marker const& m = scene.markers[marker];
-    if (marker == m_dragMarker)     // shown where it is being dragged to
-        return QRect(headerWidth() + m_markerFrame * m_cellWidth - horizontalScrollBar()->value(), 0, m.length * m_cellWidth, 5);
-    return QRect(headerWidth() + m.frame * m_cellWidth - horizontalScrollBar()->value(), 0, m.length * m_cellWidth, 5);
+    int const frame = marker == m_dragMarker ? m_markerFrame : m.frame;
+    return QRect(headerWidth() + frame * m_cellWidth - horizontalScrollBar()->value(), 0, m.length * m_cellWidth, kMarkerBandHeight);
 }
 
 void Timeline::setCellWidth(int width)
@@ -398,6 +398,7 @@ void Timeline::setCellWidth(int width)
     width = std::clamp(width, 4, 30);
     if (width == m_cellWidth)
         return;
+    hideMarkerToolTip();
     // The current frame stays where it is on the screen.
     int const before = m_frame * m_cellWidth - horizontalScrollBar()->value();
     m_cellWidth = width;
@@ -476,6 +477,7 @@ void Timeline::setCurrentCell(int layer, int frame)
 
 void Timeline::onDocumentChanged()
 {
+    hideMarkerToolTip();
     closeEntry(false);
     m_thumbnails.clear();
     rebuildRows();
@@ -514,6 +516,7 @@ void Timeline::updateScrollBars()
 
 void Timeline::resizeEvent(QResizeEvent*)
 {
+    hideMarkerToolTip();
     updateScrollBars();
     if (m_entry)
         m_entry->setGeometry(parameterValueRect(m_entryLayer, m_entryParam));
@@ -521,8 +524,17 @@ void Timeline::resizeEvent(QResizeEvent*)
 
 void Timeline::setShowSceneEnd(bool on)
 {
+    if (m_showSceneEnd != on)
+        hideMarkerToolTip();
     m_showSceneEnd = on;
     viewport()->update();
+}
+
+void Timeline::setRulerLocked(bool on)
+{
+    if (m_rulerLocked != on)
+        hideMarkerToolTip();
+    m_rulerLocked = on;
 }
 
 void Timeline::setReduceIndentation(bool on)

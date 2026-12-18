@@ -89,7 +89,7 @@ public:
     // Reduce Indentation: the layers under others set in less far.
     void setReduceIndentation(bool on);
     int indentOf(int layer) const;
-    void setRulerLocked(bool on) { m_rulerLocked = on; }
+    void setRulerLocked(bool on);
     // The layer a parameter row follows (an attribute control of the layer), or -1 when it goes by its own keyframes.
     int drivenBy(int layer, Parameter which) const;
     QString parameterText(int layer, Parameter which) const;
@@ -254,6 +254,8 @@ private:
     int rowTop(int row) const { return row >= 0 && row < m_rowTops.size() ? m_rowTops[row] : m_rowTops.isEmpty() ? 0 : m_rowTops.last(); }
     int rowHeight(int row) const { return row >= 0 && row + 1 < m_rowTops.size() ? m_rowTops[row + 1] - m_rowTops[row] : kRowHeight; }
     int frameAt(int x) const;
+    int markerAtRulerPosition(QPoint pos) const;
+    void hideMarkerToolTip();
     void pick(QPoint pos, bool press);
     void pasteBlock(CellBlock const& block, int frame);
     bool pressSwitch(QPoint pos);
@@ -286,6 +288,7 @@ private:
     int parameterStart() const { return headerWidth() - parameterWidth(); }
     bool compactHeader() const { return headerWidth() != kWideHeaderWidth; }
     static constexpr int kRulerHeight = 20;
+    static constexpr int kMarkerBandHeight = 5;
     static constexpr int kRowHeight = 20;
     static constexpr int kThumbRowHeight = 48;  // a row showing thumbnails
     static constexpr int kPastEnd = 40;        // frames of ruler shown after the scene ends
@@ -320,6 +323,7 @@ private:
     bool m_dragging = false;   // the pointer has moved far enough to mean it
     Drop m_drop = DropNone;
     int m_dropLayer = -1;
+    QString m_markerToolTip;  // the transient text this Timeline last showed for a marker
     int m_dragMarker = -1;     // the scene marker being dragged along the ruler
     // A parameter's value dragged left or right in its box: whose, which, from where, and what it was.
     int m_dragParamLayer = -1;
