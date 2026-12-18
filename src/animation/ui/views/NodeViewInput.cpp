@@ -1,5 +1,6 @@
 // Eclipse - the Node View: painted, and the mouse and wheel on it.
 #include "animation/ui/views/NodeView.h"
+#include "animation/ui/views/NodeViewNavigatorPaint.h"
 #include "actions/theme/InterfaceColours.h"
 
 #include <QContextMenuEvent>
@@ -228,14 +229,16 @@ void NodeView::paintLayerMode(QPainter& p)
         QRectF const all = graphBounds(), inner = map.adjusted(5, 5, -5, -5);
         double const k = std::min(inner.width() / std::max(all.width(), 1.0), inner.height() / std::max(all.height(), 1.0));
         p.setPen(Qt::NoPen);
+        NodeNavigator::SelectionMarks marks(p, m_layerPicked);
+        QSizeF const size(std::max(3.0, kNodeWidth * k), std::max(2.0, kNodeHeight * k));
         for (int l = 0; l < scene.layers.size(); ++l) {
             if (!nodeShown(l))
                 continue;
-            p.setBrush(l == m_layer ? QColor(72, 190, 200) : QColor(150, 152, 158));
-            p.drawRect(QRectF(navigatorPoint(pos[l]), QSizeF(std::max(3.0, kNodeWidth * k), std::max(2.0, kNodeHeight * k))));
+            marks.drawBlock(QRectF(navigatorPoint(pos[l]), size), scene.layers[l].id, l == m_layer);
         }
         p.setBrush(QColor(150, 120, 190));
-        p.drawRect(QRectF(navigatorPoint(compositePos(pos)), QSizeF(std::max(3.0, kNodeWidth * k), std::max(2.0, kNodeHeight * k))));
+        p.drawRect(QRectF(navigatorPoint(compositePos(pos)), size));
+        marks.drawHighlights();
         p.setPen(QPen(QColor(235, 235, 235), 1));
         p.setBrush(Qt::NoBrush);
         p.drawRect(QRectF(navigatorPoint(toGraph(QPointF(0, 0))), navigatorPoint(toGraph(QPointF(width(), height())))));

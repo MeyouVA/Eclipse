@@ -1,5 +1,6 @@
 // Eclipse - the Node View's graph: a node's settings edited, and the graph painted.
 #include "animation/ui/views/NodeView.h"
+#include "animation/ui/views/NodeViewNavigatorPaint.h"
 #include "render/images/ImageFiles.h"
 #include "actions/theme/InterfaceColours.h"
 
@@ -751,12 +752,15 @@ NodeView::ConnectionDrop NodeView::paintGraphMode(QPainter& p)
         double const k = std::min(inner.width() / std::max(all.width(), 1.0), inner.height() / std::max(all.height(), 1.0));
         auto onMap = [&](QPointF graph) { return inner.center() + (graph - all.center()) * k; };
         p.setPen(Qt::NoPen);
+        NodeNavigator::SelectionMarks marks(p, m_graphPicked);
         for (GraphNode const& n : g.nodes) {
             if (n.group != m_graphGroup)
                 continue;
-            p.setBrush(n.id == m_graphNode ? QColor(72, 190, 200) : QColor(150, 152, 158));
-            p.drawRect(QRectF(onMap(n.at), QSizeF(std::max(3.0, graphNodeSize(n).width() * k), std::max(2.0, graphNodeSize(n).height() * k))));
+            QSizeF const size = graphNodeSize(n);
+            marks.drawBlock(QRectF(onMap(n.at), QSizeF(std::max(3.0, size.width() * k), std::max(2.0, size.height() * k))),
+                            n.id, n.id == m_graphNode);
         }
+        marks.drawHighlights();
         p.setPen(QPen(QColor(235, 235, 235), 1));
         p.setBrush(Qt::NoBrush);
         p.drawRect(QRectF(onMap(toGraph(QPointF(0, 0))), onMap(toGraph(QPointF(width(), height())))));
