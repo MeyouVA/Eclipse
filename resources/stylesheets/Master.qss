@@ -171,6 +171,17 @@ QToolButton:checked, QToolButton:focus {
     border: 1px solid $[accent];
 }
 
+#NodeGroupAncestors {
+    background-color: $[panel];
+    color: $[textStrong];
+    border: 1px solid $[textDim];
+    padding: 0px;
+}
+#NodeGroupAncestors:hover { background-color: $[hover]; }
+#NodeGroupAncestors:focus { border-color: $[accent]; }
+#NodeGroupAncestors::menu-indicator { image: none; width: 0px; }
+#NodeGroupAncestorMenu { menu-scrollable: 1; }
+
 /* The Storyboard header controls keep their native hit areas. */
 #BoardDockMenu:enabled, #BoardDockClose:enabled, #BoardStageMenu:enabled {
     background-color: $[panel];

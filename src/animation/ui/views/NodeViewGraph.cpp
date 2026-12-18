@@ -339,6 +339,7 @@ void NodeView::enterGraphGroup(int id)
     m_graphNode = 0;
     m_graphCable = -1;
     m_graphPicked.clear();
+    updateGroupPicker();
     resetGraphView();
 }
 

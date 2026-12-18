@@ -40,6 +40,7 @@ NodeView::NodeView(Document* document, QWidget* parent) : QWidget(parent), m_doc
             m_graphNode = 0;
         m_graphPicked.removeIf([&](int id) { auto const* node = g.node(id); return !node || node->group != m_graphGroup; });
         m_layerPicked.removeIf([&](int id) { return m_document->scene().layerIndex(id) < 0; });
+        updateGroupPicker();
         update();
     });
     createNavigation();
@@ -105,6 +106,7 @@ int NodeView::revealNextMatch(QVector<FindMatch> const& matches)
             if (scene.layers[up].kind == Layer::Group)
                 group = up;
         m_groupId = group < 0 ? 0 : scene.layers[group].id;
+        updateGroupPicker();
         m_layerPicked = {match.key};
         frameSearchResult(nodeRect(layer));
         emit layerPicked(layer);
@@ -151,6 +153,7 @@ void NodeView::setCurrentCell(int layer, int frame)
                 if (scene.layers[up].kind == Layer::Group)
                     group = up;
             m_groupId = group >= 0 ? scene.layers[group].id : 0;
+            updateGroupPicker();
             m_centred = false;
         }
         update();
@@ -182,9 +185,15 @@ void NodeView::enterGroup(int layer)
     Scene const& scene = m_document->scene();
     if (layer < 0 || layer >= scene.layers.size() || scene.layers[layer].kind != Layer::Group)
         return;
-    m_groupId = scene.layers[layer].id;
+    showLayerGroup(scene.layers[layer].id);
+}
+
+void NodeView::showLayerGroup(int id)
+{
+    m_groupId = id;
     m_layerPicked.clear();
     m_cable = -1;
+    updateGroupPicker();
     onActionResetView();
 }
 
@@ -205,10 +214,7 @@ void NodeView::leaveGroup()
     for (int up = scene.parentIndex(inside), guard = 0; up >= 0 && guard < 256 && group < 0; up = scene.parentIndex(up), ++guard)
         if (scene.layers[up].kind == Layer::Group)
             group = up;
-    m_groupId = group >= 0 ? scene.layers[group].id : 0;
-    m_layerPicked.clear();
-    m_cable = -1;
-    onActionResetView();
+    showLayerGroup(group >= 0 ? scene.layers[group].id : 0);
 }
 
 void NodeView::onActionEnterGroup()
@@ -224,12 +230,7 @@ void NodeView::onActionEnterGroup()
 
 QString NodeView::pathText() const
 {
-    Scene const& scene = m_document->scene();
-    QStringList names;
-    for (int at = enteredGroup(), guard = 0; at >= 0 && guard < 256; at = scene.parentIndex(at), ++guard)
-        if (scene.layers[at].kind == Layer::Group)
-            names.prepend(scene.layers[at].name);
-    return names.isEmpty() ? QString() : tr("Top") + QStringLiteral("  /  ") + names.join(QStringLiteral("  /  "));
+    return groupPathText(groupTrail(false), false);
 }
 
 QVector<int> NodeView::groupInputs() const

@@ -744,18 +744,8 @@ NodeView::ConnectionDrop NodeView::paintGraphMode(QPainter& p)
         p.setClipping(false);
     }
     paintBoxSelection(p);
-    // Inside a group: the way here along the top; a click on it goes out one level.
-    if (QRectF const path = graphPathRect(); !path.isNull()) {
-        QStringList names;
-        for (GraphNode const* at = g.node(m_graphGroup); at; at = g.node(at->group))
-            names.prepend(graphNodeName(*at));
-        p.setFont(this->font());
-        p.setPen(QPen(QColor(24, 24, 24), 1));
-        p.setBrush(QColor(40, 118, 122));
-        p.drawRoundedRect(path, 4, 4);
-        p.setPen(QColor(245, 245, 245));
-        p.drawText(path.adjusted(8, 0, -8, 0), Qt::AlignVCenter | Qt::AlignLeft, QStringLiteral("\u2191  ") + tr("Top") + QStringLiteral(" / ") + names.join(QStringLiteral(" / ")));
-    }
+    if (QRectF const path = graphPathRect(); !path.isNull())
+        paintGroupPath(p, path, true);
     return drop;
 }
 

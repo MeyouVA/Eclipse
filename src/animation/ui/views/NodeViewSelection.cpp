@@ -210,6 +210,8 @@ void NodeView::movePickedNodes(QPointF delta)
 
 bool NodeView::event(QEvent* event)
 {
+    if (event->type() == QEvent::FontChange)
+        updateGroupPicker();
     if (event->type() == QEvent::ToolTip && graphMode()) {
         // The port under the pointer: what it is for.
         auto const* const help = static_cast<QHelpEvent const*>(event);

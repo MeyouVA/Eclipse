@@ -324,6 +324,14 @@ private:
     static constexpr double kMaxZoom = 4.0;
 
     void createNavigation();
+    struct GroupStep { int id; QString name; };
+    QVector<GroupStep> groupTrail(bool wired) const;
+    static QString groupPathText(QVector<GroupStep> const& trail, bool wired);
+    QRect groupPickerRect(QRectF const& path) const;
+    void createGroupPicker();
+    void updateGroupPicker();
+    void showLayerGroup(int id);
+    void paintGroupPath(QPainter& painter, QRectF const& path, bool wired);
     struct FindMatch { int row; int key; QString name; };
     QVector<FindMatch> findMatches(QString const& text) const;
     int revealNextMatch(QVector<FindMatch> const& matches);
@@ -421,6 +429,7 @@ private:
 
     Document* m_document;
     QWidget* m_navigation = nullptr;
+    QToolButton* m_groupPicker = nullptr;
     QLineEdit* m_search = nullptr;
     QToolButton* m_zoomReset = nullptr;
     QToolButton* m_frameAll = nullptr;

@@ -5,11 +5,42 @@
 #include "model/document/Commands.h"
 
 #include <QHBoxLayout>
+#include <QKeyEvent>
 #include <QLineEdit>
+#include <QMenu>
 #include <QPainter>
+#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <cmath>
+
+
+namespace {
+class AncestorButton final : public QToolButton {
+public:
+    using QToolButton::QToolButton;
+
+protected:
+    void keyPressEvent(QKeyEvent* event) override
+    {
+        auto const mods = event->modifiers() & ~Qt::KeypadModifier;
+        int const key = event->key();
+        if (mods == Qt::NoModifier && (key == Qt::Key_Return || key == Qt::Key_Enter || key == Qt::Key_Down)) {
+            event->accept();
+            if (!event->isAutoRepeat())
+                showMenu();
+            return;
+        }
+        // An unhandled arrow here would otherwise reach the graph and move its selection.
+        if ((mods == Qt::NoModifier || mods == Qt::ShiftModifier)
+            && (key == Qt::Key_Left || key == Qt::Key_Right || key == Qt::Key_Up || key == Qt::Key_Down)) {
+            event->accept();
+            return;
+        }
+        QToolButton::keyPressEvent(event);
+    }
+};
+}
 
 void NodeView::createNavigation()
 {
@@ -67,6 +98,7 @@ void NodeView::createNavigation()
     connect(in, &QToolButton::clicked, this, &NodeView::onActionZoomIn);
     m_navigation->setAccessibleDescription(tr("Use the wheel to zoom at the pointer. Hold Space and drag to pan."));
     updateZoomReadout();
+    createGroupPicker();
 }
 
 void NodeView::resizeEvent(QResizeEvent*)
@@ -75,6 +107,144 @@ void NodeView::resizeEvent(QResizeEvent*)
     m_frameSelection->setText(width() < 280 ? tr("Selection") : tr("Frame Selection"));
     int const tall = m_navigation->sizeHint().height();
     m_navigation->setGeometry(0, height() - tall, width(), tall);
+    updateGroupPicker();
+}
+
+
+QVector<NodeView::GroupStep> NodeView::groupTrail(bool wired) const
+{
+    QVector<GroupStep> trail;
+    auto const& scene = m_document->scene();
+    if (wired) {
+        int id = m_graphGroup;
+        for (int guard = 0; id && guard < 256; ++guard) {
+            auto const* node = scene.graph.node(id);
+            if (!node || node->kind != GraphNode::Group)
+                break;
+            trail << GroupStep{id, graphNodeName(*node)};
+            id = node->group;
+        }
+    } else {
+        for (int at = enteredGroup(), guard = 0; at >= 0 && guard < 256; at = scene.parentIndex(at), ++guard)
+            if (scene.layers[at].kind == Layer::Group)
+                trail << GroupStep{scene.layers[at].id, scene.layers[at].name};
+    }
+    if (!trail.isEmpty()) {
+        trail << GroupStep{0, tr("Top")};
+        std::reverse(trail.begin(), trail.end());
+    }
+    return trail;
+}
+
+QString NodeView::groupPathText(QVector<GroupStep> const& trail, bool wired)
+{
+    QStringList names;
+    for (auto const& step : trail)
+        names << step.name;
+    return names.join(wired ? QStringLiteral(" / ") : QStringLiteral("  /  "));
+}
+
+QRect NodeView::groupPickerRect(QRectF const& path) const
+{
+    QRect const available = path.toAlignedRect().intersected(QRect(0, 0, width(), m_navigation->geometry().top()));
+    // Leave the existing one-level Up target intact, and never cover the bottom toolbar.
+    if (available.width() < 58 || available.height() < 18)
+        return {};
+    return QRect(available.right() - 26, available.top() + 2, 24, available.height() - 4);
+}
+
+void NodeView::createGroupPicker()
+{
+    m_groupPicker = new AncestorButton(this);
+    m_groupPicker->setObjectName(QStringLiteral("NodeGroupAncestors"));
+    m_groupPicker->setText(QString(QChar(0x2026)));
+    m_groupPicker->setAccessibleName(tr("Go to an ancestor group"));
+    m_groupPicker->setFocusPolicy(Qt::StrongFocus);
+    m_groupPicker->setPopupMode(QToolButton::InstantPopup);
+    auto* const menu = new QMenu(m_groupPicker);
+    menu->setObjectName(QStringLiteral("NodeGroupAncestorMenu"));
+    menu->setAccessibleName(tr("Ancestor groups"));
+    m_groupPicker->setMenu(menu);
+    connect(menu, &QMenu::aboutToShow, this, [this, menu] {
+        menu->clear();
+        bool const wired = graphMode();
+        auto const trail = groupTrail(wired);
+        if (trail.isEmpty())
+            return;
+        int const current = trail.last().id;
+        for (qsizetype i = 0; i + 1 < trail.size(); ++i) {
+            auto const& step = trail[i];
+            QString label = i == 0 ? step.name : tr("Level %1: %2").arg(i).arg(step.name);
+            QAction* const action = menu->addAction(label.replace(u'&', QStringLiteral("&&")));
+            connect(action, &QAction::triggered, this, [this, wired, current, target = step.id] {
+                // A popup can outlive a rename, a different branch or an Undo.
+                QTimer::singleShot(0, this, [this, wired, current, target] {
+                    if (graphMode() != wired)
+                        return;
+                    auto const now = groupTrail(wired);
+                    if (now.isEmpty() || now.last().id != current || target == current
+                        || std::none_of(now.cbegin(), now.cend(), [target](GroupStep const& item) { return item.id == target; }))
+                        return;
+                    if (wired)
+                        enterGraphGroup(target);
+                    else
+                        showLayerGroup(target);
+                    setFocus(Qt::OtherFocusReason);
+                });
+            });
+        }
+    });
+    updateGroupPicker();
+}
+
+void NodeView::updateGroupPicker()
+{
+    if (!m_groupPicker)
+        return;
+    bool const wired = graphMode();
+    auto const trail = groupTrail(wired);
+    QRect const bounds = groupPickerRect(wired ? graphPathRect() : pathRect());
+    bool const showing = !trail.isEmpty() && !bounds.isEmpty();
+    if (showing)
+        m_groupPicker->setGeometry(bounds);
+    m_groupPicker->setVisible(showing);
+    if (!showing) {
+        m_groupPicker->setAccessibleDescription(QString());
+        m_groupPicker->setToolTip(QString());
+        return;
+    }
+    QString const full = groupPathText(trail, wired);
+    m_groupPicker->setAccessibleDescription(tr("Current group: %1. Path: %2").arg(trail.last().name, full));
+    m_groupPicker->setToolTip(QStringLiteral("<p>%1</p><p>%2</p>").arg(tr("Go to an ancestor group").toHtmlEscaped(), full.toHtmlEscaped()));
+}
+
+void NodeView::paintGroupPath(QPainter& painter, QRectF const& path, bool wired)
+{
+    auto const trail = groupTrail(wired);
+    painter.save();
+    painter.setFont(font());
+    painter.setPen(QPen(QColor(24, 24, 24), 1));
+    painter.setBrush(QColor(40, 118, 122));
+    painter.drawRoundedRect(path, 4, 4);
+    painter.setPen(QColor(245, 245, 245));
+
+    QRectF text = path.adjusted(8.0, 0.0, -8.0, 0.0).intersected(this->rect());
+    QRect const picker = groupPickerRect(path);
+    if (!picker.isEmpty())
+        text.setRight(std::min(text.right(), picker.left() - 5.0));
+    QFontMetrics const metrics(painter.font());
+    QString const up = QStringLiteral("\u2191  ");
+    QString caption = up + groupPathText(trail, wired);
+    if (!trail.isEmpty() && metrics.horizontalAdvance(caption) > text.width()) {
+        // Keep the current context readable instead of clipping from the root.
+        QString prefix = up + tr("Level %1: ").arg(trail.size() - 1);
+        if (metrics.horizontalAdvance(prefix) * 2 > text.width())
+            prefix = up;
+        int const room = std::max(0, int(text.width()) - metrics.horizontalAdvance(prefix));
+        caption = prefix + metrics.elidedText(trail.last().name, Qt::ElideMiddle, room);
+    }
+    painter.drawText(text, Qt::AlignVCenter | Qt::AlignLeft, caption);
+    painter.restore();
 }
 
 void NodeView::updateZoomReadout()

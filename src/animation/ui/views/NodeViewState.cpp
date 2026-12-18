@@ -47,6 +47,7 @@ void NodeView::restoreViewState(QJsonObject const& state)
     m_groupId = groupIndex >= 0 && m_document->scene().layers[groupIndex].kind == Layer::Group ? group : 0;
     GraphNode const* const node = m_document->scene().graph.node(state["graphGroup"].toInt());
     m_graphGroup = node && node->kind == GraphNode::Group ? node->id : 0;
+    updateGroupPicker();
     deselectAll();
     for (QJsonValue const& value : state["selectedLayers"].toArray())
         if (int const index = m_document->scene().layerIndex(value.toInt()); index >= 0 && nodeShown(index) && !m_layerPicked.contains(value.toInt()))

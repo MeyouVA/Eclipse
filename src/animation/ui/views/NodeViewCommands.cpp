@@ -423,6 +423,7 @@ void NodeView::selectLayers(QVector<int> const& layers)
             if (scene.layers[up].kind == Layer::Group)
                 group = up;
         m_groupId = group >= 0 ? scene.layers[group].id : 0;
+        updateGroupPicker();
     }
     m_layerPicked.clear();
     for (int l : layers)
