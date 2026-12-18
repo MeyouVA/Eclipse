@@ -4,6 +4,8 @@
 #include <QMouseEvent>
 #include <QComboBox>
 #include <QDockWidget>
+#include <QHash>
+#include <QSet>
 #include <QToolButton>
 #include <QMenu>
 #include <QToolBar>
@@ -619,16 +621,37 @@ void MainWindow::onActionResetAllExceptZ()
 
 void MainWindow::onShowWindows(QMenu* menu)
 {
-    QAction* const camera = menu->addAction(tr("Camera"));
+    QString const cameraTitle = tr("Camera");
+    QString const drawingTitle = tr("Drawing");
+    QAction* const camera = menu->addAction(cameraTitle);
     camera->setCheckable(true);
     camera->setChecked(cameraShown());
     connect(camera, &QAction::toggled, this, &MainWindow::setCameraShown);
-    QAction* const drawing = menu->addAction(tr("Drawing"));
+    QAction* const drawing = menu->addAction(drawingTitle);
     drawing->setCheckable(true);
     drawing->setChecked(drawingWindowView() && drawingWindowView()->window()->isVisible());
     connect(drawing, &QAction::toggled, this, &MainWindow::setDrawingWindowShown);
+    QHash<QString, int> occurrences;
+    ++occurrences[cameraTitle];
+    ++occurrences[drawingTitle];
+    for (QDockWidget const* dock : std::as_const(m_docks))
+        ++occurrences[dock->windowTitle()];
+    QSet<QString> labels{cameraTitle, drawingTitle};
     for (QDockWidget* dock : std::as_const(m_docks)) {
-        QAction* const a = menu->addAction(dock->windowTitle());
+        QString const name = dock->windowTitle();
+        QString label = name;
+        if (occurrences.value(name) > 1) {
+            QString const original = dock->property("defaultPanelTitle").toString();
+            if (!original.isEmpty() && original != name)
+                label = tr("%1 (%2)").arg(name, original);
+            // User names can also match an already qualified label.
+            QString const preferred = label;
+            for (int n = 2; labels.contains(label) || (label != name && occurrences.contains(label)); ++n)
+                label = tr("%1, panel %2").arg(preferred).arg(n);
+        }
+        labels.insert(label);
+        label.replace(QLatin1Char('&'), QStringLiteral("&&"));
+        QAction* const a = menu->addAction(label);
         a->setCheckable(true);
         a->setChecked(dock->isVisible());
         connect(a, &QAction::toggled, this, [this, dock](bool on) {
