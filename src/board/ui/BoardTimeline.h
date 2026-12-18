@@ -35,6 +35,7 @@ protected:
 private:
     QString frameLabel(int frame) const;
     void updateFrameDescription();
+    void revealCurrentFrame();
     int rulerGutter() const;
     double xAt(qint64 frame, int gutter) const;
     int frameAt(double x, int gutter) const;

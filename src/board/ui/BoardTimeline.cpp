@@ -7,6 +7,7 @@
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QResizeEvent>
 #include <QScrollBar>
 #include <QToolTip>
 #include <cmath>
@@ -99,14 +100,20 @@ void BoardTimeline::setFrame(int frame, bool follow)
 {
     m_frame = std::clamp(frame, 0, std::max(0, m_length - 1));
     updateFrameDescription();
-    if (follow) {
-        int const first = horizontalScrollBar()->value();
-        if (m_frame < first)
-            horizontalScrollBar()->setValue(m_frame);
-        else if (qint64(m_frame) >= qint64(first) + visibleFrames())
-            horizontalScrollBar()->setValue(m_frame - visibleFrames() + 1);
-    }
+    if (follow)
+        revealCurrentFrame();
     viewport()->update();
+}
+
+void BoardTimeline::revealCurrentFrame()
+{
+    auto* const rail = horizontalScrollBar();
+    int const first = rail->value();
+    int const count = visibleFrames();
+    if (m_frame < first)
+        rail->setValue(m_frame);
+    else if (qint64(m_frame) >= qint64(first) + count)
+        rail->setValue(m_frame - count + 1);
 }
 
 void BoardTimeline::zoom(int direction)
@@ -157,8 +164,18 @@ void BoardTimeline::updateScrollBar()
 void BoardTimeline::resizeEvent(QResizeEvent* event)
 {
     hidePanelToolTip();
+    int const oldWidth = event->oldSize().width();
+    int const newWidth = event->size().width();
+    int const gutter = rulerGutter();
+    double const priorX = xAt(m_frame, gutter);
+    // Only keep a visible playhead in view. A deliberate pan away should survive a resize.
+    bool const keepVisible = m_length > 0 && m_resizing.first < 0 && newWidth < oldWidth && newWidth > gutter
+        && priorX >= gutter && priorX < oldWidth && viewport()->isVisible() && !viewport()->visibleRegion().isEmpty();
+
     QAbstractScrollArea::resizeEvent(event);
     updateScrollBar();
+    if (keepVisible && xAt(m_frame, gutter) >= newWidth)
+        revealCurrentFrame();
     updateResizeCursor(m_resizeHover);
 }
 
