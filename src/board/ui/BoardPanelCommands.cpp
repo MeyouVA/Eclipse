@@ -20,6 +20,7 @@
 namespace {
 
 constexpr auto thumbnailContext = "BoardThumbnailContextMenu";
+constexpr auto outlineContext = "BoardOutlineContextMenu";
 
 // Adjacent moves swap the same two addresses in either direction. Keep UI
 // selection with the real artwork without matching names or storing IDs.
@@ -46,6 +47,9 @@ void BoardWindow::dismissPanelMenus()
 {
     // A shown menu belongs to the panel it opened on, not a new selection or project.
     for (auto* menu : m_thumbnails->findChildren<QMenu*>(QLatin1String(thumbnailContext), Qt::FindDirectChildrenOnly))
+        if (menu->isVisible())
+            menu->hide();
+    for (auto* menu : m_outline->findChildren<QMenu*>(QLatin1String(outlineContext), Qt::FindDirectChildrenOnly))
         if (menu->isVisible())
             menu->hide();
     if (auto* move = m_actions->action(QStringLiteral("BoardMovePanelEarlier")))
@@ -122,6 +126,44 @@ void BoardWindow::showPanelContext(int shot, int panel, QPersistentModelIndex co
         show->setObjectName(QStringLiteral("BoardThumbnailShowPanel"));
         afterDismissal(show, [this, shot, panel] { selectPanel(shot, panel); });
     }
+    menu->popup(anchor);
+}
+
+void BoardWindow::showOutlineContext(QModelIndex const& index, QPoint const& anchor)
+{
+    auto* const reveal = m_actions->action(QStringLiteral("BoardCaptionsShow"));
+    auto const address = m_thumbnails->panelAddress(index);
+    auto const selected = m_selected;
+    QPersistentModelIndex const target(index);
+    auto validTarget = [this, reveal, target, address, selected] {
+        return reveal && reveal->isEnabled() && target.isValid() && target.model() == m_outline->model()
+            && m_thumbnails->panelAddress(target) == address && m_selected == selected
+            && m_document.panel(address.first, address.second) && !m_document.path().isEmpty()
+            && m_outline->isVisible() && !m_outline->visibleRegion().isEmpty()
+            && !m_playback->playing() && !panelEditInProgress();
+    };
+    if (QApplication::activePopupWidget() || !validTarget())
+        return;
+
+    auto* const menu = new QMenu(m_outline);
+    menu->setObjectName(QLatin1String(outlineContext));
+    menu->setAccessibleName(tr("Panel %1 commands").arg(address.second + 1));
+    connect(menu, &QMenu::aboutToHide, menu, &QObject::deleteLater);
+    connect(m_playback, &BoardPlayback::playingChanged, menu, [menu](bool playing) {
+        if (playing)
+            menu->hide();
+    });
+    auto* const details = menu->addAction(tr("Show Panel Details"));
+    details->setObjectName(QStringLiteral("BoardOutlinePanelDetails"));
+    connect(details, &QAction::triggered, this, [this, address, reveal, validTarget] {
+        QTimer::singleShot(0, this, [this, address, reveal, validTarget] {
+            if (!validTarget())
+                return;
+            if (m_selected != address)
+                selectPanel(address.first, address.second);
+            reveal->trigger();
+        });
+    });
     menu->popup(anchor);
 }
 

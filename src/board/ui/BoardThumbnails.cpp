@@ -365,10 +365,15 @@ void BoardThumbnails::requestKeyboardContext()
     requestContext(index, viewport()->mapToGlobal(anchor));
 }
 
+QPair<int, int> BoardThumbnails::panelAddress(QModelIndex const& index) const
+{
+    return index.isValid() && index.model() == m_panels ? m_panels->panel(index.row()) : qMakePair(-1, -1);
+}
+
 void BoardThumbnails::requestContext(QModelIndex const& index, QPoint const& anchor)
 {
-    auto const [shot, panel] = m_panels->panel(index.row());
-    if (index.isValid() && shot >= 0)
+    auto const [shot, panel] = panelAddress(index);
+    if (shot >= 0)
         emit panelContextRequested(shot, panel, QPersistentModelIndex(index), anchor);
 }
 

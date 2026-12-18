@@ -11,11 +11,76 @@
 #include "actions/manager/ActionManager.h"
 
 #include <QAction>
+#include <QContextMenuEvent>
 #include <QDockWidget>
+#include <QKeyEvent>
+#include <QMouseEvent>
 #include <QStatusBar>
 #include <QTabWidget>
 
+#include <functional>
 #include <utility>
+
+namespace {
+class BoardPanelOutline final : public QListView {
+public:
+    using Request = std::function<void(QModelIndex const&, QPoint const&)>;
+
+    BoardPanelOutline(QWidget* parent, Request request) : QListView(parent), m_request(std::move(request))
+    {
+        setFocusPolicy(Qt::TabFocus);
+    }
+
+protected:
+    bool viewportEvent(QEvent* event) override
+    {
+        auto const type = event->type();
+        if (type == QEvent::MouseButtonPress || type == QEvent::MouseButtonDblClick || type == QEvent::MouseButtonRelease) {
+            auto* const mouse = static_cast<QMouseEvent*>(event);
+            if (mouse->button() == Qt::RightButton) {
+                // This list shares selection with Thumbnails. Keep Qt's
+                // separate context event, not its incidental selection.
+                mouse->accept();
+                return true;
+            }
+            if (type == QEvent::MouseButtonPress)
+                setFocus(Qt::MouseFocusReason);
+        }
+        return QListView::viewportEvent(event);
+    }
+
+    void contextMenuEvent(QContextMenuEvent* event) override
+    {
+        if (event->reason() == QContextMenuEvent::Mouse)
+            m_request(indexAt(event->pos()), event->globalPos());
+        else if (event->reason() == QContextMenuEvent::Keyboard && hasFocus())
+            requestCurrent();
+        event->accept();
+    }
+
+    void keyPressEvent(QKeyEvent* event) override
+    {
+        if ((event->key() == Qt::Key_Menu && event->modifiers() == Qt::NoModifier)
+            || (event->key() == Qt::Key_F10 && event->modifiers() == Qt::ShiftModifier)) {
+            if (!event->isAutoRepeat())
+                requestCurrent();
+            event->accept();
+            return;
+        }
+        QListView::keyPressEvent(event);
+    }
+
+private:
+    void requestCurrent()
+    {
+        QRect const visible = visualRect(currentIndex()).intersected(viewport()->rect());
+        QPoint const anchor = visible.isEmpty() ? viewport()->rect().center() : visible.bottomLeft() + QPoint(0, 1);
+        m_request(currentIndex(), viewport()->mapToGlobal(anchor));
+    }
+
+    Request m_request;
+};
+}  // namespace
 
 void BoardWindow::buildWorkspace()
 {
@@ -55,7 +120,9 @@ void BoardWindow::buildWorkspace()
     m_inspectorTabs->setObjectName(QStringLiteral("BoardInspectorTabs"));
     m_captions = new BoardCaptions(&m_document, m_inspectorTabs);
     m_inspectorTabs->addTab(m_captions, tr("Panel"));
-    m_outline = new QListView(m_inspectorTabs);
+    m_outline = new BoardPanelOutline(m_inspectorTabs, [this](QModelIndex const& index, QPoint const& anchor) {
+        showOutlineContext(index, anchor);
+    });
     m_outline->setObjectName(QStringLiteral("BoardPanelOutline"));
     m_outline->setModel(m_thumbnails->model());
     m_outline->setSelectionModel(m_thumbnails->selectionModel());

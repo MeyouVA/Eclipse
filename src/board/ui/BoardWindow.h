@@ -137,6 +137,7 @@ private:
     void moveCurrentPanel(int direction);
     bool panelEditInProgress() const;
     void showPanelContext(int shot, int panel, QPersistentModelIndex const& target, QPoint const& anchor);
+    void showOutlineContext(QModelIndex const& index, QPoint const& anchor);
     void dismissPanelMenus();
     void dropPanel(int sourceShot, int sourcePanel, int targetShot, int targetPanel, bool after, bool wholeScene);
     void buildTimeline();

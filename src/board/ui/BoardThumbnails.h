@@ -16,6 +16,7 @@ public:
     void setOverview(bool overview);
     void selectPanel(int shot, int panel);
     void refreshPanel(int shot, int panel);
+    QPair<int, int> panelAddress(QModelIndex const& index) const;
 
 signals:
     void panelContextRequested(int shot, int panel, QPersistentModelIndex const& target, QPoint const& anchor);
