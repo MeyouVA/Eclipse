@@ -464,18 +464,25 @@ void MainWindow::loadWorkspace(QString const& name, bool deferClean)
         QTimer::singleShot(0, this, [this] { markWorkspaceClean(); });
 }
 
+static void writeWorkspaceExtras(QSettings& store, QString const& name, QWidget const* cameraWindow,
+                                 Qt::DockWidgetArea cameraDock, QWidget const* drawing)
+{
+    QString const at = QStringLiteral("workspaceExtras/") + name + QLatin1Char('/');
+    store.setValue(at + QStringLiteral("cameraFloating"), cameraWindow != nullptr);
+    store.setValue(at + QStringLiteral("cameraDock"), int(cameraDock));
+    if (cameraWindow)
+        store.setValue(at + QStringLiteral("cameraGeometry"), cameraWindow->saveGeometry());
+    store.setValue(at + QStringLiteral("drawingWindow"), drawing && drawing->isVisible());
+    if (drawing)
+        store.setValue(at + QStringLiteral("drawingGeometry"), drawing->saveGeometry());
+}
+
 void MainWindow::saveWorkspaceExtras(QString const& name, bool withCameraPlacement)
 {
-    QSettings s = settings();
-    QString const at = QStringLiteral("workspaceExtras/") + name + QLatin1Char('/');
-    s.setValue(at + QStringLiteral("cameraFloating"), withCameraPlacement && cameraFloating());
-    s.setValue(at + QStringLiteral("cameraDock"), int(withCameraPlacement ? cameraDockArea() : Qt::NoDockWidgetArea));
-    if (withCameraPlacement && m_cameraWindow)
-        s.setValue(at + QStringLiteral("cameraGeometry"), m_cameraWindow->saveGeometry());
-    QWidget* const drawing = findChild<QWidget*>(QStringLiteral("DrawingWindow"), Qt::FindDirectChildrenOnly);
-    s.setValue(at + QStringLiteral("drawingWindow"), drawing && drawing->isVisible());
-    if (drawing)
-        s.setValue(at + QStringLiteral("drawingGeometry"), drawing->saveGeometry());
+    QSettings store = settings();
+    writeWorkspaceExtras(store, name, withCameraPlacement ? m_cameraWindow : nullptr,
+                         withCameraPlacement ? cameraDockArea() : Qt::NoDockWidgetArea,
+                         findChild<QWidget*>(QStringLiteral("DrawingWindow"), Qt::FindDirectChildrenOnly));
 }
 
 void MainWindow::loadWorkspaceExtras(QString const& name)
@@ -879,9 +886,23 @@ void MainWindow::onActionSaveWorkspaceAs()
             return;
         }
     }
+    QByteArray const layout = saveState(kLayoutVersion);
+    if (!layout.isEmpty()) {
+        store.setValue(key, layout);
+        if (store.status() == QSettings::NoError)
+            writeWorkspaceExtras(store, name, m_cameraWindow, cameraDockArea(),
+                                 findChild<QWidget*>(QStringLiteral("DrawingWindow"), Qt::FindDirectChildrenOnly));
+        store.sync();
+    }
+    if (layout.isEmpty() || store.status() != QSettings::NoError || store.value(key).toByteArray() != layout) {
+        statusBar()->showMessage(tr("Could not save the workspace layout."), 5500);
+        return;
+    }
+
+    // Use the exact saved layout, not the source workspace's previous clean state.
     m_workspace = name;
-    store.setValue(key, saveState(kLayoutVersion));
-    saveWorkspaceExtras(name);
+    m_cleanWorkspace = layout;
+    m_explicitWorkspaceSnapshot.reset();
     refreshWorkspaceBox();
 }
 
