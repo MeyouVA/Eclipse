@@ -3,17 +3,23 @@
 #include "board/ui/BoardCaptions.h"
 #include "board/ui/BoardPlayback.h"
 #include "board/ui/BoardStage.h"
+#include "board/ui/BoardThumbnails.h"
 #include "board/ui/BoardTimeline.h"
 #include "actions/manager/ActionManager.h"
 
+#include <QApplication>
 #include <QInputDialog>
 #include <QMenu>
+#include <QPlainTextEdit>
 #include <QStatusBar>
+#include <QTimer>
 #include <QUndoCommand>
 #include <functional>
 #include <utility>
 
 namespace {
+
+constexpr auto thumbnailContext = "BoardThumbnailContextMenu";
 
 // Adjacent moves swap the same two addresses in either direction. Keep UI
 // selection with the real artwork without matching names or storing IDs.
@@ -36,22 +42,94 @@ bool BoardWindow::canMoveCurrentPanel(int direction) const
         && m_document.panel(shot, panel) && m_document.panel(shot, panel + direction);
 }
 
-void BoardWindow::dismissPanelMoveMenus()
+void BoardWindow::dismissPanelMenus()
 {
     // A shown menu belongs to the panel it opened on, not a new selection or project.
+    for (auto* menu : m_thumbnails->findChildren<QMenu*>(QLatin1String(thumbnailContext), Qt::FindDirectChildrenOnly))
+        if (menu->isVisible())
+            menu->hide();
     if (auto* move = m_actions->action(QStringLiteral("BoardMovePanelEarlier")))
         for (auto* object : move->associatedObjects())
             if (auto* menu = qobject_cast<QMenu*>(object); menu && menu->isVisible())
                 menu->hide();
 }
 
+bool BoardWindow::panelEditInProgress() const
+{
+    auto* const canvas = m_stage->canvas();
+    auto const* text = canvas->findChild<QWidget*>(QStringLiteral("TextEntry"));
+    return m_captions->hasUncommittedPanelEdit() || canvas->planeInputActive() || (text && text->isVisible());
+}
+
+void BoardWindow::showPanelContext(int shot, int panel, QPersistentModelIndex const& target, QPoint const& anchor)
+{
+    auto const selected = m_selected;
+    auto const validTarget = [this, target, selected, shot, panel] {
+        auto const* caption = qobject_cast<QPlainTextEdit*>(QApplication::focusWidget());
+        // Caption composition can still be live before it has reached the model.
+        return target.isValid() && target.model() == m_thumbnails->model() && m_selected == selected
+            && m_document.panel(shot, panel) && !m_document.path().isEmpty() && !m_playback->playing()
+            && m_thumbnails->isVisible() && !m_thumbnails->visibleRegion().isEmpty() && !panelEditInProgress()
+            && !(caption && m_captions->isAncestorOf(caption));
+    };
+    if (QApplication::activePopupWidget() || !validTarget())
+        return;
+
+    auto* const menu = new QMenu(m_thumbnails);
+    menu->setObjectName(QLatin1String(thumbnailContext));
+    menu->setAccessibleName(tr("Panel %1 commands").arg(panel + 1));
+    connect(menu, &QMenu::aboutToHide, menu, &QObject::deleteLater);
+    connect(m_playback, &BoardPlayback::playingChanged, menu, [menu](bool playing) {
+        if (playing)
+            menu->hide();
+    });
+    menu->addSection(tr("Panel %1").arg(panel + 1));
+
+    auto afterDismissal = [this, validTarget](QAction* action, auto invoke) {
+        connect(action, &QAction::triggered, this, [this, validTarget, invoke] {
+            // Let the native popup unwind before rebuilding the cards or
+            // opening an editor. The target may have changed in the meantime.
+            QTimer::singleShot(0, this, [validTarget, invoke] {
+                if (validTarget())
+                    invoke();
+            });
+        });
+    };
+    if (selected == qMakePair(shot, panel) && target == m_thumbnails->currentIndex()) {
+        // Keep the normal actions and shortcuts in their original menus. The
+        // card's commands are valid only while this exact card remains current.
+        auto add = [this, menu, afterDismissal, target](char const* id) {
+            if (auto* const action = m_actions->action(QLatin1String(id))) {
+                auto* const item = menu->addAction(action->icon(), action->text());
+                item->setObjectName(action->objectName());
+                item->setEnabled(action->isEnabled());
+                connect(action, &QAction::changed, item, [action, item] { item->setEnabled(action->isEnabled()); });
+                afterDismissal(item, [this, action, target] {
+                    if (target == m_thumbnails->currentIndex() && action->isEnabled())
+                        action->trigger();
+                });
+            }
+        };
+        add("BoardRenamePanel");
+        add("BoardPanelDuration");
+        menu->addSeparator();
+        add("BoardMovePanelEarlier");
+        add("BoardMovePanelLater");
+    } else {
+        // Reveal deliberately, rather than applying current-panel edits to
+        // the panel that happened to be open when another card was clicked.
+        auto* const show = menu->addAction(tr("Show in Stage"));
+        show->setObjectName(QStringLiteral("BoardThumbnailShowPanel"));
+        afterDismissal(show, [this, shot, panel] { selectPanel(shot, panel); });
+    }
+    menu->popup(anchor);
+}
+
 void BoardWindow::moveCurrentPanel(int direction)
 {
     if (!canMoveCurrentPanel(direction))
         return;
-    auto* const canvas = m_stage->canvas();
-    auto const* text = canvas->findChild<QWidget*>(QStringLiteral("TextEntry"));
-    if (m_captions->hasUncommittedPanelEdit() || canvas->planeInputActive() || (text && text->isVisible())) {
+    if (panelEditInProgress()) {
         statusBar()->showMessage(tr("Finish the current edit before moving the panel."), 3000);
         return;
     }

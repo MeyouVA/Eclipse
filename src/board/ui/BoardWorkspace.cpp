@@ -36,6 +36,7 @@ void BoardWindow::buildWorkspace()
     addDockWidget(Qt::BottomDockWidgetArea, m_thumbnailDock);
     setCorner(Qt::BottomRightCorner, Qt::BottomDockWidgetArea);
     connect(m_thumbnails, &BoardThumbnails::panelSelected, this, [this](int shot, int panel) { selectPanel(shot, panel); });
+    connect(m_thumbnails, &BoardThumbnails::panelContextRequested, this, &BoardWindow::showPanelContext);
     connect(m_thumbnails, &BoardThumbnails::panelDropped, this, &BoardWindow::dropPanel);
     connect(m_thumbnailDock, &QDockWidget::dockLocationChanged, m_thumbnails, [this](Qt::DockWidgetArea area) {
         if (area != Qt::NoDockWidgetArea)
@@ -87,7 +88,7 @@ void BoardWindow::buildWorkspace()
 
 void BoardWindow::refreshWorkspace()
 {
-    dismissPanelMoveMenus();
+    dismissPanelMenus();
     auto const followedOffset = std::exchange(m_panelReorderOffset, std::nullopt);
     m_playback->stop();
     if (m_captions->writingCaption())
@@ -122,7 +123,7 @@ void BoardWindow::refreshWorkspace()
 void BoardWindow::selectPanel(int shot, int panel, bool fit, bool syncTiming, bool keepLayer)
 {
     if (m_selected != qMakePair(shot, panel))
-        dismissPanelMoveMenus();
+        dismissPanelMenus();
     if (syncTiming) {
         int const frame = std::max(0, m_timeline->panelStart(shot, panel));
         m_playback->seek(frame, false);

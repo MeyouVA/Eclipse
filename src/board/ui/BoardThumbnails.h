@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QListView>
+#include <QPersistentModelIndex>
 
 class BoardDocument;
 class BoardThumbnailModel;
@@ -17,16 +18,22 @@ public:
     void refreshPanel(int shot, int panel);
 
 signals:
+    void panelContextRequested(int shot, int panel, QPersistentModelIndex const& target, QPoint const& anchor);
     void panelSelected(int shot, int panel);
     void panelDropped(int sourceShot, int sourcePanel, int targetShot, int targetPanel, bool after, bool wholeScene);
 
 protected:
+    bool viewportEvent(QEvent* event) override;
+    void contextMenuEvent(QContextMenuEvent* event) override;
+    void keyPressEvent(QKeyEvent* event) override;
     void startDrag(Qt::DropActions actions) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dragMoveEvent(QDragMoveEvent* event) override;
     void dropEvent(QDropEvent* event) override;
 
 private:
+    void requestContext(QModelIndex const& index, QPoint const& anchor);
+    void requestKeyboardContext();
     bool acceptsDrag(QDropEvent const* event) const;
     BoardThumbnailModel* m_panels;
     bool m_overview = false;

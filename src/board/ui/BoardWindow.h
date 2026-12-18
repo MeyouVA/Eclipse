@@ -19,6 +19,7 @@ class BoardTimeline;
 class QDockWidget;
 class QMenu;
 class QListView;
+class QPersistentModelIndex;
 class QTabWidget;
 class QTimer;
 class QToolBar;
@@ -134,7 +135,9 @@ private:
     void updatePanelActions();
     bool canMoveCurrentPanel(int direction) const;
     void moveCurrentPanel(int direction);
-    void dismissPanelMoveMenus();
+    bool panelEditInProgress() const;
+    void showPanelContext(int shot, int panel, QPersistentModelIndex const& target, QPoint const& anchor);
+    void dismissPanelMenus();
     void dropPanel(int sourceShot, int sourcePanel, int targetShot, int targetPanel, bool after, bool wholeScene);
     void buildTimeline();
     void showPlaybackFrame(int frame);

@@ -9,10 +9,13 @@
 #include <QAbstractListModel>
 #include <QApplication>
 #include <QCache>
+#include <QContextMenuEvent>
 #include <QDrag>
 #include <QDropEvent>
 #include <QIcon>
+#include <QKeyEvent>
 #include <QMimeData>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QPen>
 #include <QStyle>
@@ -252,6 +255,8 @@ BoardThumbnails::BoardThumbnails(BoardDocument* document, QWidget* parent)
     : QListView(parent), m_panels(new BoardThumbnailModel(document, this))
 {
     setObjectName(QStringLiteral("BoardThumbnails"));
+    // A right click can request commands without taking focus from a draft.
+    setFocusPolicy(Qt::TabFocus);
     setModel(m_panels);
     setItemDelegate(new ThumbnailCard(this));
     setViewMode(QListView::IconMode);
@@ -313,6 +318,59 @@ void BoardThumbnails::selectPanel(int shot, int panel)
 }
 
 void BoardThumbnails::refreshPanel(int shot, int panel) { m_panels->refresh(shot, panel); }
+
+bool BoardThumbnails::viewportEvent(QEvent* event)
+{
+    auto const type = event->type();
+    if (type == QEvent::MouseButtonPress || type == QEvent::MouseButtonDblClick || type == QEvent::MouseButtonRelease) {
+        auto* const mouse = static_cast<QMouseEvent*>(event);
+        if (mouse->button() == Qt::RightButton) {
+            // Qt delivers the separate context event even though this press
+            // and release must not select a card or start a native drag.
+            mouse->accept();
+            return true;
+        }
+        if (type == QEvent::MouseButtonPress)
+            setFocus(Qt::MouseFocusReason);
+    }
+    return QListView::viewportEvent(event);
+}
+
+void BoardThumbnails::contextMenuEvent(QContextMenuEvent* event)
+{
+    if (event->reason() == QContextMenuEvent::Mouse)
+        requestContext(indexAt(event->pos()), event->globalPos());
+    else if (event->reason() == QContextMenuEvent::Keyboard && hasFocus())
+        requestKeyboardContext();
+    event->accept();
+}
+
+void BoardThumbnails::keyPressEvent(QKeyEvent* event)
+{
+    if ((event->key() == Qt::Key_Menu && event->modifiers() == Qt::NoModifier)
+        || (event->key() == Qt::Key_F10 && event->modifiers() == Qt::ShiftModifier)) {
+        if (!event->isAutoRepeat())
+            requestKeyboardContext();
+        event->accept();
+        return;
+    }
+    QListView::keyPressEvent(event);
+}
+
+void BoardThumbnails::requestKeyboardContext()
+{
+    auto const index = currentIndex();
+    QRect const visible = visualRect(index).intersected(viewport()->rect());
+    QPoint const anchor = visible.isEmpty() ? viewport()->rect().center() : visible.bottomLeft() + QPoint(0, 1);
+    requestContext(index, viewport()->mapToGlobal(anchor));
+}
+
+void BoardThumbnails::requestContext(QModelIndex const& index, QPoint const& anchor)
+{
+    auto const [shot, panel] = m_panels->panel(index.row());
+    if (index.isValid() && shot >= 0)
+        emit panelContextRequested(shot, panel, QPersistentModelIndex(index), anchor);
+}
 
 void BoardThumbnails::startDrag(Qt::DropActions)
 {
