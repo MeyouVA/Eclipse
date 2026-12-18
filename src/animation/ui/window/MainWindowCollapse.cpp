@@ -75,6 +75,11 @@
 #include "audio/lipsync/LipSync.h"
 #include "animation/ui/views/PerspectiveView.h"
 
+static bool cameraBelongsInMiddle(QWidget const* floating, QDockWidget const* docked)
+{
+    return !floating && !docked;
+}
+
 static Qt::DockWidgetArea areaOfSide(int side)
 {
     return side == 0 ? Qt::LeftDockWidgetArea : side == 1 ? Qt::RightDockWidgetArea : side == 2 ? Qt::TopDockWidgetArea : Qt::BottomDockWidgetArea;
@@ -158,6 +163,11 @@ void MainWindow::placeCollapseArrows()
     if (!middle || !m_collapse[0] || m_collapsing)
         return;
     QRect const c = middle->geometry();
+    bool const hasMiddleCamera = cameraBelongsInMiddle(m_cameraWindow, m_cameraDock);
+    auto describe = [](QToolButton* button, QString const& label) {
+        button->setToolTip(label);
+        button->setAccessibleName(label);
+    };
     for (int side = 0; side < SideCount; ++side) {
         // Open: some panel on that side is there to be seen (in front or behind a tab).
         bool open = false;
@@ -183,12 +193,21 @@ void MainWindow::placeCollapseArrows()
         }
         // Each arrow pushes the line between the panels and the middle view its own way.
         bool const sideIsSecond = side == RightSide || side == BottomSide;       // the panels lie right of, or below, that line
-        bool const towardSide = m_middleCollapsed || open, towardMiddle = folded || !m_middleCollapsed;
+        // A detached Camera leaves no middle view for this arrow to restore.
+        bool const towardSide = m_middleCollapsed ? hasMiddleCamera : open;
+        bool const towardMiddle = folded || !m_middleCollapsed;
         handle->setArrowsEnabled(sideIsSecond ? towardMiddle : towardSide, sideIsSecond ? towardSide : towardMiddle);
-        QString const sideTip = m_middleCollapsed ? tr("Show the view in the middle again") : tr("Hide the panels on this side"),
-                      middleTip = folded ? tr("Show the panels on this side again") : tr("Hide the view in the middle");
-        handle->first()->setToolTip(sideIsSecond ? middleTip : sideTip);
-        handle->second()->setToolTip(sideIsSecond ? sideTip : middleTip);
+        QString const sideTip = !towardSide ? QString()
+            : m_middleCollapsed ? tr("Show Camera in the middle") : tr("Hide the panels on this side");
+        QString const middleTip = !towardMiddle ? QString()
+            : folded ? tr("Show the panels on this side again")
+            : hasMiddleCamera ? tr("Hide Camera in the middle") : tr("Hide the middle view");
+        describe(handle->first(), sideIsSecond ? middleTip : sideTip);
+        describe(handle->second(), sideIsSecond ? sideTip : middleTip);
+        if (!towardSide && !towardMiddle) {
+            handle->hide();
+            continue;
+        }
         // Just inside the edge of the middle view, half way along it; with the middle view folded away, at the edge of the panels.
         QSize const size = handle->handleSize();
         int const thick = std::min(size.width(), size.height());
@@ -361,7 +380,8 @@ void MainWindow::pressSide(int side, bool second)
 void MainWindow::setMiddleCollapsed(bool collapsed, bool cameraStaysOut)
 {
     QWidget* const middle = centralWidget();
-    if (!middle || collapsed == m_middleCollapsed || (!collapsed && !cameraStaysOut && (m_cameraWindow || m_cameraDock)))
+    if (!middle || collapsed == m_middleCollapsed
+        || (!collapsed && !cameraStaysOut && !cameraBelongsInMiddle(m_cameraWindow, m_cameraDock)))
         return;     // (nothing to show in the middle while its view is out in a window, or among the panels)
     m_middleCollapsed = collapsed;
     m_collapsing = true;
