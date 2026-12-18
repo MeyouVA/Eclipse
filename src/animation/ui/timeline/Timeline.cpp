@@ -1,12 +1,98 @@
 // Eclipse - the Timeline: its rows, where things are in it, and following the scene.
 #include "animation/ui/timeline/Timeline.h"
 
+#include <QEvent>
+#include <QLabel>
 #include <QLineEdit>
 #include <QScrollBar>
 #include <QSlider>
+#include <QStyle>
 
 #include "audio/sound/Sound.h"
 #include "model/document/Commands.h"
+
+namespace {
+
+class SelectionSpan final : public QLabel {
+public:
+    SelectionSpan(Timeline* timeline, QSlider* zoom) : QLabel(timeline), m_timeline(timeline), m_zoom(zoom)
+    {
+        setObjectName(QStringLiteral("TimelineSelectionSpan"));
+        setTextFormat(Qt::PlainText);
+        setAlignment(Qt::AlignCenter);
+        setFocusPolicy(Qt::NoFocus);
+        setAccessibleDescription(Timeline::tr("Counts the selected time span in frames, not layers, drawings or keys."));
+        setContentsMargins(4, 0, 4, 0);
+        setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Ignored);
+        QFont numbers = font();
+        numbers.setPixelSize(11);
+        setFont(numbers);
+        timeline->viewport()->installEventFilter(this);
+    }
+
+    QSize sizeHint() const override { return QSize(QLabel::sizeHint().width(), 0); }
+    QSize minimumSizeHint() const override { return QSize(0, 0); }
+
+    void refresh()
+    {
+        int const first = m_timeline->selectionFirstFrame();
+        int const last = m_timeline->selectionLastFrame();
+        QString shown, full;
+        if (m_timeline->hasRange() && first < last) {
+            QString const from = QString::number(first + 1), to = QString::number(last + 1);
+            // Count frame columns in the time interval, not selected layers, artwork or keys.
+            QString const count = QString::number(last - first + 1);
+            auto* const rail = m_timeline->horizontalScrollBar();
+            int const handle = rail->style()->pixelMetric(QStyle::PM_ScrollBarSliderMin, nullptr, rail);
+            // Leave the thumb room to travel as well as leaving it room to be drawn.
+            int const minimumRail = std::max(64, 2 * handle + 8);
+            int const available = m_timeline->viewport()->width() - m_zoom->width()
+                                - contentsMargins().left() - contentsMargins().right();
+            QFontMetrics const metrics = fontMetrics();
+            QString const wide = Timeline::tr("Selected %1\u2013%2 (%3 frames)").arg(from, to, count);
+            if (metrics.horizontalAdvance(wide) <= available - std::max(120, minimumRail)) {
+                shown = wide;
+            } else {
+                // Prefer shorter wording even when the long label could just squeeze in.
+                for (QString const& format : {Timeline::tr("Cells %1\u2013%2 (%3f)"),
+                                              Timeline::tr("Cells %1\u2013%2\u00b7%3f"),
+                                              Timeline::tr("Sel. %1\u2013%2\u00b7%3f")}) {
+                    QString const next = format.arg(from, to, count);
+                    if (metrics.horizontalAdvance(next) <= available - minimumRail) {
+                        shown = next;
+                        break;
+                    }
+                }
+            }
+            if (!shown.isEmpty())
+                full = Timeline::tr("Selected time span: frames %1 to %2 (%3 frames)").arg(from, to, count);
+        }
+
+        if (text() != shown)
+            setText(shown);
+        if (accessibleName() != full) {
+            setAccessibleName(full);
+            setToolTip(full);
+        }
+        if (isHidden() != shown.isEmpty())
+            setVisible(!shown.isEmpty());
+    }
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        if (watched == m_timeline->viewport() && (event->type() == QEvent::Resize || event->type() == QEvent::FontChange
+                                                  || event->type() == QEvent::StyleChange))
+            refresh();
+        return QLabel::eventFilter(watched, event);
+    }
+
+private:
+    Timeline* const m_timeline;
+    QSlider* const m_zoom;
+};
+
+} // namespace
 
 Timeline::Timeline(Document* document, QWidget* parent) : QAbstractScrollArea(parent), m_document(document)
 {
@@ -25,6 +111,13 @@ Timeline::Timeline(Document* document, QWidget* parent) : QAbstractScrollArea(pa
     addScrollBarWidget(m_zoom, Qt::AlignLeft);
     connect(m_zoom, &QSlider::valueChanged, this, &Timeline::setCellWidth);
     connect(m_document, &Document::changed, this, &Timeline::onDocumentChanged);
+    auto* const span = new SelectionSpan(this, m_zoom);
+    span->hide();
+    addScrollBarWidget(span, Qt::AlignRight);
+    connect(this, &Timeline::selectionChanged, span, &SelectionSpan::refresh);
+    // A shorter or filtered scene can invalidate the range in onDocumentChanged.
+    connect(m_document, &Document::changed, span, &SelectionSpan::refresh);
+    span->refresh();
     rebuildRows();
     updateScrollBars();
 }
