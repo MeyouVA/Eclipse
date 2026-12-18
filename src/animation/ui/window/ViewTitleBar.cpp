@@ -33,8 +33,14 @@ bool isTimelineDock(QDockWidget const* dock)
 
 enum class DockMenuScope { Header, Tab };
 
+struct DockTabResult {
+    QPointer<QDockWidget> moved;
+    QPointer<QDockWidget> redocked;
+    QPointer<QDockWidget> floated;
+};
+
 void appendDockActions(QMenu& menu, ViewTitleBar& owner, QDockWidget& dock, DockMenuScope scope,
-                       QPointer<QDockWidget>* redocked = nullptr)
+                       DockTabResult* result = nullptr)
 {
     bool const inTab = scope == DockMenuScope::Tab;
     bool const floatView = !dock.isFloating();
@@ -47,8 +53,11 @@ void appendDockActions(QMenu& menu, ViewTitleBar& owner, QDockWidget& dock, Dock
     if (inTab) {
         floating->setEnabled(!floatView || dock.features().testFlag(QDockWidget::DockWidgetFloatable));
         QPointer<QDockWidget> const previous = qobject_cast<QDockWidget*>(owner.parentWidget());
-        QObject::connect(floating, &QAction::triggered, &dock, [target = &dock, floatView, previous, redocked] {
-            QPointer<QDockWidget> const returning = redocked && !floatView && target->isFloating() ? target : nullptr;
+        QObject::connect(floating, &QAction::triggered, &dock, [target = &dock, floatView, previous, result] {
+            bool const changesWindow = floatView != target->isFloating();
+            bool const canTrack = result && changesWindow && (!floatView
+                || (!target->isHidden() && target->features().testFlag(QDockWidget::DockWidgetFloatable)));
+            QPointer<QDockWidget> const changed = canTrack ? target : nullptr;
             bool const fromBackground = floatView && previous && previous != target;
             // Qt parks inactive widgets off-screen; Float needs the current native tab geometry.
             if (fromBackground)
@@ -57,8 +66,8 @@ void appendDockActions(QMenu& menu, ViewTitleBar& owner, QDockWidget& dock, Dock
             // Keep the remaining group's former tab, without changing which window has focus.
             if (fromBackground && previous && !previous->isHidden() && !previous->isFloating())
                 previous->raise();
-            if (returning && !returning->isFloating())
-                *redocked = returning;
+            if (changed && changed->isFloating() == floatView)
+                (floatView ? result->floated : result->redocked) = changed;
         });
     } else {
         floating->setCheckable(true);
@@ -225,11 +234,6 @@ void appendMoveGroups(QMenu& menu, QMainWindow& window, QList<QDockWidget*> cons
     }
 }
 
-struct DockTabResult {
-    QPointer<QDockWidget> moved;
-    QPointer<QDockWidget> redocked;
-};
-
 DockTabResult showDockTabMenu(ViewTitleBar& owner, QDockWidget& dock, QPoint anchor,
                              QMainWindow& window, QList<QDockWidget*> const& panels)
 {
@@ -243,7 +247,7 @@ DockTabResult showDockTabMenu(ViewTitleBar& owner, QDockWidget& dock, QPoint anc
     heading->setObjectName(QStringLiteral("ViewTabContextTitle"));
     heading->setEnabled(false);
     menu.addSeparator();
-    appendDockActions(menu, owner, dock, DockMenuScope::Tab, &result.redocked);
+    appendDockActions(menu, owner, dock, DockMenuScope::Tab, &result);
     appendMoveGroups(menu, window, panels, dock, result.moved);
     menu.exec(anchor);
     return result;
@@ -644,7 +648,7 @@ void ViewTitleBar::showTabActions(QDockWidget& dock, QPoint anchor, bool followK
     if (!followKeyboardMove)
         return; // Pointer menus do not take over an active editor.
 
-    auto const destination = result.redocked ? result.redocked : result.moved;
+    auto const destination = result.redocked ? result.redocked : (result.floated ? result.floated : result.moved);
     if (!destination || destination->isHidden())
         return;
     if (result.redocked) {
@@ -655,6 +659,11 @@ void ViewTitleBar::showTabActions(QDockWidget& dock, QPoint anchor, bool followK
         // Remember the returning tab's focus even if the floating window lost
         // native activation. Leave activation of the workspace to Qt.
         destination->raise();
+    } else if (result.floated) {
+        // Keep the title commands within reach after keyboard Float. Tab still
+        // follows the normal title-to-content order; Qt handles window activation.
+        if (!destination->isFloating())
+            return;
     } else if (destination->window() != QApplication::activeWindow()) {
         return;
     }
