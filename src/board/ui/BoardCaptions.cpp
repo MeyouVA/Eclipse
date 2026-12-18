@@ -23,10 +23,30 @@
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QTextCursor>
+#include <QTextDocument>
 #include <QTextEdit>
 #include <QToolBar>
 #include <QToolButton>
+#include <QToolTip>
 #include <QVBoxLayout>
+
+namespace {
+void setIdentityHelp(QLineEdit& field, QString const& identity)
+{
+    QString const tip = Qt::mightBeRichText(identity)
+        ? QStringLiteral("<qt><span style=\"white-space: pre-wrap;\">%1</span></qt>")
+              .arg(identity.toHtmlEscaped().replace(QLatin1Char('\n'), QStringLiteral("<br>")))
+        : identity;
+    if (field.toolTip() != tip) {
+        // A panel can change under the pointer, for example during playback.
+        if (!field.toolTip().isEmpty() && field.toolTip() == QToolTip::text())
+            QToolTip::hideText();
+        field.setToolTip(tip);
+    }
+    if (field.accessibleDescription() != identity)
+        field.setAccessibleDescription(identity);
+}
+}  // namespace
 
 class BoardPanelDurationSpinBox final : public QSpinBox {
 public:
@@ -384,12 +404,21 @@ void BoardCaptions::updatePanelLabel()
         m_panelField->setReadOnly(true);
         m_panelField->setPlaceholderText({});
         m_panelField->clear();
+        setIdentityHelp(*m_sceneField, {});
+        setIdentityHelp(*m_panelField, {});
         return;
     }
     auto const& scene = m_document->project().shots[m_shot];
     bool const editable = m_customPanelNames && !scene.namesLocked;
     QString const position = tr("%1 / %2").arg(m_panel + 1).arg(scene.panels.size());
     QString const name = panel->name.trimmed();
+    QString const sceneIdentity = tr("Scene %1: %2").arg(QString::number(m_shot + 1), scene.name);
+    QString panelIdentity = tr("%1\nPanel %2 of %3")
+        .arg(sceneIdentity, QString::number(m_panel + 1), QString::number(scene.panels.size()));
+    if (!name.isEmpty())
+        panelIdentity += QLatin1Char('\n') + tr("Applied panel name: %1").arg(name);
+    setIdentityHelp(*m_sceneField, sceneIdentity);
+    setIdentityHelp(*m_panelField, panelIdentity);
     m_panelField->setReadOnly(!editable);
     m_panelField->setPlaceholderText(editable ? position : QString());
     m_panelField->setText(editable ? name : (name.isEmpty() ? position : tr("%1 (%2)").arg(name, position)));
