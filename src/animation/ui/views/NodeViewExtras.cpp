@@ -606,6 +606,9 @@ bool NodeView::commonPress(QMouseEvent* event)
         m_drag = DragCut;
         return true;
     }
+    // The breadcrumb is painted above cards and thumbnail grips; let the normal Back handler own it.
+    if ((graphMode() ? graphPathRect() : pathRect()).contains(at))
+        return false;
     if (int const key = thumbGripAt(at)) {
         m_pressPos = m_dragNow = at;
         m_drag = DragThumb;
