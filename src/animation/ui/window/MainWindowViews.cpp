@@ -468,7 +468,6 @@ void MainWindow::createCameraView()
     layout->setSpacing(0);
     ViewTitleBar* const bar = new ViewTitleBar(tr("Camera"), camera);
     bar->setObjectName(QStringLiteral("CameraTitleBar"));
-    bar->setViewMenu([this] { return m_actions->createMenu(QStringLiteral("menu.cameraView"), this); });
     bar->setFixedHeight(26);
     auto* const context = new QWidget(bar);
     context->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
@@ -501,6 +500,28 @@ void MainWindow::createCameraView()
     connect(clearSolo, &QToolButton::clicked, m_document, &Document::clearSolo);
 
     QAction* const play = m_actions->action(QStringLiteral("PlayToggle"));
+    auto viewFilterActive = [this, play] {
+        if (m_canvas->drawingView() || m_canvas->viewMode() != Canvas::ViewNormal || m_canvas->showsSnapshot()
+            || (play ? play->isChecked() : m_playTimer.isActive()))
+            return false;
+        auto const hidden = m_canvas->viewHidden();
+        auto const& layers = m_document->scene().layers;
+        return !hidden.isEmpty() && std::any_of(layers.cbegin(), layers.cend(), [&](Layer const& layer) { return hidden.contains(layer.id); });
+    };
+    bar->setViewMenu([this, viewFilterActive] {
+        QMenu* const menu = m_actions->createMenu(QStringLiteral("menu.cameraView"), this);
+        if (menu && viewFilterActive()) {
+            auto const actions = menu->actions();
+            auto const found = std::find_if(actions.cbegin(), actions.cend(), [](QAction const* action) {
+                return action->objectName() == QLatin1String("ShowHiddenLayers");
+            });
+            if (found != actions.cend() && found != actions.cbegin()) {
+                menu->removeAction(*found);
+                menu->insertAction(actions.first(), *found);
+            }
+        }
+        return menu;
+    });
     auto updateClearSolo = [this, bar, clearSolo, play] {
         Scene const& scene = m_document->scene();
         bool const show = !m_canvas->drawingView() && m_canvas->viewMode() == Canvas::ViewNormal && !m_canvas->showsSnapshot()
@@ -550,14 +571,47 @@ void MainWindow::createCameraView()
         connect(lightTable, &QAction::toggled, scope, [canvas = m_canvas, updateDrawingScope] { updateDrawingScope(canvas->drawingView()); });
     // The view is the Camera view or the Drawing view: a tab for each.
     bar->setTitles({tr("Camera"), tr("Drawing")}, 0);
+    auto* const options = bar->findChild<QToolButton*>(QStringLiteral("ViewMenuButton"));
+    auto* const hiddenBadge = new QLabel(options);
+    hiddenBadge->setObjectName(QStringLiteral("CameraHiddenLayersBadge"));
+    hiddenBadge->setAttribute(Qt::WA_TransparentForMouseEvents);
+    hiddenBadge->setFocusPolicy(Qt::NoFocus);
+    hiddenBadge->hide();
+    QString const cameraOptionsTip = options->toolTip();
+    if (QAction* const eye = m_actions->action(QStringLiteral("DisableAllOthers"))) {
+        // Keep the native Options ellipsis in this unchanged 20-pixel control.
+        hiddenBadge->setGeometry(options->width() - 12, 0, 12, 10);
+        hiddenBadge->setPixmap(eye->icon().pixmap(QSize(12, 10), options->devicePixelRatioF()));
+    }
+    QString const filterHelp = tr("Layers hidden in this Camera view. Choose Show Hidden to remove this view filter without changing Timeline Enable switches or Solo marks.");
+    auto updateViewFilter = [this, options, hiddenBadge, cameraOptionsTip, filterHelp, viewFilterActive] {
+        bool const filtered = viewFilterActive();
+        hiddenBadge->setVisible(filtered);
+        QString const detail = filtered ? filterHelp : QString();
+        if (options->accessibleDescription() != detail)
+            options->setAccessibleDescription(detail);
+        if (!m_canvas->drawingView()) {
+            QString const tip = filtered ? cameraOptionsTip + QLatin1Char('\n') + filterHelp : cameraOptionsTip;
+            if (options->toolTip() != tip)
+                options->setToolTip(tip);
+        }
+    };
+    connect(m_canvas, &Canvas::viewHiddenChanged, hiddenBadge, updateViewFilter);
+    connect(m_document, &Document::changed, hiddenBadge, updateViewFilter);
+    connect(m_canvas, &Canvas::snapshotChanged, hiddenBadge, updateViewFilter);
+    connect(m_canvas, &Canvas::zoomChanged, hiddenBadge, updateViewFilter);
+    if (play)
+        connect(play, &QAction::toggled, hiddenBadge, updateViewFilter);
     connect(bar, &ViewTitleBar::titleChosen, m_canvas, [this](int which) { m_canvas->setDrawingView(which == 1); });
-    connect(m_canvas, &Canvas::drawingViewChanged, bar, [this, bar, updateDrawingScope, updateClearSolo](bool on) {
+    connect(m_canvas, &Canvas::drawingViewChanged, bar, [this, bar, updateDrawingScope, updateClearSolo, updateViewFilter](bool on) {
         bar->setTitles({tr("Camera"), tr("Drawing")}, on ? 1 : 0);
         updateDrawingScope(on);
         updateClearSolo();
+        updateViewFilter();
         statusBar()->showMessage(on ? tr("Drawing view") : tr("Camera view"), 4000);
     });
     updateClearSolo();
+    updateViewFilter();
     layout->addWidget(bar);
     QWidget* const viewAndStrip = new QWidget(this);
     {
@@ -718,13 +772,14 @@ void MainWindow::createCameraView()
         connect(resolution, &QComboBox::currentIndexChanged, m_canvas, [this, resolution](int) { m_canvas->setPreviewReduction(resolution->currentData().toInt()); });
         renderRow->addWidget(resolution);
         renderControls->setVisible(false);
-        connect(mode, &QComboBox::currentIndexChanged, m_canvas, [this, renderControls, updateClearSolo](int index) {
+        connect(mode, &QComboBox::currentIndexChanged, m_canvas, [this, renderControls, updateClearSolo, updateViewFilter](int index) {
             m_canvas->setViewMode(Canvas::ViewMode(index));
             m_actions->setChecked(QStringLiteral("MatteView"), index == int(Canvas::ViewMatte));
             m_actions->setChecked(QStringLiteral("ViewNormalMode"), index == int(Canvas::ViewNormal));
             m_actions->setChecked(QStringLiteral("ViewRenderMode"), index == int(Canvas::ViewRender));
             renderControls->setVisible(index == int(Canvas::ViewRender));
             updateClearSolo();
+            updateViewFilter();
         });
         connect(m_canvas, &Canvas::frameRendered, this, &MainWindow::writeRenderedFrame);
         row->addSpacing(6);
