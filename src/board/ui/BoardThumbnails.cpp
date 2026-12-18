@@ -13,6 +13,7 @@
 #include <QIcon>
 #include <QMimeData>
 #include <QPainter>
+#include <QPen>
 #include <QStyle>
 #include <QSignalBlocker>
 #include <QStyledItemDelegate>
@@ -28,8 +29,9 @@ constexpr int layerNamesRole = Qt::UserRole + 3;
 
 class ThumbnailCard : public QStyledItemDelegate {
 public:
-    explicit ThumbnailCard(QObject* parent)
-        : QStyledItemDelegate(parent), m_lock(Theme::icon(ActionManager::defaultDirectory(), QStringLiteral("timeline/lock"))) {}
+    explicit ThumbnailCard(QListView* view)
+        : QStyledItemDelegate(view), m_view(view),
+          m_lock(Theme::icon(ActionManager::defaultDirectory(), QStringLiteral("timeline/lock"))) {}
 
     QSize sizeHint(QStyleOptionViewItem const&, QModelIndex const&) const override { return cardSize; }
 
@@ -38,13 +40,21 @@ public:
         painter->save();
         QRect const card = option.rect.adjusted(1, 1, -1, -1);
         bool const selected = option.state.testFlag(QStyle::State_Selected);
-        QColor const border = selected ? QColor(190, 61, 55) : option.palette.mid().color();
+        // Ctrl-click can clear item selection without changing the panel that is open.
+        bool const current = index == m_view->currentIndex();
+        QColor const border = current ? option.palette.highlight().color() : option.palette.mid().color();
         painter->fillRect(card, option.palette.window());
         painter->setPen(option.palette.shadow().color());
         painter->drawRect(card.adjusted(0, 0, -1, -1));
         QRect const inside = card.adjusted(5, 5, -5, -5);
         painter->setPen(border);
         painter->drawRect(inside);
+        if (current)
+            painter->drawRect(inside.adjusted(-1, -1, 1, 1));
+        if (option.state.testFlag(QStyle::State_HasFocus)) {
+            painter->setPen(QPen(option.palette.windowText().color(), 1, Qt::DashLine));
+            painter->drawRect(inside.adjusted(-3, -3, 3, 3));
+        }
         QRect title(inside.left() + 7, inside.top() + 1, inside.width() - 14, 17);
         if (index.data(namesLockedRole).toBool()) {
             m_lock.paint(painter, QRect(title.right() - 13, title.top() + 3, 14, 14));
@@ -67,6 +77,7 @@ public:
     }
 
 private:
+    QListView const* m_view;
     QIcon m_lock;
 };
 }
