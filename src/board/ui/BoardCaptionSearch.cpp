@@ -109,7 +109,8 @@ void BoardWindow::findInCaptions()
         auto const values = item->data(Qt::UserRole).toList();
         int const scene = values[0].toInt(), panel = values[1].toInt();
         m_playback->stop();
-        showBoardView(QStringLiteral("captions"));
+        // Reveal the caption without taking keyboard focus away from the results.
+        revealView(QStringLiteral("captions"), false);
         if (m_selected != qMakePair(scene, panel))
             selectPanel(scene, panel);
         m_captions->highlightMatch(values[2].toString(), values[3].toInt(), values[4].toInt());
