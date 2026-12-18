@@ -2,6 +2,7 @@
 #include "animation/ui/views/NodeView.h"
 
 #include <QApplication>
+#include <QChar>
 #include <QClipboard>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -119,10 +120,15 @@ bool NodeView::matchesShortcut(QKeyEvent* event, QString const& id) const
     int const typed = key == Qt::Key_Enter ? int(Qt::Key_Return) : key;
     if (want == QKeyCombination(mods, Qt::Key(typed)))
         return true;
-    // A symbol typed with Shift ("+" or ">") matches the key as written, with or without the Shift said.
-    if ((mods & Qt::ShiftModifier) && want == QKeyCombination(mods & ~Qt::ShiftModifier, Qt::Key(typed)))
-        return true;
-    return (mods & Qt::ShiftModifier) && want == QKeyCombination(mods, Qt::Key(unshifted(typed)));
+    // Shift is a separate modifier for letters, Return and other control keys.
+    // Printable punctuation/symbols can instead arrive as the glyph produced by Shift.
+    if (!(mods & Qt::ShiftModifier) || typed >= Qt::Key_Escape)
+        return false;
+    auto const glyph = static_cast<char32_t>(typed);
+    if (!QChar::isPunct(glyph) && !QChar::isSymbol(glyph))
+        return false;
+    return want == QKeyCombination(mods & ~Qt::ShiftModifier, Qt::Key(typed))
+        || want == QKeyCombination(mods, Qt::Key(unshifted(typed)));
 }
 
 bool NodeView::handleOwnKeys(QKeyEvent* event, bool dryRun)
