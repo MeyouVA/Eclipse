@@ -463,6 +463,41 @@ void MainWindow::pressBetween(int spot, bool second)
     placeCollapseArrows();
 }
 
+bool MainWindow::restorePanelFold(QDockWidget* dock)
+{
+    if (m_collapsing || !dock || !dock->isHidden() || dock->isFloating())
+        return false;
+
+    // A split fold can still be waiting for its neighbour's whole side to come back.
+    QDockWidget* anchor = nullptr;
+    for (Fold const& fold : std::as_const(m_folds))
+        if (fold.docks.contains(dock)) {
+            anchor = fold.anchor;
+            break;
+        }
+
+    for (int side = 0; side < SideCount; ++side)
+        if (m_collapsed[side].contains(dock) || (anchor && m_collapsed[side].contains(anchor))) {
+            Qt::DockWidgetArea const area = areaOfSide(side);
+            // Never fold an already open side if a previous restore left the record stale.
+            if (std::none_of(m_docks.cbegin(), m_docks.cend(), [this, area](QDockWidget* panel) {
+                    return dockWidgetArea(panel) == area && !panel->isFloating() && !panel->isHidden();
+                }))
+                toggleSide(side, true);
+            break;
+        }
+
+    // Reopening a side rebuilds the split arrows and their indices.
+    for (int i = 0; i < m_betweenSpots.size(); ++i) {
+        int const index = m_betweenSpots[i].fold;
+        if (index >= 0 && index < m_folds.size() && m_folds[index].docks.contains(dock)) {
+            pressBetween(i, m_folds[index].before);
+            break;
+        }
+    }
+    return !dock->isHidden();
+}
+
 void MainWindow::toggleSide(int side, bool keepSplit)
 {
     if (side < 0 || side >= SideCount)

@@ -695,10 +695,12 @@ void MainWindow::onShowWindows(QMenu* menu)
         a->setCheckable(true);
         a->setChecked(dock->isVisible());
         connect(a, &QAction::toggled, this, [this, dock](bool on) {
-            if (on)
-                showView(dock);
-            else
+            if (!on)
                 dock->hide();
+            else if (restorePanelFold(dock))
+                dock->raise();
+            else
+                showView(dock);
         });
     }
 }

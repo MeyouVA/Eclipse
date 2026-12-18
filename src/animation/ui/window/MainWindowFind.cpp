@@ -211,18 +211,7 @@ void MainWindow::onActionFindToolsAndViews()
         });
         for (QDockWidget* const dock : std::as_const(m_docks))
             addView(dock->windowTitle(), [this, dock] {
-                for (int side = 0; side < SideCount; ++side)
-                    if (m_collapsed[side].contains(dock)) {
-                        toggleSide(side);
-                        break;
-                    }
-                for (int i = 0; i < m_betweenSpots.size(); ++i) {
-                    int const index = m_betweenSpots[i].fold;
-                    if (index >= 0 && index < m_folds.size() && m_folds[index].docks.contains(dock)) {
-                        pressBetween(i, m_folds[index].before);
-                        break;
-                    }
-                }
+                restorePanelFold(dock);
                 if (dockWidgetArea(dock) == Qt::NoDockWidgetArea && !dock->isFloating())
                     showView(dock);
                 else

@@ -1076,6 +1076,7 @@ private:
     void placeBetweenArrows();
     void pressSide(int side, bool second);
     void pressBetween(int spot, bool second);
+    bool restorePanelFold(QDockWidget* dock);
     void toggleSide(int side, bool keepSplit = false);
     void setMiddleCollapsed(bool collapsed, bool cameraStaysOut = false);
     void expandFoldedSides(bool keepSideSplits = false);
