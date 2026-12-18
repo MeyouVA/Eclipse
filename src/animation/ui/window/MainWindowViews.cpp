@@ -64,6 +64,26 @@
 
 namespace {
 
+class PlaybackRangeSpinBox final : public QSpinBox {
+public:
+    using QSpinBox::QSpinBox;
+
+protected:
+    bool event(QEvent* event) override
+    {
+        // The range editor's native Enter commit takes priority over Play/Pause.
+        if (event->type() == QEvent::ShortcutOverride) {
+            auto const* const key = static_cast<QKeyEvent const*>(event);
+            if ((key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter)
+                && (key->modifiers() == Qt::NoModifier || key->modifiers() == Qt::KeypadModifier)) {
+                event->accept();
+                return true;
+            }
+        }
+        return QSpinBox::event(event);
+    }
+};
+
 class PlaybackFrameFields final : public QWidgetAction {
 public:
     PlaybackFrameFields(QToolBar* bar, QWidget* fields, QList<QAction*> commands)
@@ -879,17 +899,16 @@ void MainWindow::createTimelineView()
         m_shuttle->setValue(0);
     });
     connect(&m_shuttleTimer, &QTimer::timeout, this, &MainWindow::shuttleStep);
-    auto box = [this](char const* name) {
-        QSpinBox* const b = new QSpinBox(this);
+    auto box = [](QSpinBox* b, char const* name) {
         b->setObjectName(QLatin1String(name));
         b->setRange(1, 24);
         b->setKeyboardTracking(false);
         return b;
     };
-    m_frameBox = box("Frame");
+    m_frameBox = box(new QSpinBox(this), "Frame");
     m_frameBox->setKeyboardTracking(true);
-    m_startBox = box("Start");
-    m_stopBox = box("Stop");
+    m_startBox = box(new PlaybackRangeSpinBox(this), "Start");
+    m_stopBox = box(new PlaybackRangeSpinBox(this), "Stop");
     connect(m_frameBox, &QSpinBox::valueChanged, this, [this](int v) { m_timeline->setCurrentFrame(v - 1); });
     connect(m_startBox, &QSpinBox::valueChanged, this, [this](int v) { setPlayRange(v - 1, std::max(v - 1, playStop())); });
     connect(m_stopBox, &QSpinBox::valueChanged, this, [this](int v) { setPlayRange(std::min(m_playStart, v - 1), v - 1); });
