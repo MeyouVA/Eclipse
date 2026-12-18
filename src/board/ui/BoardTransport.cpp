@@ -80,7 +80,7 @@ void BoardWindow::showPlaybackFrame(int frame)
     auto const& shots = m_document.project().shots;
     int const dissolve = span->shot > 0 && span->panel == 0 ? std::min(span->length, shots[span->shot].dissolve) : 0;
     int const offset = frame - span->start;
-    m_stage->setCameraFrame(offset);
+    m_stage->setCameraFrame(offset, frame);
     bool const throughCamera = m_cameraPreview || m_playback->playing();
     if (offset < dissolve && (throughCamera || !m_stage->cameraTool())) {
         auto const previous = qMakePair(span->shot - 1, int(shots[span->shot - 1].panels.size()) - 1);

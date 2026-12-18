@@ -16,6 +16,7 @@
 #include <QLocale>
 #include <QMenu>
 #include <QToolButton>
+#include <QToolTip>
 #include <cmath>
 #include <QPainter>
 #include <QToolBar>
@@ -25,6 +26,12 @@
 
 namespace {
 QColor const stagePaper(238, 238, 238);
+
+void dismissPositionHelp(ElidedLabel const& position)
+{
+    if (!position.toolTip().isEmpty() && position.toolTip() == QToolTip::text())
+        QToolTip::hideText();
+}
 }
 
 Scene boardPanelScene(BoardProject const& project, int shot, int panel, BoardCameraPose const& camera)
@@ -64,7 +71,8 @@ BoardStage::BoardStage(BoardDocument* document, QWidget* parent)
       m_canvas(new BoardCameraCanvas(m_scratch, this)), m_preview(new BoardPreview(this)), m_stack(new QStackedLayout),
       m_viewBar(new QToolBar(this)), m_zoomLabel(new QLabel(this)), m_viewLabel(new QLabel(this)),
       m_viewMenu(new QToolButton(this)), m_layerLabel(new QLabel(this)),
-      m_toolLabel(new QLabel(tr("Brush"), this)), m_previewPosition(new ElidedLabel(this))
+      m_toolLabel(new QLabel(tr("Brush"), this)), m_editPosition(new ElidedLabel(this)),
+      m_previewPosition(new ElidedLabel(this))
 {
     m_scratch->QObject::setParent(m_canvas);
     m_scratch->setUndoLevels(1);
@@ -75,12 +83,17 @@ BoardStage::BoardStage(BoardDocument* document, QWidget* parent)
     title->setObjectName(QStringLiteral("BoardStageTitle"));
     title->setAlignment(Qt::AlignCenter);
     title->setFixedSize(120, 22);
+    m_editPosition->setObjectName(QStringLiteral("BoardStageEditPosition"));
+    m_editPosition->installEventFilter(this);
     m_previewPosition->setObjectName(QStringLiteral("BoardStagePreviewPosition"));
-    m_previewPosition->setTextFormat(Qt::PlainText);
-    m_previewPosition->setWidthMode(ElidedLabel::WidthMode::Readout);
-    m_previewPosition->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
-    m_previewPosition->setFixedHeight(title->height());
-    m_previewPosition->setContentsMargins(0, 0, 8, 0);
+    for (auto* position : {m_editPosition, m_previewPosition}) {
+        position->setTextFormat(Qt::PlainText);
+        position->setWidthMode(ElidedLabel::WidthMode::Readout);
+        position->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+        position->setFixedHeight(title->height());
+        position->setContentsMargins(0, 0, 8, 0);
+    }
+    m_previewPosition->hide();
     m_viewMenu->setObjectName(QStringLiteral("BoardStageMenu"));
     m_viewMenu->setText(QString(QChar(0x2026)));
     m_viewMenu->setAccessibleName(tr("Stage View options"));
@@ -91,6 +104,7 @@ BoardStage::BoardStage(BoardDocument* document, QWidget* parent)
     auto* snapping = new SnapControls(m_canvas, this);
     snapping->setButtonIconSize(QSize(16, 16));
     heading->addWidget(snapping);
+    heading->addWidget(m_editPosition, 1);
     heading->addWidget(m_previewPosition, 1);
     heading->addWidget(title);
     heading->addWidget(m_viewMenu);
@@ -106,6 +120,10 @@ BoardStage::BoardStage(BoardDocument* document, QWidget* parent)
     m_stack->addWidget(m_preview);
     connect(m_stack, &QStackedLayout::currentChanged, title, [this, title](int index) {
         bool const previewing = m_stack->widget(index) == m_preview;
+        if (previewing)
+            dismissPositionHelp(*m_editPosition);
+        m_editPosition->setVisible(!previewing);
+        m_previewPosition->setVisible(previewing);
         title->setText(previewing ? tr("Stage Preview") : tr("Stage View"));
         title->setToolTip(previewing ? tr("Preview only. Choose a drawing tool to return to editing.") : QString());
     });
@@ -123,6 +141,14 @@ BoardStage::BoardStage(BoardDocument* document, QWidget* parent)
         m_board->setCameraKey(m_panel.first, m_panel.second, m_frame, pose);
     });
     showPanel(-1, -1, -1, false);
+}
+
+bool BoardStage::eventFilter(QObject* watched, QEvent* event)
+{
+    if (watched == m_editPosition && m_stack->currentWidget() == m_canvas
+        && (event->type() == QEvent::Resize || event->type() == QEvent::FontChange))
+        updateEditPosition();
+    return QWidget::eventFilter(watched, event);
 }
 
 void BoardStage::paintEvent(QPaintEvent*)
@@ -400,17 +426,61 @@ void BoardStage::showPreview(QPair<int, int> panel, int frame, int projectFrame,
 
 void BoardStage::hidePreview()
 {
-    m_stack->setCurrentWidget(m_canvas);
+    if (m_stack->currentWidget() != m_canvas) {
+        updateEditPosition();
+        m_stack->setCurrentWidget(m_canvas);
+    }
     if (!m_previewPosition->fullText().isEmpty())
         m_previewPosition->setFullText({});
     m_preview->clear();
 }
 
-void BoardStage::setCameraFrame(int frame)
+void BoardStage::updateEditPosition()
+{
+    QString number, location, shown, help;
+    auto const* panel = m_board->panel(m_panel.first, m_panel.second);
+    if (panel && m_projectFrame >= 0) {
+        QString const digits = QString::number(BoardFrameNumbers::display(m_board->project().startFrame, m_projectFrame));
+        number = tr("Project frame %1").arg(digits);
+        QString const scope = tr("Scene %1, Panel %2").arg(m_panel.first + 1).arg(m_panel.second + 1);
+        location = number + QStringLiteral("  \u00b7  ") + scope;
+        help = number + QLatin1Char('\n') + scope + QLatin1Char('\n')
+            + tr("Panel frame %1 of %2").arg(m_frame + 1).arg(panel->length);
+
+        // Keep the whole frame number; only the surrounding words yield space in a narrow Stage.
+        QFontMetrics const metrics = m_editPosition->fontMetrics();
+        int const room = m_editPosition->contentsRect().width() - 2 * m_editPosition->margin();
+        QString const ellipsis(QChar(0x2026));
+        QString const compact = tr("Proj. fr. %1").arg(digits);
+        if (metrics.horizontalAdvance(location) <= room || metrics.horizontalAdvance(number + ellipsis) <= room)
+            shown = location;
+        else if (metrics.horizontalAdvance(number) <= room)
+            shown = number;
+        else if (metrics.horizontalAdvance(compact) <= room)
+            shown = compact;
+        else
+            shown = metrics.horizontalAdvance(digits) <= room ? digits : ellipsis;
+    }
+    if (shown != m_editPosition->fullText() || help != m_editPosition->accessibleDescription()) {
+        if (help != m_editPosition->accessibleDescription())
+            dismissPositionHelp(*m_editPosition);
+        m_editPosition->setFullText(shown, help, shown == location ? number : shown);
+        m_editPosition->setAccessibleName(location);
+        m_editPosition->setAccessibleDescription(help);
+    }
+}
+
+void BoardStage::setCameraFrame(int frame, int projectFrame)
 {
     m_frame = frame;
     auto const* panel = m_board->panel(m_panel.first, m_panel.second);
     auto const& project = m_board->project();
+    // While Preview is visible, remember the position but only update the edit readout on return.
+    if (projectFrame >= 0 || !panel) {
+        m_projectFrame = panel ? projectFrame : -1;
+        if (m_stack->currentWidget() == m_canvas)
+            updateEditPosition();
+    }
     m_canvas->setCameraFrame(panel ? QSize(project.width, project.height) : QSize(),
                              panel ? BoardCamera::poseAt(panel->camera, frame) : BoardCameraPose{},
                              panel && !panel->camera.isEmpty(), frame);

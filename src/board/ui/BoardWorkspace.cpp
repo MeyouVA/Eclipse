@@ -238,7 +238,7 @@ void BoardWindow::selectPanel(int shot, int panel, bool fit, bool syncTiming, bo
     m_stage->showPanel(shot, panel, layer, fit);
     int const start = m_timeline->panelStart(shot, panel);
     if (start >= 0)
-        m_stage->setCameraFrame(std::max(0, m_timeline->frame() - start));
+        m_stage->setCameraFrame(std::max(0, m_timeline->frame() - start), m_timeline->frame());
     m_captions->showPanel(shot, panel);
     m_thumbnails->selectPanel(shot, panel);
     m_outline->scrollTo(m_thumbnails->currentIndex());

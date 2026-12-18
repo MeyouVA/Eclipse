@@ -46,7 +46,7 @@ public:
     BoardCameraCanvas* canvas() const { return m_canvas; }
     void showPreview(QPair<int, int> panel, int frame, int projectFrame, QPair<int, int> previous, double mix);
     void hidePreview();
-    void setCameraFrame(int frame);
+    void setCameraFrame(int frame, int projectFrame = -1);
     void showCameraGuide(bool show);
     bool cameraTool() const;
     bool writingArtwork() const { return m_writing; }
@@ -56,11 +56,13 @@ signals:
     void viewChanged();
 
 protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
 
 private:
     void captureArtwork();
     void updateViewLabel();
+    void updateEditPosition();
     BoardDocument* m_board;
     Document* m_scratch;
     BoardCameraCanvas* m_canvas;
@@ -72,9 +74,11 @@ private:
     class QToolButton* m_viewMenu;
     QLabel* m_layerLabel;
     QLabel* m_toolLabel;
+    ElidedLabel* m_editPosition;
     ElidedLabel* m_previewPosition;
     int m_layer = -1;
     int m_frame = 0;
+    int m_projectFrame = -1;
     QPair<int, int> m_panel{-1, -1};
     struct TextSource {
         QPair<int, int> panel;
