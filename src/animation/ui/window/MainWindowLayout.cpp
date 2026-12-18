@@ -149,6 +149,9 @@ void MainWindow::setCameraFloating(bool floating)
         QWidget* const out = new QWidget(this, Qt::Window);
         out->setObjectName(QStringLiteral("CameraWindow"));
         out->setWindowTitle(tr("Camera"));
+        // The Camera has its own shortcut window when floating. Keep the existing action and its native input rules.
+        if (QAction* const play = m_actions->action(QStringLiteral("PlayToggle")))
+            out->addAction(play);
         QVBoxLayout* const layout = new QVBoxLayout(out);
         layout->setContentsMargins(0, 0, 0, 0);
         layout->addWidget(m_cameraPanel);
