@@ -1,5 +1,6 @@
 // Eclipse - the Camera view: the pen pressed - what each tool starts.
 #include "canvas/Canvas.h"
+#include "canvas/CanvasShiftTraceShared.h"
 
 #include <cmath>
 #include <numeric>
@@ -15,7 +16,8 @@ void Canvas::penDown(QPointF widgetPos, float pressure, bool panning, Qt::Keyboa
         && scene.layers[m_layer].holdsDrawings() && scene.layers[m_layer].morphing(m_frame)
         // Do not bake a refused hidden-layer press. Keep the early Pivot, Trace and guide paths.
         && (scene.layers[m_layer].visible || m_tool == DrawingPivot || m_tool == ShiftTrace || guideHandleAt(widgetPos) >= 0
-            || (m_tool == Select && handleAt(widgetPos) == NoHandle && lineGuideAt(widgetPos) >= 0))) {
+            || (m_tool == Select && handleAt(widgetPos) == NoHandle && lineGuideAt(widgetPos) >= 0))
+        && (m_tool != ShiftTrace || canvas_shift_trace::mayHaveReferenceAfterMorph(*this, scene))) {
         m_document->beginMacro(tr("Draw on Morphing"));
         m_morphMacro = true;
         if (m_document->convertMorph(m_layer, m_frame))

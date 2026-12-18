@@ -1,8 +1,10 @@
 // Eclipse - the Camera view: Shift and Trace - the drawings of the onion skin and the Desk moved, turned or scaled to trace from.
 #include "canvas/Canvas.h"
+#include "canvas/CanvasShiftTraceShared.h"
 
 #include <QPainter>
 
+#include <algorithm>
 #include <cmath>
 
 #include "model/document/Commands.h"
@@ -11,7 +13,34 @@ namespace {
 
 QColor const kDeskTint(70, 110, 220);
 
+
+bool traceDrawingExists(Scene const& scene, int layer, int drawing)
+{
+    return layer >= 0 && layer < scene.layers.size() && drawing >= 0 && drawing < scene.layers[layer].drawings.size();
+}
+
 }  // namespace
+
+bool canvas_shift_trace::mayHaveReferenceAfterMorph(Canvas const& canvas, Scene const& scene)
+{
+    // Conversion can create eligible onion exposures. Only an inactive or entirely transparent range
+    // is guaranteed to stay empty, regardless of which drawing goes in a cell.
+    if (canvas.onionSkin())
+        for (bool after : {false, true})
+            for (int i = 0; i < (after ? canvas.onionNext() : canvas.onionPrevious()); ++i)
+                if (canvas.onionStrength(after, i) > 0)
+                    return true;
+
+    auto mayExist = [&](int layer, int drawing) {
+        // Compaction may also make a drawing index usable on the converted layer.
+        return traceDrawingExists(scene, layer, drawing) || (layer == canvas.currentLayer() && layer >= 0 && drawing >= 0);
+    };
+    if (mayExist(canvas.traceLayer(), canvas.traceDrawing()))
+        return true;
+    return std::any_of(scene.desk.cbegin(), scene.desk.cend(), [&](Scene::DeskItem const& item) {
+        return item.shown && mayExist(scene.layerIndex(item.layer), item.drawing);
+    });
+}
 
 QTransform Canvas::traceOf(int layer, int drawing) const
 {
@@ -143,7 +172,7 @@ void Canvas::traceDown(QPointF widgetPos, Qt::KeyboardModifiers modifiers)
     bool found = false;
     for (Scene::DeskItem const& item : scene.desk) {
         int const l = scene.layerIndex(item.layer);
-        if (!found && item.shown && l >= 0 && item.drawing >= 0 && item.drawing < scene.layers[l].drawings.size() && hits(l, item.drawing)) {
+        if (!found && item.shown && traceDrawingExists(scene, l, item.drawing) && hits(l, item.drawing)) {
             m_traceLayer = l;
             m_traceDrawing = item.drawing;
             found = true;
@@ -165,7 +194,7 @@ void Canvas::traceDown(QPointF widgetPos, Qt::KeyboardModifiers modifiers)
         m_traceLayer = m_layer;
         m_traceDrawing = *std::min_element(onion.begin(), onion.end());
     }
-    if (m_traceLayer < 0 || m_traceLayer >= scene.layers.size() || m_traceDrawing < 0 || m_traceDrawing >= scene.layers[m_traceLayer].drawings.size())
+    if (!traceDrawingExists(scene, m_traceLayer, m_traceDrawing))
         return;
     m_traceStart = m_traceLive = scene.layers[m_traceLayer].drawings[m_traceDrawing].trace;
     m_traceFrom = widgetPos;
