@@ -19,6 +19,11 @@
 
 void BoardWindow::saveProjectAs()
 {
+    saveWithCopyChooser(CopyChooser::Standard);
+}
+
+void BoardWindow::saveWithCopyChooser(CopyChooser chooser)
+{
     QString const sourcePath = m_document.path();
     if (sourcePath.isEmpty())
         return;
@@ -77,22 +82,30 @@ void BoardWindow::saveProjectAs()
 
     m_playback->stop();
     QFileInfo const source(sourcePath);
+    bool const packedOnly = chooser == CopyChooser::Packed;
+    QString const title = packedOnly ? tr("Save as Packed Project") : tr("Save Storyboard As");
     QString const folderType = tr("Eclipse Storyboard (*.ecb)");
     QString const packedType = tr("Packed Eclipse Storyboard (*.ecbz)");
-    QFileDialog dialog(this, tr("Save Storyboard As"), source.absolutePath(), folderType + QStringLiteral(";;") + packedType);
+    QFileDialog dialog(this, title, source.absolutePath(), packedOnly ? packedType : folderType + QStringLiteral(";;") + packedType);
     dialog.setAcceptMode(QFileDialog::AcceptSave);
-    dialog.setDefaultSuffix(QStringLiteral("ecb"));
-    dialog.setOption(QFileDialog::DontConfirmOverwrite);
-    QString const base = m_document.packPath().isEmpty() ? source.completeBaseName() : QFileInfo(m_document.packPath()).completeBaseName();
-    dialog.selectFile(tr("%1 Copy").arg(base) + QStringLiteral(".ecb"));
-    connect(&dialog, &QFileDialog::filterSelected, &dialog, [&dialog, packedType](QString const& filter) {
-        dialog.setDefaultSuffix(filter == packedType ? QStringLiteral("ecbz") : QStringLiteral("ecb"));
-    });
+    if (packedOnly) {
+        dialog.setDefaultSuffix(QStringLiteral("ecbz"));
+        dialog.selectFile(source.completeBaseName() + QStringLiteral(".ecbz"));
+    } else {
+        dialog.setDefaultSuffix(QStringLiteral("ecb"));
+        dialog.setOption(QFileDialog::DontConfirmOverwrite);
+        QString const base = m_document.packPath().isEmpty() ? source.completeBaseName() : QFileInfo(m_document.packPath()).completeBaseName();
+        dialog.selectFile(tr("%1 Copy").arg(base) + QStringLiteral(".ecb"));
+        connect(&dialog, &QFileDialog::filterSelected, &dialog, [&dialog, packedType](QString const& filter) {
+            dialog.setDefaultSuffix(filter == packedType ? QStringLiteral("ecbz") : QStringLiteral("ecb"));
+        });
+    }
     if (dialog.exec() != QDialog::Accepted)
         return;
     QString const chosen = dialog.selectedFiles().value(0);
-    if (BoardPackCache::isPack(chosen)) {
-        if (QFileInfo::exists(chosen) && QMessageBox::question(this, tr("Save Storyboard As"),
+    if (packedOnly || BoardPackCache::isPack(chosen)) {
+        // The dedicated packed chooser handles overwrite approval itself.
+        if (!packedOnly && QFileInfo::exists(chosen) && QMessageBox::question(this, title,
                 tr("Replace the existing packed project “%1”?").arg(QFileInfo(chosen).fileName())) != QMessageBox::Yes)
             return;
         if (!canCopy())
@@ -113,7 +126,7 @@ void BoardWindow::saveProjectAs()
         auto const result = m_document.saveAsPacked(chosen, *draft, &error);
         disconnect(reset);
         if (result != BoardDocument::PackedCopyResult::Opened) {
-            QMessageBox::warning(this, tr("Save Storyboard As"), result == BoardDocument::PackedCopyResult::Written
+            QMessageBox::warning(this, title, result == BoardDocument::PackedCopyResult::Written
                 ? tr("The packed copy was saved but could not be opened. The original project is still open.\n%1").arg(error) : error);
             return;
         }

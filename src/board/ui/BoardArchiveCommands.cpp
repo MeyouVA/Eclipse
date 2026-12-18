@@ -15,9 +15,14 @@ void BoardWindow::archiveProject(QString const& operation)
     QString const current = m_document.path();
     if (current.isEmpty())
         return;
-    m_playback->stop();
     bool const backup = operation == QLatin1String("backup");
-    if (!backup && !m_document.packPath().isEmpty()) {
+    if (!backup && m_document.packPath().isEmpty()) {
+        saveWithCopyChooser(CopyChooser::Packed);
+        return;
+    }
+
+    m_playback->stop();
+    if (!backup) {
         QString error;
         if (!saveChanges())
             return;
@@ -28,21 +33,9 @@ void BoardWindow::archiveProject(QString const& operation)
         statusBar()->showMessage(tr("Packed into %1").arg(QDir::toNativeSeparators(m_document.packPath())), 6000);
         return;
     }
-    if (!backup) {
-        QFileDialog dialog(this, tr("Save as Packed Project"), QFileInfo(current).absoluteDir().absolutePath(),
-                           tr("Packed Eclipse Storyboard (*.ecbz)"));
-        dialog.setAcceptMode(QFileDialog::AcceptSave);
-        dialog.setDefaultSuffix(QStringLiteral("ecbz"));
-        dialog.selectFile(QFileInfo(current).completeBaseName() + QStringLiteral(".ecbz"));
-        if (dialog.exec() == QDialog::Accepted)
-            savePacked(dialog.selectedFiles().value(0));
-        return;
-    }
-    QString const title = backup ? tr("Back Up Storyboard") : tr("Save and Pack");
+    QString const title = tr("Back Up Storyboard");
     QFileInfo const info(m_document.packPath().isEmpty() ? current : m_document.packPath());
-    QString name = info.completeBaseName();
-    if (backup)
-        name += tr(" Backup %1").arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HHmmss")));
+    QString const name = info.completeBaseName() + tr(" Backup %1").arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HHmmss")));
     QFileDialog dialog(this, title, info.absolutePath(), tr("Storyboard ZIP Archive (*.zip)"));
     dialog.setAcceptMode(QFileDialog::AcceptSave);
     dialog.setDefaultSuffix(QStringLiteral("zip"));
@@ -56,8 +49,6 @@ void BoardWindow::archiveProject(QString const& operation)
         QMessageBox::warning(this, title, error);
         return;
     }
-    if (!backup && !saveChanges())
-        return;
     statusBar()->showMessage(tr("Archive saved to %1").arg(QDir::toNativeSeparators(path)), 6000);
 }
 
