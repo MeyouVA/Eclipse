@@ -425,7 +425,7 @@ void NodeView::updateZoomReadout()
 
 void NodeView::restoreView(double zoom, QPointF pan)
 {
-    dismissPortTooltip();
+    dismissNodeTooltip();
     m_zoom = std::isfinite(zoom) ? std::clamp(zoom, kMinZoom, kMaxZoom) : 1.0;
     m_pan = pan;
     m_centred = true;

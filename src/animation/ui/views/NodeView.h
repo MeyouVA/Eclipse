@@ -202,7 +202,7 @@ public:
     // What a port of a node takes or gives (shown when the pointer rests on it): "Input image", "Matte" ...
     QString graphPortName(GraphNode const& node, int port, bool input) const;
     QString portTooltipText(QPointF at) const;
-    void dismissPortTooltip();
+    void dismissNodeTooltip();
 
 public slots:
     // Nodes switched on and off: picked, all, all but those picked.
@@ -365,6 +365,9 @@ private:
     QVector<QPointF> cablePoints(QPointF from, QPointF to) const;
     static bool cableContains(QVector<QPointF> const& points, QPointF position, double reach);
     static bool crosses(QVector<QPointF> const& points, QPointF from, QPointF to);
+    QFont nodeLabelFont() const;
+    QRectF nodeLabelRect(QRectF const& card, GraphNode const* node = nullptr, bool editor = false) const;
+    QString nodeTitleTooltip(QPointF at) const;
     void paintView(QPainter& p);
     void paintLayerMode(QPainter& p);
     void paintBackdrops(QPainter& p);

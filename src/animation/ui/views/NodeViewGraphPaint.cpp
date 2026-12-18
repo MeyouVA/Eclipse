@@ -585,9 +585,7 @@ NodeView::ConnectionDrop NodeView::paintGraphMode(QPainter& p)
         }
     }
     // ---- nodes ----
-    QFont font = this->font();
-    font.setPointSizeF(std::max(5.0, font.pointSizeF() * m_zoom));
-    p.setFont(font);
+    p.setFont(nodeLabelFont());
     for (GraphNode const& n : g.nodes) {
         if (n.group != m_graphGroup)
             continue;
@@ -637,7 +635,7 @@ NodeView::ConnectionDrop NodeView::paintGraphMode(QPainter& p)
         p.drawRoundedRect(r, 4 * m_zoom, 4 * m_zoom);
         p.setPen(off ? QColor(150, 150, 150) : QColor(245, 245, 245));
         bool const editor = showsEditor(shownLayer, &n);
-        QRectF const text = r.adjusted(8 * m_zoom, 0, -(n.kind == GraphNode::Group ? 18 : editor ? 20 : 6) * m_zoom, 0);
+        QRectF const text = nodeLabelRect(r, &n, editor);
         p.drawText(text, Qt::AlignVCenter | Qt::AlignLeft, p.fontMetrics().elidedText(graphNodeName(n), Qt::ElideRight, int(text.width())));
         if (editor)
             paintEditorButton(p, r);

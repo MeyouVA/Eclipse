@@ -137,15 +137,13 @@ void NodeView::paintLayerMode(QPainter& p)
         }
 
     // ---- nodes ----
-    QFont font = this->font();
-    font.setPointSizeF(std::max(5.0, font.pointSizeF() * m_zoom));
-    p.setFont(font);
+    p.setFont(nodeLabelFont());
     auto node = [&](QRectF const& r, QString const& name, QColor const& color, bool current, bool dim, QColor const& border = InterfaceColours::get("nodeDark")) {
         p.setPen(QPen(current ? InterfaceColours::get("nodeSelected") : border, current ? 2.0 : 1.0));
         p.setBrush(dim ? color.darker(190) : color);
         p.drawRoundedRect(r, 4 * m_zoom, 4 * m_zoom);
         p.setPen(dim ? QColor(150, 150, 150) : QColor(245, 245, 245));
-        QRectF const text = r.adjusted(22 * m_zoom, 0, -6 * m_zoom, 0);
+        QRectF const text = nodeLabelRect(r);
         p.drawText(text, Qt::AlignVCenter | Qt::AlignLeft, p.fontMetrics().elidedText(name, Qt::ElideRight, int(text.width())));
     };
     for (int l = 0; l < scene.layers.size(); ++l) {

@@ -15,13 +15,13 @@
 #include <cmath>
 
 namespace {
-struct PortTooltip {
+struct NodeTooltip {
     QPointer<NodeView> owner;
     QString text;
 };
 
 // QToolTip is shared by the application. Only dismiss the graph tip we actually showed.
-PortTooltip shownPortTooltip;
+NodeTooltip shownNodeTooltip;
 }  // namespace
 
 QVector<int> NodeView::pickedLayers() const
@@ -257,13 +257,56 @@ QString NodeView::portTooltipText(QPointF at) const
         .arg(role.toHtmlEscaped(), detail.toHtmlEscaped());
 }
 
-void NodeView::dismissPortTooltip()
+QFont NodeView::nodeLabelFont() const
 {
-    if (shownPortTooltip.owner != this)
+    QFont result = font();
+    result.setPointSizeF(std::max(5.0, result.pointSizeF() * m_zoom));
+    return result;
+}
+
+QRectF NodeView::nodeLabelRect(QRectF const& card, GraphNode const* node, bool editor) const
+{
+    if (!node)
+        return card.adjusted(22 * m_zoom, 0, -6 * m_zoom, 0);
+    int const right = node->kind == GraphNode::Group ? 18 : editor ? 20 : 6;
+    return card.adjusted(8 * m_zoom, 0, -right * m_zoom, 0);
+}
+
+QString NodeView::nodeTitleTooltip(QPointF at) const
+{
+    if (!visibleRegion().contains(at.toPoint()) || connectionOverlayCovers(at) || magnifierRect().contains(at))
+        return {};
+
+    auto const& scene = m_document->scene();
+    QRectF label;
+    QString name;
+    if (graphMode()) {
+        auto const* const node = scene.graph.node(graphNodeAt(at));
+        if (!node || node->kind == GraphNode::Note || node->kind == GraphNode::Waypoint)
+            return {};
+        int const layer = node->kind == GraphNode::LayerNode ? scene.layerIndex(node->layer) : -1;
+        label = nodeLabelRect(graphNodeRect(node->id), node, showsEditor(layer, node));
+        name = graphNodeName(*node);
+    } else if (int const layer = nodeAt(at); layer >= 0) {
+        label = nodeLabelRect(nodeRect(layer));
+        name = scene.layers[layer].name;
+    }
+
+    if (!label.contains(at) || name.isEmpty())
+        return {};
+    QFontMetrics const metrics(nodeLabelFont(), this);
+    if (metrics.elidedText(name, Qt::ElideRight, int(label.width())) == name)
+        return {};
+    return QStringLiteral("<qt><span style=\"white-space: pre-wrap;\">%1</span></qt>").arg(name.toHtmlEscaped());
+}
+
+void NodeView::dismissNodeTooltip()
+{
+    if (shownNodeTooltip.owner != this)
         return;
-    if (QToolTip::isVisible() && QToolTip::text() == shownPortTooltip.text)
+    if (QToolTip::isVisible() && QToolTip::text() == shownNodeTooltip.text)
         QToolTip::hideText();
-    shownPortTooltip = {};
+    shownNodeTooltip = {};
 }
 
 bool NodeView::event(QEvent* event)
@@ -273,21 +316,26 @@ bool NodeView::event(QEvent* event)
         updateGroupPicker();
     if (type == QEvent::Resize || type == QEvent::Move || type == QEvent::Hide || type == QEvent::Leave
         || type == QEvent::FontChange || type == QEvent::MouseButtonPress || type == QEvent::Wheel)
-        dismissPortTooltip();
-    if (type == QEvent::ToolTip && graphMode()) {
+        dismissNodeTooltip();
+    if (type == QEvent::ToolTip) {
         auto const* const help = static_cast<QHelpEvent const*>(event);
         if (m_drag == DragNone && QApplication::mouseButtons() == Qt::NoButton
             && QApplication::widgetAt(help->globalPos()) == this) {
-            if (QString const text = portTooltipText(help->pos()); !text.isEmpty()) {
-                // Nearby pins can trade places within a few pixels. Let a new dwell resolve the next tip.
+            QString text = graphMode() ? portTooltipText(help->pos()) : QString();
+            if (text.isEmpty())
+                text = nodeTitleTooltip(help->pos());
+            if (!text.isEmpty()) {
+                // Resolve again at the next dwell, especially when nearby pin hit areas overlap.
                 QToolTip::showText(help->globalPos(), text, this, QRect(help->pos(), QSize(1, 1)));
-                shownPortTooltip = {this, text};
+                shownNodeTooltip = {this, text};
                 return true;
             }
         }
-        dismissPortTooltip();
-        event->ignore();
-        return true;
+        dismissNodeTooltip();
+        if (graphMode()) {
+            event->ignore();
+            return true;
+        }
     }
     if (event->type() == QEvent::ShortcutOverride) {
         auto* key = static_cast<QKeyEvent*>(event);
