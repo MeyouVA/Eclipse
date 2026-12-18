@@ -658,8 +658,20 @@ void MainWindow::showView(QDockWidget* dock)
 
 void MainWindow::onActionToggleFullScreen(bool on)
 {
-    if (on)
+    if (on == isFullScreen())
+        return;
+    // Qt drops WindowMaximized when entering full screen. Remember only the
+    // native return mode for this session and let Qt restore the window.
+    static constexpr auto returnMode = "maximizedBeforeFullScreen";
+    if (on) {
+        setProperty(returnMode, isMaximized());
         showFullScreen();
+        return;
+    }
+    bool const wasMaximized = property(returnMode).toBool();
+    setProperty(returnMode, QVariant());
+    if (wasMaximized)
+        showMaximized();
     else
         showNormal();
 }
