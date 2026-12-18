@@ -50,6 +50,9 @@ BoardWindow::BoardWindow(QWidget* parent) : QMainWindow(parent), m_actions(new A
             if (auto* toolbar = m_actions->createToolbar(id, this)) {
                 toolbar->setIconSize(QSize(20, 20));
                 addToolBar(id == QLatin1String("BoardDrawingToolbar") ? Qt::LeftToolBarArea : Qt::TopToolBarArea, toolbar);
+                // The stock last toolbar has room without moving saved neighboring toolbars.
+                if (id == QLatin1String("BoardTransportToolbar"))
+                    buildWorkspaceToolbar(toolbar);
             }
         }
         m_actions->installShortcuts(this);

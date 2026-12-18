@@ -11,6 +11,27 @@ QMainWindow#BoardWindow::separator {
     padding: 4px 5px;
 }
 
+/* Keep the Storyboard workspace state legible in its existing toolbar row. */
+#BoardWorkspaceButton:enabled {
+    background-color: palette(button);
+    border-color: palette(mid);
+    color: palette(button-text);
+}
+
+#BoardWorkspaceButton:hover:enabled, #BoardWorkspaceButton:focus {
+    border-color: palette(highlight);
+}
+
+#BoardWorkspaceButton[presetPreview="true"]:enabled {
+    background-color: palette(highlight);
+    border-color: palette(highlight);
+    color: palette(highlighted-text);
+}
+
+#BoardWorkspaceButton[presetPreview="true"]:focus {
+    border-color: palette(highlighted-text);
+}
+
 #BoardDrawingToolbar QToolButton {
     padding: 4px 5px;
 }

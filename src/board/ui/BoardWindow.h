@@ -21,6 +21,7 @@ class QMenu;
 class QListView;
 class QTabWidget;
 class QTimer;
+class QToolBar;
 
 class ECLIPSE_BOARD_UI_API BoardWindow : public QMainWindow {
     Q_OBJECT
@@ -122,6 +123,8 @@ private:
     bool saveWorkspaceSettings();
     bool restoreWorkspacePreview(bool restoreStageView = true);
     void syncWorkspacePreviewAction();
+    void buildWorkspaceToolbar(QToolBar* toolbar);
+    void updateWorkspaceButton();
     void loadWorkspace(bool startingUp = false);
     void applyWorkspacePreset(bool resetDockLayout = true);
     void applyPreferences();

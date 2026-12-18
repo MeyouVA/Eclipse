@@ -8,13 +8,17 @@
 
 #include <QAction>
 #include <QDockWidget>
+#include <QFontMetrics>
 #include <QLayout>
+#include <QMenu>
 #include <QScreen>
 #include <QStatusBar>
 #include <QStyle>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QTimer>
+#include <QToolBar>
+#include <QToolButton>
 
 namespace {
 constexpr int layoutVersion = 1;
@@ -22,6 +26,87 @@ QStringList const workspaceIds{QStringLiteral("horizontal"), QStringLiteral("ove
                                QStringLiteral("drawing"), QStringLiteral("timeline")};
 
 QString workspaceKey(QString const& name) { return QStringLiteral("presets/") + name; }
+}
+
+void BoardWindow::buildWorkspaceToolbar(QToolBar* toolbar)
+{
+    auto* const workspace = new QMenu(tr("Workspace"), toolbar);
+    workspace->setObjectName(QStringLiteral("BoardWorkspaceMenu"));
+    if (auto* horizontal = m_actions->action(QStringLiteral("workspace.horizontal")))
+        workspace->setIcon(horizontal->icon());
+    auto add = [this](QMenu* menu, std::initializer_list<char const*> commands) {
+        for (auto const* id : commands) {
+            if (!id)
+                menu->addSeparator();
+            else if (auto* action = m_actions->action(QLatin1String(id)))
+                menu->addAction(action);
+        }
+    };
+    add(workspace, {"BoardPreviewPresetDefaults", nullptr, "workspace.overview", "workspace.horizontal",
+                    "workspace.vertical", "workspace.drawing", "workspace.timeline", nullptr});
+    auto* const panels = workspace->addMenu(tr("Panels"));
+    panels->setObjectName(QStringLiteral("BoardWorkspacePanelsMenu"));
+    add(panels, {"BoardViewThumbnails", "BoardViewLayers", "BoardViewObjects", "BoardViewInspector",
+                 "BoardViewTimeline", nullptr, "BoardCollapseSide", "BoardCollapseBottom", "BoardStageFocus",
+                 nullptr, "BoardCaptionsShow", "BoardStoryboardShow", "BoardLibraryShow", "BoardToolPropertiesShow"});
+
+    // A native action participates in toolbar overflow. Keep it after the
+    // customizable commands, whose relative order and settings are unchanged.
+    toolbar->addAction(workspace->menuAction());
+    auto* const button = qobject_cast<QToolButton*>(toolbar->widgetForAction(workspace->menuAction()));
+    if (!button)
+        return;
+    button->setObjectName(QStringLiteral("BoardWorkspaceButton"));
+    button->setPopupMode(QToolButton::InstantPopup);
+    button->setFocusPolicy(Qt::TabFocus);
+    button->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    button->ensurePolished();
+
+    // A preview or preset switch must not rearrange neighboring toolbars.
+    auto const metrics = button->fontMetrics();
+    int width = button->sizeHint().width();
+    int const chrome = width - metrics.horizontalAdvance(button->text());
+    for (auto const& id : workspaceIds) {
+        if (auto* a = m_actions->action(QStringLiteral("workspace.") + id)) {
+            width = qMax(width, chrome + metrics.horizontalAdvance(tr("Workspace: %1").arg(a->iconText())));
+            width = qMax(width, chrome + metrics.horizontalAdvance(tr("Preset Preview: %1").arg(a->iconText())));
+        }
+    }
+    auto arrange = [button, width](Qt::Orientation orientation) {
+        if (orientation == Qt::Horizontal) {
+            button->setToolButtonStyle(Qt::ToolButtonTextOnly);
+            button->setFixedWidth(width);
+        } else {
+            button->setMinimumWidth(0);
+            button->setMaximumWidth(QWIDGETSIZE_MAX);
+            button->setToolButtonStyle(Qt::ToolButtonIconOnly);
+        }
+    };
+    connect(toolbar, &QToolBar::orientationChanged, button, arrange);
+    arrange(toolbar->orientation());
+    updateWorkspaceButton();
+}
+
+void BoardWindow::updateWorkspaceButton()
+{
+    auto* button = findChild<QToolButton*>(QStringLiteral("BoardWorkspaceButton"));
+    auto* const preset = m_actions->action(QStringLiteral("workspace.") + m_workspace);
+    if (!button || !preset)
+        return;
+    bool const preview = m_workspacePreview.has_value();
+    QString const text = (preview ? tr("Preset Preview: %1") : tr("Workspace: %1")).arg(preset->iconText());
+    QString const help = preview ? tr("Previewing %1 defaults. Choose Restore My Layout to return.").arg(preset->iconText())
+                                 : tr("Switch presets, preview defaults, or show panels");
+    button->defaultAction()->setText(text);
+    button->defaultAction()->setToolTip(help);
+    button->setAccessibleName(text);
+    button->setAccessibleDescription(help);
+    if (!button->property("presetPreview").isValid() || button->property("presetPreview").toBool() != preview) {
+        button->setProperty("presetPreview", preview);
+        button->style()->unpolish(button);
+        button->style()->polish(button);
+        button->update();
+    }
 }
 
 void BoardWindow::loadWorkspaceSettings()
@@ -240,6 +325,7 @@ void BoardWindow::syncWorkspacePreviewAction()
     action->setText(m_workspacePreview ? tr("&Restore My Layout") : tr("&Preview Preset Defaults"));
     action->setToolTip(m_workspacePreview ? tr("Return to your workspace without saving the preview")
                                           : tr("Try this workspace's defaults without saving a layout"));
+    updateWorkspaceButton();
 }
 
 void BoardWindow::applyWorkspacePreset(bool resetDockLayout)
@@ -287,6 +373,7 @@ void BoardWindow::applyWorkspacePreset(bool resetDockLayout)
     for (auto const& id : workspaceIds)
         m_actions->setChecked(QStringLiteral("workspace.") + id, id == m_workspace);
     syncViewActions();
+    updateWorkspaceButton();
 }
 
 void BoardWindow::setCaptionHeaderCompact(bool compact)
