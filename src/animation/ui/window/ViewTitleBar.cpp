@@ -3,16 +3,20 @@
 
 #include <algorithm>
 
+#include <QActionGroup>
 #include <QApplication>
 #include <QContextMenuEvent>
 #include <QDockWidget>
+#include <QHash>
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QKeyEvent>
 #include <QMainWindow>
 #include <QMenu>
+#include <QMouseEvent>
 #include <QPointer>
 #include <QSettings>
+#include <QTextBoundaryFinder>
 
 #include <tuple>
 #include <QToolButton>
@@ -95,6 +99,102 @@ void showDockTabMenu(ViewTitleBar& owner, QDockWidget& dock, QPoint anchor)
     menu.exec(anchor);
 }
 
+
+bool dockContextKey(QKeyEvent const& key)
+{
+    return (key.key() == Qt::Key_Menu && key.modifiers() == Qt::NoModifier)
+        || (key.key() == Qt::Key_F10 && key.modifiers() == Qt::ShiftModifier);
+}
+
+// A row chooses a dock by identity. Its own context menu leaves selection alone.
+class DockTabsMenu final : public QMenu {
+public:
+    using QMenu::QMenu;
+
+    void bind(QAction* action, QDockWidget* dock) { m_docks.insert(action, dock); }
+    QDockWidget* dockFor(QAction* action) const { return m_docks.value(action); }
+    QDockWidget* contextDock() const { return m_contextDock; }
+    QPoint contextAnchor() const { return m_anchor; }
+
+protected:
+    bool event(QEvent* event) override
+    {
+        if (event->type() == QEvent::ShortcutOverride && dockContextKey(*static_cast<QKeyEvent*>(event))) {
+            event->accept();
+            return true;
+        }
+        return QMenu::event(event);
+    }
+
+    void keyPressEvent(QKeyEvent* event) override
+    {
+        if (dockContextKey(*event)) {
+            event->accept();
+            if (QAction* const active = activeAction(); active && !event->isAutoRepeat())
+                requestContext(active, mapToGlobal(actionGeometry(active).bottomLeft()));
+            return;
+        }
+        QMenu::keyPressEvent(event);
+    }
+
+    void mousePressEvent(QMouseEvent* event) override
+    {
+        if (event->button() == Qt::RightButton) {
+            // A normal menu can select an item on right-click; here that opens the panel's actions.
+            event->accept();
+            return;
+        }
+        QMenu::mousePressEvent(event);
+    }
+
+    void mouseReleaseEvent(QMouseEvent* event) override
+    {
+        if (event->button() == Qt::RightButton) {
+            event->accept();
+            requestContext(actionAt(event->position().toPoint()), event->globalPosition().toPoint());
+            return;
+        }
+        QMenu::mouseReleaseEvent(event);
+    }
+
+    void contextMenuEvent(QContextMenuEvent* event) override
+    {
+        event->accept();
+        if (event->reason() != QContextMenuEvent::Mouse)
+            if (QAction* const active = activeAction())
+                requestContext(active, mapToGlobal(actionGeometry(active).bottomLeft()));
+    }
+
+private:
+    void requestContext(QAction* action, QPoint anchor)
+    {
+        if (QDockWidget* const dock = dockFor(action)) {
+            m_contextDock = dock;
+            m_anchor = anchor;
+            close();
+        }
+    }
+
+    QHash<QAction*, QPointer<QDockWidget>> m_docks;
+    QPointer<QDockWidget> m_contextDock;
+    QPoint m_anchor;
+};
+
+int readableTabWidth(QToolButton const& button, int preferred)
+{
+    QString const text = button.text();
+    QTextBoundaryFinder letters(QTextBoundaryFinder::Grapheme, text);
+    int end = 0;
+    for (int i = 0; i < 3; ++i) {
+        end = letters.toNextBoundary();
+        if (end < 0 || end >= text.size())
+            return preferred;
+    }
+    QFontMetrics const font = button.fontMetrics();
+    int const chrome = qMax(0, preferred - font.horizontalAdvance(text));
+    return qMin(preferred, chrome + font.horizontalAdvance(text.left(end) + QChar(0x2026)));
+}
+
 // Selection follows the active view, not repeated presses on its button.
 class ViewTabButton final : public QToolButton {
 public:
@@ -152,7 +252,23 @@ void ViewTitleBar::build()
     m_tabs = new QHBoxLayout;
     m_tabs->setContentsMargins(0, 0, 0, 0);
     m_tabs->setSpacing(1);
-    layout->addLayout(m_tabs);
+    if (m_dock) {
+        auto* const row = new QHBoxLayout;
+        row->setContentsMargins(0, 0, 0, 0);
+        row->setSpacing(1);
+        row->addLayout(m_tabs);
+        m_tabOverflow = button("ViewTabOverflowButton", {}, tr("Choose a panel tab"));
+        m_tabOverflow->setFixedWidth(33);
+        m_tabOverflow->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        m_tabOverflow->setArrowType(Qt::DownArrow);
+        m_tabOverflow->setAccessibleDescription(tr("Choose a panel. Right-click or press Menu on a name for its actions."));
+        m_tabOverflow->hide();
+        row->addWidget(m_tabOverflow);
+        layout->addLayout(row);
+        connect(m_tabOverflow, &QToolButton::clicked, this, [this] { showTabPicker(); });
+    } else {
+        layout->addLayout(m_tabs);
+    }
     connect(m_menu, &QToolButton::clicked, this, [this] { showViewMenu(); });
     m_close = button("ViewCloseButton", QString(QChar(0x00d7)), tr("Close View"));
     if (m_dock) {
@@ -253,7 +369,9 @@ void ViewTitleBar::refresh()
     }
     if (newTabStop) {
         QWidget::setTabOrder(m_menu, newTabStop);
-        QWidget::setTabOrder(newTabStop, m_add ? m_add : m_close);
+        QWidget::setTabOrder(newTabStop, m_tabOverflow ? m_tabOverflow : (m_add ? m_add : m_close));
+        if (m_tabOverflow)
+            QWidget::setTabOrder(m_tabOverflow, m_add);
         if (m_add)
             QWidget::setTabOrder(m_add, m_close);
         if (hadTabFocus)
@@ -267,6 +385,103 @@ void ViewTitleBar::refresh()
     if (m_add) {
         m_add->setAccessibleName(tr("Add a view to %1").arg(title));
         m_add->setToolTip(m_add->accessibleName());
+    }
+    updateTabWidths();
+}
+
+void ViewTitleBar::updateTabWidths()
+{
+    if (!m_tabOverflow)
+        return;
+    int const count = int(m_tabs->count());
+    QList<int> preferred;
+    int readable = 0;
+    for (int i = 0; i < count; ++i)
+        if (auto* const tab = qobject_cast<QToolButton*>(m_tabs->itemAt(i)->widget())) {
+            int const width = tab->sizeHint().width();
+            preferred << width;
+            readable = qMax(readable, readableTabWidth(*tab, width));
+        }
+
+    // Qt shrinks siblings towards a shared width. Keep the native direct strip when
+    // that still leaves each label readable, including short tabs beside longer ones.
+    QMargins const margins = layout()->contentsMargins();
+    int const available = width() - margins.left() - margins.right() - m_menu->width() - m_add->width()
+        - m_close->width() - 3 * layout()->spacing();
+    int const remaining = available - m_tabOverflow->width() - 1;
+    int full = qMax(0, count - 1) * m_tabs->spacing();
+    for (int width : std::as_const(preferred))
+        full += qMin(width, readable);
+    bool const compact = count > 1 && full > available && remaining >= m_tabOverflow->height();
+
+    bool const returnFocus = !compact && m_tabOverflow->hasFocus();
+    m_tabOverflow->setVisible(compact);
+    if (compact) {
+        m_tabOverflow->setText(QString::number(count));
+        m_tabOverflow->setAccessibleName(tr("Panel tabs (%1)").arg(count));
+    }
+    for (int i = 0; i < count; ++i)
+        if (auto* const tab = qobject_cast<QToolButton*>(m_tabs->itemAt(i)->widget())) {
+            bool const show = !compact || tab->isChecked();
+            tab->setMaximumWidth(compact && show ? remaining : QWIDGETSIZE_MAX);
+            if (tab->isHidden() == show)
+                tab->setVisible(show);
+        }
+    if (returnFocus)
+        focusCurrentTab();
+}
+
+void ViewTitleBar::resizeEvent(QResizeEvent* event)
+{
+    QWidget::resizeEvent(event);
+    updateTabWidths();
+}
+
+void ViewTitleBar::changeEvent(QEvent* event)
+{
+    QWidget::changeEvent(event);
+    if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange)
+        updateTabWidths();
+}
+
+void ViewTitleBar::showTabPicker()
+{
+    if (!m_tabOverflow || m_tabOverflow->isHidden())
+        return;
+    bool const focus = m_tabOverflow->hasFocus() || m_tabs->indexOf(QApplication::focusWidget()) >= 0;
+    DockTabsMenu menu(this);
+    menu.setObjectName(QStringLiteral("ViewTabOverflowMenu"));
+    menu.setAccessibleName(tr("Panel tabs"));
+    menu.setToolTipsVisible(true);
+    menu.setStyleSheet(QStringLiteral("QMenu#ViewTabOverflowMenu { menu-scrollable: 1; }"));
+    auto* const group = new QActionGroup(&menu);
+    QHash<QString, int> occurrences;
+    for (QDockWidget const* dock : std::as_const(m_tabDocks))
+        ++occurrences[dock->windowTitle()];
+    int position = 0;
+    for (QDockWidget* const dock : std::as_const(m_tabDocks)) {
+        ++position;
+        QString title = dock->windowTitle();
+        if (occurrences.value(title) > 1) {
+            QString detail = dock->property("defaultPanelTitle").toString();
+            if (detail.isEmpty())
+                detail = tr("Tab %1").arg(position);
+            title = tr("%1 (%2)").arg(title, detail);
+        }
+        title.replace(QLatin1Char('&'), QStringLiteral("&&"));
+        QAction* const action = menu.addAction(title);
+        action->setCheckable(true);
+        group->addAction(action);
+        action->setChecked(dock == m_dock);
+        action->setToolTip(tr("Right-click or press Menu for this panel's actions"));
+        menu.bind(action, dock);
+    }
+    QAction* const picked = menu.exec(m_tabOverflow->mapToGlobal(QPoint(0, m_tabOverflow->height())));
+    if (QDockWidget* const dock = menu.contextDock()) {
+        if (m_tabDocks.contains(dock) && !dock->isHidden())
+            showDockTabMenu(*this, *dock, menu.contextAnchor());
+    } else if (QDockWidget* const chosen = menu.dockFor(picked)) {
+        chooseTab(m_tabDocks.indexOf(chosen), focus);
     }
 }
 
@@ -319,8 +534,7 @@ bool ViewTitleBar::eventFilter(QObject* watched, QEvent* event)
         }
         if (keyEvent) {
             auto const* const key = static_cast<QKeyEvent const*>(event);
-            if ((key->key() == Qt::Key_Menu && key->modifiers() == Qt::NoModifier)
-                || (key->key() == Qt::Key_F10 && key->modifiers() == Qt::ShiftModifier)) {
+            if (dockContextKey(*key)) {
                 event->accept();
                 if (event->type() == QEvent::KeyPress && !key->isAutoRepeat())
                     showDockTabMenu(*this, *dock, button->mapToGlobal(QPoint(0, button->height())));

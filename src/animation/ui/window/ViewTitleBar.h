@@ -61,6 +61,10 @@ private:
     QToolButton* makeTab();
     void chooseTab(int index, bool focus);
     void focusCurrentTab();
+    void updateTabWidths();
+    void showTabPicker();
+    void resizeEvent(QResizeEvent* event) override;
+    void changeEvent(QEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
     void showAddMenu();
     void showViewMenu();
@@ -78,4 +82,5 @@ private:
     QToolButton* m_close = nullptr;
     QToolButton* m_add = nullptr;
     QToolButton* m_menu = nullptr;
+    QToolButton* m_tabOverflow = nullptr;
 };

@@ -236,6 +236,7 @@ QDockWidget* MainWindow::addView(QString const& title, QString const& name, QWid
 {
     QDockWidget* const d = new QDockWidget(title, this);
     d->setObjectName(name);
+    d->setProperty("defaultPanelTitle", title);
     QScrollArea* const room = new QScrollArea(d);
     room->setObjectName(QStringLiteral("ViewRoom"));
     room->setFrameShape(QFrame::NoFrame);
