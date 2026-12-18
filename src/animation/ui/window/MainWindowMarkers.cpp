@@ -3,6 +3,7 @@
 
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QFontMetrics>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QInputDialog>
@@ -16,6 +17,7 @@
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <optional>
 #include <utility>
 
@@ -76,6 +78,52 @@ bool markerDialog(QWidget* parent, Scene::Marker& marker, int frames, QString co
     marker.color = colour;
     marker.note = note->toPlainText();
     return true;
+}
+
+
+QString markerSpan(int frame, int length)
+{
+    qint64 const first = qint64(frame) + 1;
+    if (length == 1)
+        return MainWindow::tr("frame %1").arg(first);
+    return MainWindow::tr("frames %1\u2013%2").arg(first).arg(qint64(frame) + length);
+}
+
+bool confirmMarkerReplacement(MainWindow* window, Scene::Marker const& marker, QVector<Scene::Marker> const& existing)
+{
+    constexpr int maxListed = 4;
+    QStringList affected;
+    int count = 0;
+    int const end = marker.frame + marker.length;
+    for (Scene::Marker const& other : existing) {
+        // The add command removes the whole existing marker for any shared frame.
+        if (other.frame >= end || marker.frame >= qint64(other.frame) + other.length)
+            continue;
+        if (++count > maxListed)
+            continue;
+        QString const name = other.name.simplified();
+        QString const label = name.isEmpty() ? MainWindow::tr("Unnamed Scene Marker")
+            : window->fontMetrics().elidedText(name, Qt::ElideRight, 240);
+        affected << MainWindow::tr("\u2022 %1 (%2)").arg(label, markerSpan(other.frame, other.length));
+    }
+    if (count == 0)
+        return true;
+    if (count > maxListed)
+        affected << MainWindow::tr("and %1 more").arg(count - maxListed);
+
+    QString const span = markerSpan(marker.frame, marker.length);
+    QString const warning = count == 1
+        ? MainWindow::tr("Creating a marker on %1 will remove this existing scene marker completely:").arg(span)
+        : MainWindow::tr("Creating a marker on %1 will remove %2 existing scene markers completely:").arg(span).arg(count);
+    QMessageBox confirmation(QMessageBox::Warning, MainWindow::tr("Replace Scene Markers?"), {}, QMessageBox::Cancel, window);
+    confirmation.setObjectName(QStringLiteral("ReplaceSceneMarkersConfirmation"));
+    confirmation.setTextFormat(Qt::PlainText);
+    confirmation.setText(warning + QStringLiteral("\n\n") + affected.join(QLatin1Char('\n')));
+    auto* const replace = confirmation.addButton(MainWindow::tr("Replace Markers"), QMessageBox::DestructiveRole);
+    confirmation.setDefaultButton(QMessageBox::Cancel);
+    confirmation.setEscapeButton(QMessageBox::Cancel);
+    confirmation.exec();
+    return confirmation.clickedButton() == replace;
 }
 
 class MarkerDialogTarget final : public QObject {
@@ -359,13 +407,28 @@ void MainWindow::onActionCreateSceneMarker()
     marker.frame = m_timeline->selectionFirstFrame();
     marker.length = m_timeline->selectionLastFrame() - m_timeline->selectionFirstFrame() + 1;
     marker.color = QColor(settings().value(QStringLiteral("timeline/lastMarkerColour"), marker.color.name()).toString());
+    MarkerDialogTarget target(m_document, true);
     if (!markerDialog(this, marker, scene.frameCount(), tr("Create Scene Marker")))
         return;
+    auto changed = [this] { statusBar()->showMessage(tr("The scene changed. Try creating the marker again."), 4000); };
+    if (target.changed()) {
+        changed();
+        return;
+    }
+    // Confirm the exact span the add command will commit, including any clipping at scene end.
+    marker.frame = std::clamp(marker.frame, 0, scene.frameCount() - 1);
+    marker.length = std::clamp(marker.length, 1, scene.frameCount() - marker.frame);
     for (Scene::Marker const& other : scene.markers)
         if (other.frame == marker.frame) {
             QMessageBox::warning(this, tr("Create Scene Marker"), tr("A scene marker already exists at this frame."));
             return;
         }
+    if (!confirmMarkerReplacement(this, marker, scene.markers))
+        return;
+    if (target.changed() || scene.frameCount() < marker.frame + marker.length) {
+        changed();
+        return;
+    }
     settings().setValue(QStringLiteral("timeline/lastMarkerColour"), marker.color.name());
     m_document->beginMacro(tr("Create Scene Marker"));
     int const at = m_document->addMarker(marker.frame, marker.length, marker.name, marker.color);
