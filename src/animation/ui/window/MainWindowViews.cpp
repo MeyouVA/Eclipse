@@ -35,6 +35,7 @@
 
 #include "actions/manager/ActionManager.h"
 #include "actions/dialogs/ShortcutsDialog.h"
+#include "actions/theme/Theme.h"
 #include "audio/sound/Sound.h"
 #include "model/document/Commands.h"
 #include "canvas/ObjectsPanel.h"
@@ -842,6 +843,20 @@ void MainWindow::createTimelineView()
             updateSymbolFrameLabel();
     });
     QToolBar* const playback = m_actions->createToolbar(QStringLiteral("PlaybackToolbar"), this);
+    // The shared Play action also names the Pause command in menus and overflow.
+    if (QAction* const toggle = m_actions->action(QStringLiteral("PlayToggle"))) {
+        QString const playLabel = toggle->text();
+        QIcon const playIcon = toggle->icon();
+        QIcon const pauseIcon = Theme::icon(ActionManager::defaultDirectory(), QStringLiteral("play/pause"));
+        connect(toggle, &QAction::toggled, toggle, [toggle, playLabel, playIcon, pauseIcon](bool playing) {
+            QString const label = playing ? tr("&Pause") : playLabel;
+            toggle->setText(label);
+            toggle->setIcon(playing && !pauseIcon.isNull() ? pauseIcon : playIcon);
+            QString const tip = QString(label).remove(QLatin1Char('&'));
+            QString const key = toggle->shortcut().toString(QKeySequence::NativeText);
+            toggle->setToolTip(key.isEmpty() ? tip : QStringLiteral("%1  (%2)").arg(tip, key));
+        });
+    }
     m_jog = new QSlider(Qt::Horizontal, this);
     m_jog->setObjectName(QStringLiteral("Jog"));
     m_jog->setFixedWidth(70);
