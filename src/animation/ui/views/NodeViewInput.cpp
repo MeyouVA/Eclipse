@@ -46,6 +46,8 @@ void NodeView::paintView(QPainter& p)
         paintMagnifier(p);
         if (drop.replaces)
             paintWireReplacement(p, drop.tip);
+        else if (drop.action == ConnectionDrop::Reject)
+            paintWireRejection(p, drop);
     }
 }
 

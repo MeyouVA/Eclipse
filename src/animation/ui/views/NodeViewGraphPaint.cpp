@@ -14,6 +14,7 @@
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QLineEdit>
+#include <QLineF>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
 #include <QInputDialog>
@@ -39,12 +40,30 @@
 #include "animation/ui/panels/ColourSpaceBox.h"
 
 #include <QCoreApplication>
+#include <QGuiApplication>
 #include <QHeaderView>
 #include <QTableWidget>
 
 namespace {
 
 QColor const wireSelection(255, 220, 90);
+constexpr double wireTagGap = 11.0;
+
+QRectF wireTagRect(QRectF room, QRectF path, QRectF map, QPointF at, QSizeF size, QRectF avoid = {})
+{
+    if (room.width() < size.width() || room.height() < size.height())
+        return {};
+    double const x = std::clamp(at.x() - size.width() / 2, room.left(), room.right() - size.width());
+    double const y = std::clamp(at.y() - size.height() / 2, room.top(), room.bottom() - size.height());
+    QPointF const places[] = {{at.x() + wireTagGap, y}, {at.x() - wireTagGap - size.width(), y},
+                             {x, at.y() - wireTagGap - size.height()}, {x, at.y() + wireTagGap}};
+    for (QPointF const origin : places) {
+        QRectF const tag(origin, size);
+        if (room.contains(tag) && !tag.intersects(path) && !tag.intersects(map) && !tag.intersects(avoid))
+            return tag;
+    }
+    return {};
+}
 
 // Which effects take a colour, and which can be turned inside out.
 bool takesColour(Effect::Type t)
@@ -773,22 +792,54 @@ void NodeView::paintWireReplacement(QPainter& p, QPointF at)
     QString const text = tr("Replace wire");
     QSizeF const size(p.fontMetrics().horizontalAdvance(text) + 12.0, p.fontMetrics().height() + 6.0);
     QRectF const room = graph.adjusted(4, 4, -4, -4);
-    if (room.width() >= size.width() && room.height() >= size.height()) {
-        double const x = std::clamp(at.x() - size.width() / 2, room.left(), room.right() - size.width());
-        double const y = std::clamp(at.y() - size.height() / 2, room.top(), room.bottom() - size.height());
-        QPointF const places[] = {{at.x() + 11, y}, {at.x() - 11 - size.width(), y},
-                                 {x, at.y() - 11 - size.height()}, {x, at.y() + 11}};
-        for (QPointF const origin : places) {
-            QRectF const tag(origin, size);
-            if (!room.contains(tag) || tag.intersects(path) || tag.intersects(map))
-                continue;
-            QColor const ink = palette().color(QPalette::ToolTipText);
-            p.setBrush(palette().color(QPalette::ToolTipBase));
-            p.setPen(ink);
-            p.drawRoundedRect(tag, 3, 3);
-            p.drawText(tag, Qt::AlignCenter | Qt::TextSingleLine, text);
-            break;
-        }
+    if (QRectF const tag = wireTagRect(room, path, map, at, size); !tag.isEmpty()) {
+        QColor const ink = palette().color(QPalette::ToolTipText);
+        p.setBrush(palette().color(QPalette::ToolTipBase));
+        p.setPen(ink);
+        p.drawRoundedRect(tag, 3, 3);
+        p.drawText(tag, Qt::AlignCenter | Qt::TextSingleLine, text);
     }
+    p.restore();
+}
+
+void NodeView::paintWireRejection(QPainter& p, ConnectionDrop const& drop)
+{
+    if (QLineF(m_pressPos, m_dragNow).length() < kWireClickDistance)
+        return;
+
+    QRectF const graph(0.0, 0.0, width(), m_navigation->geometry().top());
+    QPointF const at = drop.hintAt;
+    if (!graph.contains(m_dragNow) || !graph.contains(at) || connectionOverlayCovers(at))
+        return;
+
+    // Anchor the reason to the resolved target, not the moving end of the cable.
+    QRectF const room = graph.adjusted(4, 4, -4, -4);
+    QRectF const path = graphPathRect(), map = visibleNavigatorRect(), lens = magnifierRect();
+    QFontMetrics const metrics(font());
+    QString text = drop.issue.hint;
+    auto locate = [&] {
+        QSizeF const size(metrics.horizontalAdvance(text) + 12.0, metrics.height() + 6.0);
+        return wireTagRect(room, path, map, at, size, lens);
+    };
+    QRectF tag = locate();
+    if (tag.isEmpty()) {
+        // An arbitrary user port name can outgrow the local space. Keep the start of the hint.
+        double const side = std::max(at.x() - room.left(), room.right() - at.x());
+        text = metrics.elidedText(text, Qt::ElideRight, std::max(0, int(side - wireTagGap) - 12));
+        if (text.size() < 4)
+            return;
+        tag = locate();
+        if (tag.isEmpty())
+            return;
+    }
+
+    p.save();
+    p.setFont(font());
+    // The graph widget's stylesheet can alias its Base to the graph background.
+    QPalette const colours = QGuiApplication::palette();
+    p.setPen(colours.color(QPalette::Text));
+    p.setBrush(colours.color(QPalette::Base));
+    p.drawRoundedRect(tag, 3, 3);
+    p.drawText(tag, Qt::AlignCenter | Qt::TextSingleLine, text);
     p.restore();
 }

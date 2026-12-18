@@ -322,6 +322,7 @@ private:
     static constexpr double kNodeHeight = 30.0;
     static constexpr double kGraphPortRadius = 8.0;
     static constexpr double kGraphPortFloor = 6.0;
+    static constexpr double kWireClickDistance = 4.0;
     static constexpr double kMinZoom = 0.01;
     static constexpr double kMaxZoom = 4.0;
 
@@ -467,6 +468,10 @@ private:
         int parent = 0;                    // The source of an existing input connection.
         bool out = false;
     };
+    struct ConnectionIssue {
+        QString detail;
+        QString hint;
+    };
     struct ConnectionDrop {
         enum Action { None, Reject, Connect, Attach, Detach } action = None;
         QPointF tip;                       // widget position where the preview ends
@@ -474,11 +479,12 @@ private:
         bool grow = false;                 // picture drop onto a full multi-input body
         bool replaces = false;             // an input's different existing wire will be replaced
         int parent = -1, child = -1, oldChild = -1;    // transform drop: layer indices
-        QString reason;
+        ConnectionIssue issue;
+        QPointF hintAt;
     };
     bool connectionOverlayCovers(QPointF at) const;
     ConnectionDrop connectionDrop(QPointF at) const;
-    QString connectionError(GraphCable const& cable, bool grow) const;
+    ConnectionIssue connectionError(GraphCable const& cable, bool grow) const;
     void commitPictureCable(GraphCable const& cable, bool grow, int oldIndex);
     void finishConnectionDrag(QPointF at);
     void clearConnectionDrag();
@@ -491,6 +497,7 @@ private:
     QRectF graphPathRect() const;
     ConnectionDrop paintGraphMode(QPainter& p);
     void paintWireReplacement(QPainter& p, QPointF at);
+    void paintWireRejection(QPainter& p, ConnectionDrop const& drop);
     void pickGraphBody(int node, Qt::KeyboardModifiers modifiers);
     void graphPress(QMouseEvent* event);
     void graphMove(QMouseEvent* event);

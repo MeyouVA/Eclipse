@@ -25,9 +25,6 @@
 #include "model/document/Commands.h"
 #include "animation/ui/panels/EffectsPanel.h"
 
-namespace {
-constexpr double wireClickDistance = 4.0;
-}
 
 void NodeView::pickGraphBody(int node, Qt::KeyboardModifiers modifiers)
 {
@@ -132,7 +129,7 @@ void NodeView::graphMove(QMouseEvent* event)
     else if (m_drag == DragGraphNode)
         m_moved = m_moved || (now - m_pressPos).manhattanLength() >= 4.0;
     if (m_drag == DragWire && !m_moved)
-        m_moved = QLineF(m_pressPos, now).length() >= wireClickDistance;
+        m_moved = QLineF(m_pressPos, now).length() >= kWireClickDistance;
     if (m_drag == DragWire && now != m_dragNow && QAccessible::isActive()) {
         bool const replacing = connectionDrop(now).replaces;
         if (replacing && !m_replacementAnnounced) {
@@ -152,7 +149,7 @@ void NodeView::graphRelease(QMouseEvent* event)
 {
     if (m_drag == DragWire || m_drag == DragPeg) {
         QPointF const at = event->position();
-        if (m_drag == DragWire && QLineF(m_pressPos, at).length() < wireClickDistance) {
+        if (m_drag == DragWire && QLineF(m_pressPos, at).length() < kWireClickDistance) {
             int body = 0;
             double const scaledReach = kGraphPortRadius * m_zoom;
             if (!m_moved && scaledReach < kGraphPortFloor
