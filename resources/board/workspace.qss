@@ -15,6 +15,18 @@ QMainWindow#BoardWindow::separator {
     padding: 4px 5px;
 }
 
+/* Keyboard focus uses two bright edges; checked tools keep their accent sides. */
+#BoardDrawingToolbar QToolButton:focus {
+    border: 1px solid palette(text);
+    border-left-color: transparent;
+    border-right-color: transparent;
+}
+
+#BoardDrawingToolbar QToolButton:checked:focus {
+    border-left-color: palette(highlight);
+    border-right-color: palette(highlight);
+}
+
 #BoardStageTitle, #BoardDockTitleLabel, #BoardWindow QDockWidget::title {
     background-color: palette(button);
     border: 1px solid palette(mid);
@@ -80,9 +92,4 @@ QMainWindow#BoardWindow::separator {
 #BoardWindow[boardDark="true"] #BoardCaptionHeading,
 #BoardWindow[boardDark="true"] #BoardLayerHeading {
     background-color: #4b4b4b;
-}
-
-#BoardWindow[boardDark="true"] #BoardDrawingToolbar QToolButton:checked {
-    background-color: #242424;
-    border-color: #252525;
 }
