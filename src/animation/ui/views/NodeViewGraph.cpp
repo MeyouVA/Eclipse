@@ -334,13 +334,7 @@ QRectF NodeView::graphPathRect() const
 
 void NodeView::enterGraphGroup(int id)
 {
-    GraphNode const* const n = m_document->scene().graph.node(id);
-    m_graphGroup = n && n->kind == GraphNode::Group ? id : 0;
-    m_graphNode = 0;
-    m_graphCable = -1;
-    m_graphPicked.clear();
-    updateGroupPicker();
-    resetGraphView();
+    showGroup(id, true);
 }
 
 void NodeView::pickGraphNode(int id)

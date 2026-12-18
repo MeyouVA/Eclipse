@@ -303,6 +303,79 @@ QVector<NodeView::GroupStep> NodeView::groupTrail(bool wired) const
     return trail;
 }
 
+QVector<int> NodeView::groupPathIds(bool wired) const
+{
+    QVector<int> ids;
+    for (auto const& group : groupTrail(wired))
+        ids << group.id;
+    if (ids.isEmpty())
+        ids << 0;
+    return ids;
+}
+
+bool NodeView::parentViewportMatches(ParentViewport const& saved) const
+{
+    return saved.wired == graphMode() && saved.childPath == groupPathIds(saved.wired);
+}
+
+bool NodeView::groupCardReachable(int id, double zoom, QPointF pan) const
+{
+    QRectF const card = nodeRectOf(id);
+    if (card.isEmpty())
+        return false;
+    QPointF const centre = card.center();
+    QPointF const at = toGraph(centre) * zoom + pan;
+    if (!visibleRegion().contains(at.toPoint()) || connectionOverlayCovers(at) || magnifierRect().contains(at))
+        return false;
+    if (graphMode())
+        return graphNodeAt(centre) == id;
+    int const layer = m_document->scene().layerIndex(id);
+    return layer >= 0 && nodeAt(centre) == layer;
+}
+
+void NodeView::drillIntoGroup(int id, bool wired)
+{
+    if (wired != graphMode())
+        return;
+    if (wired) {
+        auto const* node = m_document->scene().graph.node(id);
+        if (!node || node->kind != GraphNode::Group)
+            return;
+    }
+
+    std::optional<ParentViewport> saved;
+    if (groupCardReachable(id, m_zoom, m_pan)) {
+        auto path = groupPathIds(wired);
+        path << id;
+        saved = ParentViewport{std::move(path), m_pan, size(), m_zoom, wired};
+    }
+    showGroup(id, wired);
+    if (saved && parentViewportMatches(*saved))
+        m_parentViewport = std::move(saved);
+}
+
+void NodeView::showGroup(int id, bool wired, ParentViewport const* saved)
+{
+    m_parentViewport.reset();
+    if (wired) {
+        auto const* node = m_document->scene().graph.node(id);
+        m_graphGroup = node && node->kind == GraphNode::Group ? id : 0;
+        m_graphNode = 0;
+        m_graphCable = -1;
+        m_graphPicked.clear();
+    } else {
+        m_groupId = id;
+        m_layerPicked.clear();
+        m_cable = -1;
+    }
+    updateGroupPicker();
+    // Return once to a still-reachable working view; ordinary jumps and changed geometry still fit.
+    if (saved && saved->size == size() && groupCardReachable(saved->childPath.last(), saved->zoom, saved->pan))
+        restoreView(saved->zoom, saved->pan);
+    else
+        onActionResetView();
+}
+
 QString NodeView::groupPathText(QVector<GroupStep> const& trail, bool wired)
 {
     QStringList names;

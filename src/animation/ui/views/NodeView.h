@@ -18,6 +18,7 @@
 #include <QJsonObject>
 #include <algorithm>
 #include <functional>
+#include <optional>
 
 #include "model/scene/NodeGraph.h"
 
@@ -335,6 +336,20 @@ private:
     QRect groupPickerRect(QRectF const& path) const;
     void createGroupPicker();
     void updateGroupPicker();
+    struct ParentViewport {
+        QVector<int> childPath;
+        QPointF pan;
+        QSize size;
+        double zoom;
+        bool wired;
+    };
+    std::optional<ParentViewport> m_parentViewport;
+    QVector<int> groupPathIds(bool wired) const;
+    bool parentViewportMatches(ParentViewport const& saved) const;
+    bool groupCardReachable(int id, double zoom, QPointF pan) const;
+    void enterGroup(int layer, bool rememberParent);
+    void drillIntoGroup(int id, bool wired);
+    void showGroup(int id, bool wired, ParentViewport const* saved = nullptr);
     void showLayerGroup(int id);
     void paintGroupPath(QPainter& painter, QRectF const& path, bool wired);
     struct FindMatch { int row; int key; QString name; };

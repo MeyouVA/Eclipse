@@ -21,6 +21,9 @@ NodeView::NodeView(Document* document, QWidget* parent) : QWidget(parent), m_doc
     setFocusPolicy(Qt::ClickFocus);
     setMouseTracking(false);
     setAcceptDrops(true);       // from the Node Library
+    auto const forgetParent = [this] { m_parentViewport.reset(); };
+    connect(m_document, &Document::resetDone, this, forgetParent);
+    connect(m_document, &Document::levelChanged, this, forgetParent);
     connect(m_document, &Document::changed, this, [this] {
         dismissNodeTooltip();
         m_thumbCache.clear();
@@ -41,6 +44,8 @@ NodeView::NodeView(Document* document, QWidget* parent) : QWidget(parent), m_doc
             m_graphNode = 0;
         m_graphPicked.removeIf([&](int id) { auto const* node = g.node(id); return !node || node->group != m_graphGroup; });
         m_layerPicked.removeIf([&](int id) { return m_document->scene().layerIndex(id) < 0; });
+        if (m_parentViewport && !parentViewportMatches(*m_parentViewport))
+            m_parentViewport.reset();
         updateGroupPicker();
         update();
     });
@@ -106,7 +111,10 @@ int NodeView::revealNextMatch(QVector<FindMatch> const& matches)
         for (int up = scene.parentIndex(layer), guard = 0; up >= 0 && guard < 256 && group < 0; up = scene.parentIndex(up))
             if (scene.layers[up].kind == Layer::Group)
                 group = up;
-        m_groupId = group < 0 ? 0 : scene.layers[group].id;
+        int const level = group < 0 ? 0 : scene.layers[group].id;
+        if (level != m_groupId)
+            m_parentViewport.reset();
+        m_groupId = level;
         updateGroupPicker();
         m_layerPicked = {match.key};
         frameSearchResult(nodeRect(layer));
@@ -149,6 +157,7 @@ void NodeView::setCurrentCell(int layer, int frame)
         if (layer >= 0 && layer < scene.layers.size() && !m_layerPicked.contains(scene.layers[layer].id))
             m_layerPicked = {scene.layers[layer].id};
         if (!graphMode() && layer >= 0 && layer < scene.layers.size() && layer != enteredGroup() && !nodeShown(layer)) {
+            m_parentViewport.reset();
             int group = -1;
             for (int up = scene.parentIndex(layer), guard = 0; up >= 0 && guard < 256 && group < 0; up = scene.parentIndex(up), ++guard)
                 if (scene.layers[up].kind == Layer::Group)
@@ -183,39 +192,51 @@ bool NodeView::nodeShown(int layer) const
 
 void NodeView::enterGroup(int layer)
 {
+    enterGroup(layer, false);
+}
+
+void NodeView::enterGroup(int layer, bool rememberParent)
+{
     Scene const& scene = m_document->scene();
     if (layer < 0 || layer >= scene.layers.size() || scene.layers[layer].kind != Layer::Group)
         return;
-    showLayerGroup(scene.layers[layer].id);
+    int const id = scene.layers[layer].id;
+    if (rememberParent)
+        drillIntoGroup(id, false);
+    else
+        showLayerGroup(id);
 }
 
 void NodeView::showLayerGroup(int id)
 {
-    m_groupId = id;
-    m_layerPicked.clear();
-    m_cable = -1;
-    updateGroupPicker();
-    onActionResetView();
+    showGroup(id, false);
 }
 
 void NodeView::leaveGroup()
 {
-    if (graphMode()) {
-        GraphNode const* const node = m_document->scene().graph.node(m_graphGroup);
-        enterGraphGroup(node ? node->group : 0);
-        return;
+    auto const& scene = m_document->scene();
+    bool const wired = graphMode();
+    int parent = 0;
+    if (wired) {
+        if (auto const* node = scene.graph.node(m_graphGroup))
+            parent = node->group;
+    } else {
+        int const inside = enteredGroup();
+        if (inside < 0) {
+            m_groupId = 0;
+            m_parentViewport.reset();
+            return;
+        }
+        for (int up = scene.parentIndex(inside), guard = 0; up >= 0 && guard < 256; up = scene.parentIndex(up), ++guard)
+            if (scene.layers[up].kind == Layer::Group) {
+                parent = scene.layers[up].id;
+                break;
+            }
     }
-    Scene const& scene = m_document->scene();
-    int const inside = enteredGroup();
-    if (inside < 0) {
-        m_groupId = 0;
-        return;
-    }
-    int group = -1;
-    for (int up = scene.parentIndex(inside), guard = 0; up >= 0 && guard < 256 && group < 0; up = scene.parentIndex(up), ++guard)
-        if (scene.layers[up].kind == Layer::Group)
-            group = up;
-    showLayerGroup(group >= 0 ? scene.layers[group].id : 0);
+    auto saved = std::move(m_parentViewport);
+    if (saved && (!parentViewportMatches(*saved) || saved->childPath[saved->childPath.size() - 2] != parent))
+        saved.reset();
+    showGroup(parent, wired, saved ? &*saved : nullptr);
 }
 
 void NodeView::onActionEnterGroup()
@@ -223,9 +244,9 @@ void NodeView::onActionEnterGroup()
     if (graphMode()) {
         GraphNode const* const node = m_document->scene().graph.node(m_graphNode);
         if (node && node->kind == GraphNode::Group)
-            enterGraphGroup(node->id);
+            drillIntoGroup(node->id, true);
     } else {
-        enterGroup(m_layer);
+        enterGroup(m_layer, true);
     }
 }
 

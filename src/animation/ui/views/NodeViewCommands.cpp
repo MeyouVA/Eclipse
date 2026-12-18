@@ -424,6 +424,7 @@ void NodeView::selectLayers(QVector<int> const& layers)
     // The level the first of them is on.
     int const first = layers.first();
     if (!nodeShown(first)) {
+        m_parentViewport.reset();
         int group = -1;
         for (int up = scene.parentIndex(first), guard = 0; up >= 0 && guard < 256 && group < 0; up = scene.parentIndex(up), ++guard)
             if (scene.layers[up].kind == Layer::Group)
@@ -732,6 +733,7 @@ void NodeView::onActionMoveToParentGroup()
         if (int const l = m_document->scene().layerIndex(id); l >= 0)
             m_document->setParent(l, target >= 0 ? m_document->scene().layerIndex(scene.layers[target].id) : -1);
     m_document->endMacro();
+    m_parentViewport.reset();
     leaveGroup();
     QVector<int> moved;
     for (int id : std::as_const(ids))
@@ -1186,7 +1188,7 @@ void NodeView::onActionEditor()
             emit editRequested(l);
         break;
     case GraphNode::Group:
-        enterGraphGroup(n->id);
+        drillIntoGroup(n->id, true);
         break;
     case GraphNode::Waypoint:
         onActionRenameWaypoint();

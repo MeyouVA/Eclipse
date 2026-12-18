@@ -42,6 +42,7 @@ void NodeView::restoreViewState(QJsonObject const& state)
 {
     if (state.isEmpty())
         return;
+    m_parentViewport.reset();
     int const group = state["group"].toInt();
     int const groupIndex = m_document->scene().layerIndex(group);
     m_groupId = groupIndex >= 0 && m_document->scene().layers[groupIndex].kind == Layer::Group ? group : 0;

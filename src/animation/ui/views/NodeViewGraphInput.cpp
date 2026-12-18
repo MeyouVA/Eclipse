@@ -56,9 +56,7 @@ void NodeView::graphPress(QMouseEvent* event)
     if (event->button() != Qt::LeftButton)
         return;
     if (graphPathRect().contains(m_pressPos)) {
-        // Out one level.
-        GraphNode const* const n = m_document->scene().graph.node(m_graphGroup);
-        enterGraphGroup(n ? n->group : 0);
+        leaveGroup();
         return;
     }
     NodeGraph const& g = m_document->scene().graph;
@@ -218,7 +216,7 @@ void NodeView::graphDoubleClick(QMouseEvent* event)
         return;
     }
     if (n->kind == GraphNode::Group) {
-        enterGraphGroup(hit);
+        drillIntoGroup(hit, true);
     } else if (n->kind == GraphNode::EffectNode) {
         editGraphNode(hit);
     } else if (n->kind == GraphNode::LayerNode) {
@@ -311,7 +309,7 @@ void NodeView::graphContextMenu(QPoint globalPos, QPointF widgetPos)
         if (n->kind == GraphNode::Group) {
             connect(menu.addAction(tr("Add Output Port")), &QAction::triggered, this, [this, hit] { changeGraphPorts(hit, true, 1); });
             connect(menu.addAction(tr("Remove Output Port")), &QAction::triggered, this, [this, hit] { changeGraphPorts(hit, true, -1); });
-            connect(menu.addAction(tr("Enter Group")), &QAction::triggered, this, [this, hit] { enterGraphGroup(hit); });
+            connect(menu.addAction(tr("Enter Group")), &QAction::triggered, this, [this, hit] { drillIntoGroup(hit, true); });
         }
         if (n->kind == GraphNode::EffectNode)
             connect(menu.addAction(tr("Edit Effect...")), &QAction::triggered, this, [this, hit] { editGraphNode(hit); });
@@ -363,10 +361,7 @@ void NodeView::graphContextMenu(QPoint globalPos, QPointF widgetPos)
     }
     menu.addSeparator();
     if (m_graphGroup)
-        connect(menu.addAction(tr("Exit Group")), &QAction::triggered, this, [this] {
-            GraphNode const* const at = m_document->scene().graph.node(m_graphGroup);
-            enterGraphGroup(at ? at->group : 0);
-        });
+        connect(menu.addAction(tr("Exit Group")), &QAction::triggered, this, &NodeView::leaveGroup);
     connect(menu.addAction(tr("Reset View")), &QAction::triggered, this, [this] { resetGraphView(); });
     addNavigationMenu(menu);
     connect(menu.addAction(tr("Stack the Layers Again")), &QAction::triggered, this, &NodeView::onActionStackLayers);
