@@ -165,12 +165,6 @@ void MainWindow::onActionManageVersions()
     dialog.exec();
 }
 
-void MainWindow::onActionMarkCurrentFrame()
-{
-    int const f = frame();
-    m_document->addMarker(f, 1, tr("Frame %1").arg(f + 1), QColor(240, 200, 60));
-}
-
 QStringList MainWindow::backupFiles() const
 {
     // The copies kept beside the scene: name.ecl~ (as it was before the last save) and name_backup_<date>.ecl (Backup Scene).

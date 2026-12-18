@@ -89,11 +89,13 @@ QString markerSpan(int frame, int length)
     return MainWindow::tr("frames %1\u2013%2").arg(first).arg(qint64(frame) + length);
 }
 
-bool confirmMarkerReplacement(MainWindow* window, Scene::Marker const& marker, QVector<Scene::Marker> const& existing)
+bool confirmMarkerReplacement(MainWindow* window, Scene::Marker const& marker, QVector<Scene::Marker> const& existing,
+                              bool keepIdentical = false)
 {
     constexpr int maxListed = 4;
     QStringList affected;
     int count = 0;
+    bool identical = false;
     int const end = marker.frame + marker.length;
     for (Scene::Marker const& other : existing) {
         // The add command removes the whole existing marker for any shared frame.
@@ -101,6 +103,8 @@ bool confirmMarkerReplacement(MainWindow* window, Scene::Marker const& marker, Q
             continue;
         if (++count > maxListed)
             continue;
+        if (count == 1 && keepIdentical)
+            identical = other == marker;
         QString const name = other.name.simplified();
         QString const label = name.isEmpty() ? MainWindow::tr("Unnamed Scene Marker")
             : window->fontMetrics().elidedText(name, Qt::ElideRight, 240);
@@ -108,6 +112,9 @@ bool confirmMarkerReplacement(MainWindow* window, Scene::Marker const& marker, Q
     }
     if (count == 0)
         return true;
+    // An exact repeat is a no-op only if no other affected marker would be removed.
+    if (count == 1 && identical)
+        return false;
     if (count > maxListed)
         affected << MainWindow::tr("and %1 more").arg(count - maxListed);
 
@@ -435,6 +442,23 @@ void MainWindow::onActionCreateSceneMarker()
     if (!marker.note.isEmpty())
         m_document->setMarkerNote(at, marker.note);
     m_document->endMacro();
+}
+
+void MainWindow::onActionMarkCurrentFrame()
+{
+    Scene const& scene = m_document->scene();
+    int const current = frame();
+    if (current < 0 || current >= scene.frameCount())
+        return;
+    Scene::Marker const marker{current, 1, tr("Frame %1").arg(current + 1), QColor(240, 200, 60), {}};
+    MarkerDialogTarget target(m_document, true);
+    if (!confirmMarkerReplacement(this, marker, scene.markers, true))
+        return;
+    if (target.changed() || frame() != current || current >= scene.frameCount()) {
+        statusBar()->showMessage(tr("The scene or current frame changed. Try marking the frame again."), 4000);
+        return;
+    }
+    m_document->addMarker(marker.frame, marker.length, marker.name, marker.color);
 }
 
 void MainWindow::onActionEditSceneMarker()
