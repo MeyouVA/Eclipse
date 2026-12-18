@@ -488,9 +488,9 @@ private:
         if (m_preview)
             m_compact->setText(MainWindow::tr("Preset Preview"));
         else if (buttonWidth - m_compactChrome >= metrics.horizontalAdvance(current))
-            m_compact->setText(current);
+            m_compact->setText(QString(current).replace(u'&', QStringLiteral("&&")));
         else if (buttonWidth > m_compactMinimum + 20)
-            m_compact->setText(metrics.elidedText(current, Qt::ElideRight, buttonWidth - m_compactChrome));
+            m_compact->setText(metrics.elidedText(current, Qt::ElideRight, buttonWidth - m_compactChrome).replace(u'&', QStringLiteral("&&")));
         else
             m_compact->setText(MainWindow::tr("Workspace"));
     }
@@ -603,7 +603,7 @@ void MainWindow::createToolbars()
                     compact->insertAction(compact->actions().value(0), a);
                     break;
                 }
-        compact->insertSection(compact->actions().value(0), tr("Workspace: %1").arg(m_workspace));
+        compact->insertSection(compact->actions().value(0), tr("Workspace: %1").arg(QString(m_workspace).replace(u'&', QStringLiteral("&&"))));
         compact->addSeparator();
         compact->addMenu(panels);
         if (find)

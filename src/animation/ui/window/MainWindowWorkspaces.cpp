@@ -938,7 +938,7 @@ void MainWindow::onShowWorkspaces(QMenu* menu)
 {
     menu->clear();
     for (QString const& name : workspaces()) {
-        QAction* const a = menu->addAction(name);
+        QAction* const a = menu->addAction(QString(name).replace(u'&', QStringLiteral("&&")));
         a->setCheckable(true);
         a->setChecked(name == m_workspace);
         connect(a, &QAction::triggered, this, [this, name] { switchWorkspace(name); });
