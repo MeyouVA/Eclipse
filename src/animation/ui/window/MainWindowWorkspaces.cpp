@@ -210,8 +210,8 @@ void MainWindow::onActionSaveWorkspace()
     saveWorkspaceExtras(m_workspace, false);
     markWorkspaceClean();
     m_explicitWorkspaceSnapshot.reset();
-    if (std::any_of(m_splitLengthsBeforeFold.cbegin(), m_splitLengthsBeforeFold.cend(),
-                    [](QList<int> const& lengths) { return !lengths.isEmpty(); }))
+    if (!m_folds.isEmpty() || std::any_of(m_splitLengthsBeforeFold.cbegin(), m_splitLengthsBeforeFold.cend(),
+                                         [](QList<int> const& lengths) { return !lengths.isEmpty(); }))
         m_explicitWorkspaceSnapshot = std::make_unique<ExplicitWorkspaceSnapshot>(
             ExplicitWorkspaceSnapshot{m_workspace, layout, liveWorkspaceFingerprint()});
     statusBar()->showMessage(tr("Workspace %1 saved.").arg(m_workspace), 4000);

@@ -563,6 +563,14 @@ void MainWindow::expandFoldedSides(bool keepSideSplits)
         for (QDockWidget* const d : fold.front)
             if (m_docks.contains(d) && !d->isFloating())
                 d->raise();
+        if (keepSideSplits && fold.size > 0 && fold.anchorSize > 0) {
+            QDockWidget* const panel = fold.front.value(0);
+            // An explicit snapshot keeps the split's recorded proportions as well as its tabs.
+            if (m_docks.contains(panel) && m_docks.contains(fold.anchor)
+                && !panel->isFloating() && !fold.anchor->isFloating()
+                && dockWidgetArea(panel) != Qt::NoDockWidgetArea && dockWidgetArea(panel) == dockWidgetArea(fold.anchor))
+                restoreSideSplit(*this, {panel, fold.anchor}, {fold.size, fold.anchorSize}, fold.stacked);
+        }
     }
     placeCollapseArrows();
 }
