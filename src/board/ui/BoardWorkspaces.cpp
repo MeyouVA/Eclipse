@@ -1,5 +1,7 @@
 #include "board/ui/BoardWindow.h"
+#include "board/ui/BoardCameraCanvas.h"
 #include "board/ui/BoardCaptions.h"
+#include "board/ui/BoardPlayback.h"
 #include "board/ui/BoardStage.h"
 #include "board/ui/BoardThumbnails.h"
 #include "board/ui/BoardTimeline.h"
@@ -7,16 +9,19 @@
 #include "actions/theme/AppSettings.h"
 
 #include <QAction>
+#include <QApplication>
 #include <QDockWidget>
 #include <QFontMetrics>
 #include <QLayout>
 #include <QMenu>
+#include <QPlainTextEdit>
 #include <QScopeGuard>
 #include <QScreen>
 #include <QStatusBar>
 #include <QStyle>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QTextDocument>
 #include <QTimer>
 #include <QToolBar>
 #include <QToolButton>
@@ -325,8 +330,49 @@ void BoardWindow::restoreDefaultLayout()
 void BoardWindow::toggleWorkspacePreview()
 {
     if (m_workspacePreview) {
-        if (restoreWorkspacePreview())
-            statusBar()->showMessage(tr("Your workspace layout is restored."), 4000);
+        auto* const canvas = m_stage->canvas();
+        auto const panel = m_selected;
+        QString const project = m_document.path();
+        auto* const popup = QApplication::activePopupWidget();
+        auto const* menu = qobject_cast<QMenu*>(popup);
+        bool const ownMenu = !popup || (menu && menu->actions().contains(m_actions->action(QStringLiteral("BoardPreviewPresetDefaults"))));
+        QPointer<QPlainTextEdit> editor;
+        int layer = -1;
+        int revision = -1;
+        QList<QPointer<QDockWidget>> restoredFloats;
+        if (ownMenu && QApplication::activeWindow() == this && !QApplication::activeModalWidget()
+            && !m_playback->playing() && !m_workspacePreview->stageHidden && m_workspacePreview->projectPath == project) {
+            auto* const current = canvas->textEntryEditor();
+            if (current && current->hasFocus() && current->window() == this)
+                layer = m_stage->textLayerForPanel(panel.first, panel.second);
+            if (layer >= 0) {
+                editor = current;
+                revision = current->document()->revision();
+                for (auto* dock : {m_thumbnailDock, m_layerDock, m_objectsDock, m_captionDock, m_timelineDock})
+                    if (!dock->isFloating())
+                        restoredFloats << dock;
+            }
+        }
+        if (!restoreWorkspacePreview())
+            return;
+        statusBar()->showMessage(tr("Your workspace layout is restored."), 4000);
+        restoredFloats.removeIf([](auto const& dock) { return !dock || !dock->isFloating(); });
+        if (editor && !restoredFloats.isEmpty()) {
+            // Only take focus back from a dock this restore just floated,
+            // once the command's popup and Qt's activation have unwound.
+            QTimer::singleShot(0, this, [this, editor, revision, project, panel, layer, restoredFloats] {
+                auto* const active = qobject_cast<QDockWidget*>(QApplication::activeWindow());
+                if (!active || active->parentWidget() != this || !active->isFloating() || !restoredFloats.contains(active)
+                    || QApplication::activePopupWidget() || QApplication::activeModalWidget()
+                    || m_workspacePreview || m_playback->playing() || m_document.path() != project || m_selected != panel
+                    || !editor || editor != m_stage->canvas()->textEntryEditor() || !editor->isVisible() || !editor->isEnabled()
+                    || editor->window() != this || editor->document()->revision() != revision
+                    || m_stage->textLayerForPanel(panel.first, panel.second) != layer)
+                    return;
+                activateWindow();
+                editor->setFocus(Qt::OtherFocusReason);
+            });
+        }
         return;
     }
     m_workspacePreview = WorkspacePreview{
