@@ -113,6 +113,10 @@ void MainWindow::onActionGotoFrameMark(QString const& which)
 
 void MainWindow::onActionEnableLayers(QString const& how)
 {
+    if (how == QLatin1String("clearSolo")) {
+        m_document->clearSolo();
+        return;
+    }
     // Enable Layers / Disable Layers: the selected ones, whatever they were.
     bool const on = how == QLatin1String("enable");
     QVector<int> layers = m_timeline->selectedLayers();

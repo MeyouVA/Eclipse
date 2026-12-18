@@ -1377,6 +1377,7 @@
    <item id="DisableAllOthers" icon="timeline/disableothers" text="Disable All Others" responder="window" slot="onActionDisableAllOthers()"/>
    <item id="ToggleSolo" icon="timeline/solo" text="Solo On/Off" shortcut="shortcut.toggleSolo" responder="window" slot="onActionToggleSolo()"/>
    <item id="SoloMode" icon="timeline/solo" text="Solo Mode" checkable="true" checked="true" shortcut="shortcut.soloMode" responder="window" slot="onActionSoloMode()"/>
+   <item id="ClearAllSoloMarks" icon="timeline/solo" text="Clear All Solo Marks" responder="window" slot="onActionEnableLayers(QString)" itemParameter="clearSolo" tooltip="Clear Solo marks on every layer without changing Solo Mode or enabling hidden layers."/>
    <separator/>
    <item id="EnableLayers" icon="timeline/enable" text="Enable Layers" shortcut="shortcut.enableLayers" responder="window" slot="onActionEnableLayers(QString)" itemParameter="enable"/>
    <item id="DisableLayers" icon="timeline/disableothers" text="Disable Layers" shortcut="shortcut.disableLayers" responder="window" slot="onActionEnableLayers(QString)" itemParameter="disable"/>

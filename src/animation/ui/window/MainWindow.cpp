@@ -230,6 +230,14 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     connect(m_timeline, &Timeline::currentCellChanged, this, &MainWindow::updateActionStates);
     connect(m_timeline, &Timeline::selectionChanged, this, &MainWindow::updateActionStates);
     connect(m_document, &Document::changed, this, &MainWindow::updateActionStates);
+    if (QAction* const clearSolo = m_actions->action(QStringLiteral("ClearAllSoloMarks"))) {
+        auto const refresh = [this, clearSolo] {
+            auto const& layers = m_document->scene().layers;
+            clearSolo->setEnabled(std::any_of(layers.cbegin(), layers.cend(), [](Layer const& layer) { return layer.solo; }));
+        };
+        connect(m_document, &Document::changed, clearSolo, refresh);
+        refresh();
+    }
     // Another scene in hand (a symbol gone into or out of, by undo as well): nothing of the old one stays picked.
     connect(m_document, &Document::levelChanged, this, [this] {
         if (m_playTimer.isActive())
