@@ -1,6 +1,7 @@
 #include "board/model/BoardDocument.h"
 #include "board/model/BoardArchive.h"
 #include "board/model/BoardPackCache.h"
+#include "board/model/BoardProjectFolder.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -79,6 +80,50 @@ BoardDocument::PackedCopyResult BoardDocument::saveAsPacked(QString const& path,
     // Do not close the source first. Only a verified open resets the live document;
     // the destination lock also prevents another editor swapping the archive meanwhile.
     return openPackLocked(canonical, false, std::move(lock), error) ? PackedCopyResult::Opened : PackedCopyResult::Written;
+}
+
+bool BoardDocument::commitPackWithDraft(CopyDraft const& draft, QString* detail)
+{
+    if (detail)
+        detail->clear();
+    auto const cache = BoardPackCache::forProject(m_path);
+    if (m_pack.isEmpty() || !m_packLock || !m_packLock->isLocked() || !m_projectLock || !m_projectLock->isLocked()
+        || cache.pack.compare(m_pack, Qt::CaseInsensitive) != 0) {
+        if (detail)
+            *detail = tr("The original packed project or its working cache is no longer available.");
+        return false;
+    }
+    auto prepared = prepareCopy(draft, detail);
+    if (!prepared)
+        return false;
+    auto const bytes = prepared->project.toBytes(detail);
+    if (bytes.isEmpty())
+        return false;
+
+    // Keep the old cache manifest and recovery until the archive is published.
+    // The cache's save lock covers its staged manifest and both publications.
+    bool archiveWritten = false;
+    if (!BoardProjectFolder::save(cache.projectFile, bytes, detail, {}, [&] {
+            archiveWritten = BoardArchive::pack(prepared->project, cache.projectFile, cache.pack, detail);
+            return archiveWritten;
+        })) {
+        if (archiveWritten && detail)
+            *detail = tr("The packed file was updated, but the working cache could not be saved. The Stage draft is still open.\n%1")
+                .arg(*detail);
+        return false;
+    }
+
+    if (!BoardPackCache::setCommitted(cache.projectFile, true) && detail)
+        *detail = tr("The packed file and working copy were saved, but the cache could not record that they are in sync.");
+    clearRecovery();
+    m_legacy = false;
+    m_project.view = draft.view;
+    if (prepared->artworkStep)
+        apply(std::move(*prepared->artworkStep), prepared->artworkLabel);
+    if (draft.metadata)
+        apply(std::move(prepared->project), prepared->metadataLabel);
+    m_undo.setClean();
+    return true;
 }
 
 bool BoardDocument::isPackCommitted() const

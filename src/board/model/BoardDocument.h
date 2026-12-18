@@ -43,6 +43,8 @@ public:
         std::optional<PanelEdit> metadata;
     };
     bool saveAs(QString const& path, QString* error = nullptr, CopyDraft const* draft = nullptr);
+    // True means both data files were written; detail can still report a cache-marker warning.
+    bool commitPackWithDraft(CopyDraft const& draft, QString* detail);
     enum class PackedCopyResult { Failed, Written, Opened };
     PackedCopyResult saveAsPacked(QString const& path, CopyDraft const& draft, QString* error = nullptr);
     bool hasRecovery() const;

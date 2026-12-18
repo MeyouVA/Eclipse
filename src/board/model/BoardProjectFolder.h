@@ -5,6 +5,7 @@
 #include <QSet>
 #include <QJsonObject>
 #include <QRegularExpression>
+#include <functional>
 
 namespace BoardProjectFolder {
 inline constexpr qsizetype maxProjectBytes = 128 * 1024 * 1024;
@@ -12,7 +13,8 @@ inline constexpr char saveLockName[] = ".eclipse-board-save.lock";
 inline constexpr char copyLockName[] = ".eclipse-board-copy.lock";
 QRegularExpression const& drawingAssetPattern();
 QRegularExpression const& pictureAssetPattern();
-bool save(QString const& path, QByteArray const& embedded, QString* error, QString const& assetRoot = {});
+bool save(QString const& path, QByteArray const& embedded, QString* error, QString const& assetRoot = {},
+          std::function<bool()> const& publishBeforeManifest = {});
 bool assemble(QString const& path, QJsonObject& manifest, QString* error);
 bool referencedArtwork(QJsonObject const& manifest, QSet<QString>& used);
 bool matchesDigest(QFileInfo const& info, QString const& digest);

@@ -42,18 +42,20 @@ QString numberedCopyPath(QString const& path, QString const& projectName)
 
 void BoardWindow::saveProjectAs()
 {
-    saveCopyWithDraft(CopyDestination::Standard);
+    saveWithStageDraft(DraftSaveDestination::StandardCopy);
 }
 
-void BoardWindow::saveCopyWithDraft(CopyDestination destination)
+void BoardWindow::saveWithStageDraft(DraftSaveDestination destination)
 {
-    bool const numbered = destination == CopyDestination::Numbered;
+    bool const numbered = destination == DraftSaveDestination::NumberedCopy;
+    bool const currentPack = destination == DraftSaveDestination::CurrentPack;
     QString const sourcePath = m_document.path();
     if (sourcePath.isEmpty())
         return;
     auto* const canvas = m_stage->canvas();
     if (canvas->textEntryComposing()) {
-        statusBar()->showMessage(tr("Finish composing the Stage text, then save the copy."), 4500);
+        statusBar()->showMessage(currentPack ? tr("Finish composing the Stage text, then save and pack.")
+            : tr("Finish composing the Stage text, then save the copy."), 4500);
         return;
     }
 
@@ -89,8 +91,10 @@ void BoardWindow::saveCopyWithDraft(CopyDestination destination)
         if (sourcePath == m_document.path() && sourcePack == m_document.packPath() && sameDraft
             && !canvas->textEntryComposing() && (!numbered || canSaveNewVersion()))
             return true;
-        statusBar()->showMessage(numbered ? tr("The project or draft changed. No numbered version was saved.")
-            : tr("The project or draft changed while choosing a location. No copy was saved."), 4500);
+        QString const message = currentPack ? tr("The project or draft changed. The packed file was not saved.")
+            : numbered ? tr("The project or draft changed. No numbered version was saved.")
+            : tr("The project or draft changed while choosing a location. No copy was saved.");
+        statusBar()->showMessage(message, 4500);
         return false;
     };
     auto prepareDraft = [&]() -> std::optional<BoardDocument::CopyDraft> {
@@ -116,7 +120,29 @@ void BoardWindow::saveCopyWithDraft(CopyDestination destination)
     }
 
     m_playback->stop();
-    bool const packedOnly = destination == CopyDestination::Packed;
+    if (currentPack) {
+        if (!canCopy())
+            return;
+        auto const draft = prepareDraft();
+        if (!draft)
+            return;
+        QString detail;
+        if (!m_document.commitPackWithDraft(*draft, &detail)) {
+            QMessageBox::warning(this, tr("Save and Pack"), detail);
+            return;
+        }
+        copied = true;
+        if (copyText.matches(canvas->textEntryEditor()))
+            canvas->discardTextEntry();
+        updateProjectState();
+        if (!detail.isEmpty())
+            QMessageBox::warning(this, tr("Save and Pack"), detail);
+        else
+            statusBar()->showMessage(tr("Packed into %1").arg(QDir::toNativeSeparators(sourcePack)), 6000);
+        return;
+    }
+
+    bool const packedOnly = destination == DraftSaveDestination::PackedCopy;
     QString const title = packedOnly ? tr("Save as Packed Project") : tr("Save Storyboard As");
     std::optional<QFileDialog> picker;
     if (!numbered) {
@@ -214,7 +240,7 @@ void BoardWindow::saveNewVersion()
         statusBar()->showMessage(numberedVersionHint(), 5500);
         return;
     }
-    saveCopyWithDraft(CopyDestination::Numbered);
+    saveWithStageDraft(DraftSaveDestination::NumberedCopy);
 }
 
 bool BoardWindow::saveProjectCopy(QString const& path, BoardDocument::CopyDraft const* draft)

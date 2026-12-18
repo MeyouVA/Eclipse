@@ -11,6 +11,7 @@
 #include <QLockFile>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QScopeGuard>
 #include <QSet>
 
 namespace {
@@ -39,17 +40,35 @@ QString digest(QByteArray const& bytes)
     return QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
 }
 
-bool writeFile(QString const& path, QByteArray const& bytes, QString* error)
+bool writeFile(QString const& path, QByteArray const& bytes, QString* error,
+               std::function<bool()> const& publishBeforeCommit = {})
 {
     QSaveFile file(path);
-    if (file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.commit())
-        return true;
+    if (file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size()) {
+        if (publishBeforeCommit && !publishBeforeCommit())
+            return false;
+        if (file.commit())
+            return true;
+    }
     return fail(error, tr("Could not write “%1”: %2").arg(QDir::toNativeSeparators(path), file.errorString()));
 }
 
 class Assets {
 public:
-    explicit Assets(QDir root, QString* error) : m_root(std::move(root)), m_error(error) {}
+    explicit Assets(QDir root, QString* error, bool trackNewFiles = false)
+        : m_root(std::move(root)), m_error(error), m_trackNewFiles(trackNewFiles) {}
+
+    void removeNewFiles() const
+    {
+        if (m_created.isEmpty() || !localFolder(QFileInfo(m_root.filePath(QStringLiteral("elements")))))
+            return;
+        for (auto const& relative : m_created) {
+            QFileInfo const info(m_root.filePath(relative));
+            if (localFolder(QFileInfo(info.absolutePath()))
+                && BoardProjectFolder::matchesDigest(info, info.completeBaseName()))
+                QFile::remove(info.absoluteFilePath());
+        }
+    }
 
     QString put(QString const& directory, QString const& suffix, QByteArray const& bytes)
     {
@@ -64,8 +83,11 @@ public:
                 fail(m_error, tr("A project asset conflicts with “%1”.").arg(relative));
                 return {};
             }
-        } else if (!writeFile(path, bytes, m_error)) {
-            return {};
+        } else {
+            if (!writeFile(path, bytes, m_error))
+                return {};
+            if (m_trackNewFiles)
+                m_created.append(relative);
         }
         m_written.insert(relative);
         return relative;
@@ -101,6 +123,8 @@ public:
 private:
     QDir m_root;
     QString* m_error;
+    bool m_trackNewFiles;
+    QStringList m_created;
     QSet<QString> m_written;
     QHash<QString, QByteArray> m_read;
     qsizetype m_readRemaining = BoardProjectFolder::maxProjectBytes;
@@ -159,7 +183,8 @@ QRegularExpression const& BoardProjectFolder::pictureAssetPattern()
     return pattern;
 }
 
-bool BoardProjectFolder::save(QString const& path, QByteArray const& embedded, QString* error, QString const& assetRoot)
+bool BoardProjectFolder::save(QString const& path, QByteArray const& embedded, QString* error, QString const& assetRoot,
+                              std::function<bool()> const& publishBeforeManifest)
 {
     QDir const root = assetRoot.isEmpty() ? QFileInfo(path).absoluteDir() : QDir(assetRoot);
     QLockFile lock(root.filePath(QLatin1String(saveLockName)));
@@ -176,7 +201,8 @@ bool BoardProjectFolder::save(QString const& path, QByteArray const& embedded, Q
     }
 
     auto manifest = QJsonDocument::fromJson(embedded).object();
-    Assets assets(root, error);
+    Assets assets(root, error, bool(publishBeforeManifest));
+    auto removeUnpublished = qScopeGuard([&] { assets.removeNewFiles(); });
     qsizetype budget = maxProjectBytes;
     auto const pictures = manifest.value("images").toObject();
     QJsonObject externalPictures;
@@ -224,7 +250,10 @@ bool BoardProjectFolder::save(QString const& path, QByteArray const& embedded, Q
     auto const manifestBytes = QJsonDocument(manifest).toJson(QJsonDocument::Compact);
     if (manifestBytes.size() > maxProjectBytes)
         return fail(error, tr("The project manifest exceeds the size limit."));
-    return writeFile(path, manifestBytes, error);
+    if (!writeFile(path, manifestBytes, error, publishBeforeManifest))
+        return false;
+    removeUnpublished.dismiss();
+    return true;
 }
 
 bool BoardProjectFolder::assemble(QString const& path, QJsonObject& manifest, QString* error)

@@ -1,5 +1,7 @@
 #include "board/ui/BoardWindow.h"
 #include "board/model/BoardArchive.h"
+#include "board/ui/BoardCameraCanvas.h"
+#include "board/ui/BoardStage.h"
 #include "board/ui/BoardPlayback.h"
 #include "actions/theme/AppSettings.h"
 
@@ -16,9 +18,16 @@ void BoardWindow::archiveProject(QString const& operation)
     if (current.isEmpty())
         return;
     bool const backup = operation == QLatin1String("backup");
-    if (!backup && m_document.packPath().isEmpty()) {
-        saveCopyWithDraft(CopyDestination::Packed);
-        return;
+    if (!backup) {
+        if (m_document.packPath().isEmpty()) {
+            saveWithStageDraft(DraftSaveDestination::PackedCopy);
+            return;
+        }
+        auto const* canvas = m_stage->canvas();
+        if (canvas->hasTextEntryDraft() || canvas->textEntryComposing()) {
+            saveWithStageDraft(DraftSaveDestination::CurrentPack);
+            return;
+        }
     }
 
     m_playback->stop();
