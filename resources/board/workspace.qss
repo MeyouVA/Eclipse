@@ -32,6 +32,19 @@ QMainWindow#BoardWindow::separator {
     border-color: palette(highlighted-text);
 }
 
+#BoardTransportToolbar QToolButton[workspaceOverflow="true"] {
+    padding: 0;
+}
+
+#BoardTransportToolbar QToolButton[workspaceOverflow="true"][presetPreview="true"]:enabled {
+    background-color: palette(highlight);
+    color: palette(highlighted-text);
+}
+
+#BoardTransportToolbar QToolButton[workspaceOverflow="true"][presetPreview="true"]:focus {
+    border-color: palette(highlighted-text);
+}
+
 #BoardDrawingToolbar QToolButton {
     padding: 4px 5px;
 }

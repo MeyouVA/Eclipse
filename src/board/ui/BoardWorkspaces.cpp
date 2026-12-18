@@ -27,6 +27,18 @@ QStringList const workspaceIds{QStringLiteral("horizontal"), QStringLiteral("ove
                                QStringLiteral("drawing"), QStringLiteral("timeline")};
 
 QString workspaceKey(QString const& name) { return QStringLiteral("presets/") + name; }
+
+QToolButton* overflowButton(QToolBar* toolbar)
+{
+    if (!toolbar)
+        return nullptr;
+    // The native overflow button is the one direct button not supplied by
+    // a toolbar action. Leave it alone if that is ambiguous.
+    auto buttons = toolbar->findChildren<QToolButton*>(QString(), Qt::FindDirectChildrenOnly);
+    for (auto* action : toolbar->actions())
+        buttons.removeAll(qobject_cast<QToolButton*>(toolbar->widgetForAction(action)));
+    return buttons.size() == 1 ? buttons.front() : nullptr;
+}
 }
 
 void BoardWindow::buildWorkspaceToolbar(QToolBar* toolbar)
@@ -90,6 +102,12 @@ void BoardWindow::buildWorkspaceToolbar(QToolBar* toolbar)
     button->setFocusPolicy(Qt::TabFocus);
     button->setToolButtonStyle(Qt::ToolButtonTextOnly);
     button->ensurePolished();
+    if (auto* const overflow = overflowButton(toolbar)) {
+        overflow->setProperty("workspaceOverflow", true);
+        overflow->setToolButtonStyle(Qt::ToolButtonTextOnly);
+        overflow->setText(QString(QChar(0x2026)));
+        overflow->setFocusPolicy(Qt::TabFocus);
+    }
 
     // A preview or preset switch must not rearrange neighboring toolbars.
     auto const metrics = button->fontMetrics();
@@ -130,11 +148,22 @@ void BoardWindow::updateWorkspaceButton()
     button->defaultAction()->setToolTip(help);
     button->setAccessibleName(text);
     button->setAccessibleDescription(help);
-    if (!button->property("presetPreview").isValid() || button->property("presetPreview").toBool() != preview) {
-        button->setProperty("presetPreview", preview);
-        button->style()->unpolish(button);
-        button->style()->polish(button);
-        button->update();
+    auto markPreview = [preview](QToolButton* control) {
+        if (!control->property("presetPreview").isValid() || control->property("presetPreview").toBool() != preview) {
+            control->setProperty("presetPreview", preview);
+            control->style()->unpolish(control);
+            control->style()->polish(control);
+            control->update();
+        }
+    };
+    markPreview(button);
+    if (auto* const overflow = overflowButton(qobject_cast<QToolBar*>(button->parentWidget()))) {
+        QString const title = preview ? tr("More Playback and Workspace controls (%1)").arg(text)
+                                      : tr("More Playback and Workspace controls");
+        overflow->setAccessibleName(title);
+        overflow->setAccessibleDescription(preview ? help : QString());
+        overflow->setToolTip(preview ? title + u'\n' + help : title);
+        markPreview(overflow);
     }
 }
 
