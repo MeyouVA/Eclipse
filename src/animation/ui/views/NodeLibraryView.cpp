@@ -1,10 +1,12 @@
 // Eclipse - the Node Library view: the kinds of layer and effect there are, to add from.
 #include "animation/ui/views/NodeLibraryView.h"
+#include "animation/ui/window/ElidedLabel.h"
 
 #include <QDir>
 #include <QFileInfo>
 #include <QShowEvent>
 
+#include <QAccessible>
 #include <QContextMenuEvent>
 #include <QHBoxLayout>
 #include <QInputDialog>
@@ -200,6 +202,15 @@ NodeLibraryView::NodeLibraryView(QWidget* parent) : QWidget(parent)
             entry(e);
     m_addButton = new QPushButton(tr("Add"), this);
     m_addButton->setObjectName(QStringLiteral("NodeLibraryAdd"));
+    m_emptyState = new ElidedLabel(this);
+    m_emptyState->setObjectName(QStringLiteral("NodeLibraryEmptyState"));
+    m_emptyState->setTextFormat(Qt::PlainText);
+    m_emptyState->setWidthMode(ElidedLabel::WidthMode::Readout);
+    m_emptyState->setAlignment(Qt::AlignLeading | Qt::AlignVCenter);
+    QSizePolicy emptyPolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    emptyPolicy.setRetainSizeWhenHidden(true);
+    m_emptyState->setSizePolicy(emptyPolicy);
+    m_emptyState->hide();
     QVBoxLayout* const layout = new QVBoxLayout(this);
     layout->setContentsMargins(4, 4, 4, 4);
     // The kinds there are, down the left: one chosen shows only what is of that kind.
@@ -214,7 +225,10 @@ NodeLibraryView::NodeLibraryView(QWidget* parent) : QWidget(parent)
     lists->addWidget(m_list, 1);
     layout->addWidget(m_search);
     layout->addLayout(lists, 1);
-    layout->addWidget(m_addButton, 0, Qt::AlignRight);
+    auto* const footer = new QHBoxLayout;
+    footer->addWidget(m_emptyState, 1);
+    footer->addWidget(m_addButton, 0, Qt::AlignRight);
+    layout->addLayout(footer);
     connect(m_search, &QLineEdit::textChanged, this, &NodeLibraryView::filter);
     connect(m_categories, &QListWidget::currentRowChanged, this, [this] { filter(m_search->text()); });
     connect(m_list, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* item) { add(item->data(Qt::UserRole).toString()); });
@@ -241,16 +255,36 @@ void NodeLibraryView::filter(QString const& text)
 {
     // The headings stay; of the rest, those whose name or description has the words (and are of the category chosen).
     QString const category = currentCategory();
+    QString const query = text.trimmed();
     bool const own = m_user.contains(category);
+    bool categoryHasEntries = false;
+    bool hasMatches = false;
     for (int i = 0; i < m_list->count(); ++i) {
         QListWidgetItem* const item = m_list->item(i);
         if (item->data(Qt::UserRole).toString().isEmpty())
             continue;
-        bool const worded = text.trimmed().isEmpty() || item->text().contains(text.trimmed(), Qt::CaseInsensitive)
-                            || item->toolTip().contains(text.trimmed(), Qt::CaseInsensitive);
+        bool const worded = query.isEmpty() || item->text().contains(query, Qt::CaseInsensitive)
+                            || item->toolTip().contains(query, Qt::CaseInsensitive);
         bool const kind = m_categories->currentRow() <= 0
                           || (own ? m_user.value(category).contains(item->data(Qt::UserRole).toString()) : item->data(Qt::UserRole + 1).toString() == category);
-        item->setHidden(!(worded && kind));
+        bool const matches = worded && kind;
+        categoryHasEntries |= kind;
+        hasMatches |= matches;
+        item->setHidden(!matches);
+    }
+    QString const caption = hasMatches ? QString() : categoryHasEntries ? tr("No matches") : tr("Empty category");
+    QString const help = hasMatches ? QString()
+        : categoryHasEntries ? tr("No entries match in this category. Clear Search to show its entries.")
+                             : tr("This category has no entries. Choose another category or All.");
+    if (m_emptyState->fullText() != caption || m_emptyState->accessibleDescription() != help) {
+        m_emptyState->setFullText(caption, help);
+        m_emptyState->setAccessibleDescription(help);
+        m_emptyState->setVisible(!caption.isEmpty());
+        m_search->setAccessibleDescription(help);
+        if (!help.isEmpty() && m_search->hasFocus() && QAccessible::isActive()) {
+            QAccessibleAnnouncementEvent announcement(m_search, help);
+            QAccessible::updateAccessibility(&announcement);
+        }
     }
     updateAddButton();
 }
@@ -419,8 +453,10 @@ void NodeLibraryView::refreshTemplates()
         if (m_list->item(i)->data(Qt::UserRole + 2).toBool())
             delete m_list->takeItem(i);
     QStringList const paths = m_templateSource ? m_templateSource() : QStringList();
-    if (paths.isEmpty())
+    if (paths.isEmpty()) {
+        filter(m_search->text());
         return;
+    }
     QListWidgetItem* const heading = new QListWidgetItem(tr("Templates (from the Library)"), m_list);
     heading->setFlags(Qt::NoItemFlags);
     QFont bold = heading->font();

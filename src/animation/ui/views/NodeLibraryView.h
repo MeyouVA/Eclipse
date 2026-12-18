@@ -9,6 +9,7 @@
 
 #include <functional>
 
+class ElidedLabel;
 class QLineEdit;
 class QListWidget;
 class QMenu;
@@ -83,4 +84,5 @@ private:
     QListWidget* m_list;
     QListWidget* m_categories = nullptr;
     QPushButton* m_addButton;
+    ElidedLabel* m_emptyState;
 };
