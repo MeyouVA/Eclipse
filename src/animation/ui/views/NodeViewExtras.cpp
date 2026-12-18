@@ -197,32 +197,41 @@ void NodeView::openEditor(int key)
 
 // ---- thumbnails ----------------------------------------------------------------------------
 
-bool NodeView::thumbnailShown(int key) const
+namespace {
+
+int storedThumbnailHeight(Scene const& scene, bool wired, int key)
 {
-    Scene const& scene = m_document->scene();
-    if (graphMode()) {
+    if (wired) {
         GraphNode const* const n = scene.graph.node(key);
-        return n && n->thumb > 0;
+        return n ? n->thumb : 0;
     }
     int const l = scene.layerIndex(key);
-    return l >= 0 && scene.layers[l].nodeThumb > 0;
+    return l >= 0 ? scene.layers[l].nodeThumb : 0;
+}
+
+int thumbnailDragHeight(int start, double verticalMove, double zoom)
+{
+    int const height = int(std::lround(start - verticalMove / zoom));
+    // A click or sub-unit move must leave even a legacy thumbnail below the drag minimum untouched.
+    return height == start ? height : std::clamp(height, 24, 2000);
+}
+
+}  // namespace
+
+bool NodeView::thumbnailShown(int key) const
+{
+    return storedThumbnailHeight(m_document->scene(), graphMode(), key) > 0;
 }
 
 QRectF NodeView::thumbnailRect(int key) const
 {
     Scene const& scene = m_document->scene();
-    int height = 0;
-    if (graphMode()) {
-        if (GraphNode const* const n = scene.graph.node(key))
-            height = n->thumb;
-    } else if (int const l = scene.layerIndex(key); l >= 0) {
-        height = scene.layers[l].nodeThumb;
-    }
+    int height = storedThumbnailHeight(scene, graphMode(), key);
     QRectF const r = nodeRectOf(key);
     if (height <= 0 || r.isNull())
         return QRectF();
     if (m_drag == DragThumb && m_thumbDrag == key)
-        height = std::clamp(int(std::lround(m_thumbStart - (m_dragNow.y() - m_pressPos.y()) / m_zoom)), 24, 2000);
+        height = thumbnailDragHeight(m_thumbStart, m_dragNow.y() - m_pressPos.y(), m_zoom);
     // Over the node, as wide as the frame is for its height.
     double const h = height * m_zoom, w = h * double(scene.width) / std::max(1.0, double(scene.height));
     return QRectF(r.center().x() - w / 2.0, r.top() - h - 8.0 * m_zoom, w, h);
@@ -610,10 +619,10 @@ bool NodeView::commonPress(QMouseEvent* event)
     if ((graphMode() ? graphPathRect() : pathRect()).contains(at))
         return false;
     if (int const key = thumbGripAt(at)) {
+        m_thumbStart = storedThumbnailHeight(m_document->scene(), graphMode(), key);
         m_pressPos = m_dragNow = at;
         m_drag = DragThumb;
         m_thumbDrag = key;
-        m_thumbStart = int(std::lround(thumbnailRect(key).height() / m_zoom));
         return true;
     }
     if (int const key = editorAt(at)) {
@@ -649,7 +658,7 @@ bool NodeView::commonRelease(QMouseEvent* event)
             emit statusMessage(cut ? tr("%n cable(s) cut.", nullptr, cut) : tr("The line crossed no cable."));
         }
     } else if (drag == DragThumb) {
-        int const height = std::clamp(int(std::lround(m_thumbStart - (m_dragNow.y() - m_pressPos.y()) / m_zoom)), 24, 2000);
+        int const height = thumbnailDragHeight(m_thumbStart, m_dragNow.y() - m_pressPos.y(), m_zoom);
         int const key = m_thumbDrag;
         m_drag = DragNone;
         m_thumbDrag = 0;
