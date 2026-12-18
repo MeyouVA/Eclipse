@@ -108,8 +108,8 @@ private:
     void offerProjectRecovery(QString const& path);
     bool restoreMissingArtwork(QString const& path, QString& error, ProjectLeave const* leave);
     bool saveChanges();
-    enum class CopyChooser { Standard, Packed };
-    void saveWithCopyChooser(CopyChooser chooser);
+    enum class CopyDestination { Standard, Packed, Numbered };
+    void saveCopyWithDraft(CopyDestination destination);
     bool saveProjectCopy(QString const& path, BoardDocument::CopyDraft const* draft = nullptr);
     void extractScenes(bool split);
     void insertScenes(bool append);

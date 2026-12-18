@@ -17,7 +17,7 @@ void BoardWindow::archiveProject(QString const& operation)
         return;
     bool const backup = operation == QLatin1String("backup");
     if (!backup && m_document.packPath().isEmpty()) {
-        saveWithCopyChooser(CopyChooser::Packed);
+        saveCopyWithDraft(CopyDestination::Packed);
         return;
     }
 

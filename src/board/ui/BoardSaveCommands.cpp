@@ -17,13 +17,37 @@
 #include <QStatusBar>
 #include <QTextDocument>
 
-void BoardWindow::saveProjectAs()
+namespace {
+
+QString numberedCopyPath(QString const& path, QString const& projectName)
 {
-    saveWithCopyChooser(CopyChooser::Standard);
+    QFileInfo const source(path);
+    QDir const folder = source.dir();
+    QString base = source.completeBaseName();
+    static QRegularExpression const ending(QStringLiteral(" - v[0-9]{3,6}$"), QRegularExpression::CaseInsensitiveOption);
+    base.remove(ending);
+    if (base.isEmpty())
+        base = projectName;
+    QRegularExpression const version(QStringLiteral("\\A%1 - v([0-9]{3,6})\\.ecb\\z")
+        .arg(QRegularExpression::escape(base)), QRegularExpression::CaseInsensitiveOption);
+    int last = 0;
+    for (auto const& name : folder.entryList(QDir::Files | QDir::Hidden))
+        last = std::max(last, version.match(name).captured(1).toInt());
+    if (last >= 999999)
+        return {};
+    return folder.filePath(QStringLiteral("%1 - v%2.ecb").arg(base).arg(last + 1, 3, 10, QLatin1Char('0')));
 }
 
-void BoardWindow::saveWithCopyChooser(CopyChooser chooser)
+} // namespace
+
+void BoardWindow::saveProjectAs()
 {
+    saveCopyWithDraft(CopyDestination::Standard);
+}
+
+void BoardWindow::saveCopyWithDraft(CopyDestination destination)
+{
+    bool const numbered = destination == CopyDestination::Numbered;
     QString const sourcePath = m_document.path();
     if (sourcePath.isEmpty())
         return;
@@ -62,9 +86,11 @@ void BoardWindow::saveWithCopyChooser(CopyChooser chooser)
         bool const sameDraft = hasDraft ? copyText.matches(canvas->textEntryEditor()) && address == m_selected
             && m_stage->textLayerForPanel(address.first, address.second) >= 0
             && (!metadata || m_captions->matchesPendingPanelEdit(*metadata)) : !canvas->hasTextEntryDraft();
-        if (sourcePath == m_document.path() && sourcePack == m_document.packPath() && sameDraft && !canvas->textEntryComposing())
+        if (sourcePath == m_document.path() && sourcePack == m_document.packPath() && sameDraft
+            && !canvas->textEntryComposing() && (!numbered || canSaveNewVersion()))
             return true;
-        statusBar()->showMessage(tr("The project or draft changed while choosing a location. No copy was saved."), 4500);
+        statusBar()->showMessage(numbered ? tr("The project or draft changed. No numbered version was saved.")
+            : tr("The project or draft changed while choosing a location. No copy was saved."), 4500);
         return false;
     };
     auto prepareDraft = [&]() -> std::optional<BoardDocument::CopyDraft> {
@@ -80,29 +106,42 @@ void BoardWindow::saveWithCopyChooser(CopyChooser chooser)
         return draft;
     };
 
-    m_playback->stop();
-    QFileInfo const source(sourcePath);
-    bool const packedOnly = chooser == CopyChooser::Packed;
-    QString const title = packedOnly ? tr("Save as Packed Project") : tr("Save Storyboard As");
-    QString const folderType = tr("Eclipse Storyboard (*.ecb)");
-    QString const packedType = tr("Packed Eclipse Storyboard (*.ecbz)");
-    QFileDialog dialog(this, title, source.absolutePath(), packedOnly ? packedType : folderType + QStringLiteral(";;") + packedType);
-    dialog.setAcceptMode(QFileDialog::AcceptSave);
-    if (packedOnly) {
-        dialog.setDefaultSuffix(QStringLiteral("ecbz"));
-        dialog.selectFile(source.completeBaseName() + QStringLiteral(".ecbz"));
-    } else {
-        dialog.setDefaultSuffix(QStringLiteral("ecb"));
-        dialog.setOption(QFileDialog::DontConfirmOverwrite);
-        QString const base = m_document.packPath().isEmpty() ? source.completeBaseName() : QFileInfo(m_document.packPath()).completeBaseName();
-        dialog.selectFile(tr("%1 Copy").arg(base) + QStringLiteral(".ecb"));
-        connect(&dialog, &QFileDialog::filterSelected, &dialog, [&dialog, packedType](QString const& filter) {
-            dialog.setDefaultSuffix(filter == packedType ? QStringLiteral("ecbz") : QStringLiteral("ecb"));
-        });
+    QString chosen;
+    if (numbered) {
+        chosen = numberedCopyPath(sourcePath, m_document.project().name);
+        if (chosen.isEmpty()) {
+            QMessageBox::warning(this, tr("Save as New Version"), tr("No more numbered versions can be created."));
+            return;
+        }
     }
-    if (dialog.exec() != QDialog::Accepted)
-        return;
-    QString const chosen = dialog.selectedFiles().value(0);
+
+    m_playback->stop();
+    bool const packedOnly = destination == CopyDestination::Packed;
+    QString const title = packedOnly ? tr("Save as Packed Project") : tr("Save Storyboard As");
+    std::optional<QFileDialog> picker;
+    if (!numbered) {
+        QFileInfo const source(sourcePath);
+        QString const folderType = tr("Eclipse Storyboard (*.ecb)");
+        QString const packedType = tr("Packed Eclipse Storyboard (*.ecbz)");
+        auto* const dialog = &picker.emplace(this, title, source.absolutePath(),
+            packedOnly ? packedType : folderType + QStringLiteral(";;") + packedType);
+        dialog->setAcceptMode(QFileDialog::AcceptSave);
+        if (packedOnly) {
+            dialog->setDefaultSuffix(QStringLiteral("ecbz"));
+            dialog->selectFile(source.completeBaseName() + QStringLiteral(".ecbz"));
+        } else {
+            dialog->setDefaultSuffix(QStringLiteral("ecb"));
+            dialog->setOption(QFileDialog::DontConfirmOverwrite);
+            QString const base = m_document.packPath().isEmpty() ? source.completeBaseName() : QFileInfo(m_document.packPath()).completeBaseName();
+            dialog->selectFile(tr("%1 Copy").arg(base) + QStringLiteral(".ecb"));
+            connect(dialog, &QFileDialog::filterSelected, dialog, [dialog, packedType](QString const& filter) {
+                dialog->setDefaultSuffix(filter == packedType ? QStringLiteral("ecbz") : QStringLiteral("ecb"));
+            });
+        }
+        if (dialog->exec() != QDialog::Accepted)
+            return;
+        chosen = dialog->selectedFiles().value(0);
+    }
     if (packedOnly || BoardPackCache::isPack(chosen)) {
         // The dedicated packed chooser handles overwrite approval itself.
         if (!packedOnly && QFileInfo::exists(chosen) && QMessageBox::question(this, title,
@@ -175,24 +214,7 @@ void BoardWindow::saveNewVersion()
         statusBar()->showMessage(numberedVersionHint(), 5500);
         return;
     }
-    QFileInfo const source(m_document.path());
-    QDir const folder = source.dir();
-    QString base = source.completeBaseName();
-    static QRegularExpression const ending(QStringLiteral(" - v[0-9]{3,6}$"), QRegularExpression::CaseInsensitiveOption);
-    base.remove(ending);
-    if (base.isEmpty())
-        base = m_document.project().name;
-    QRegularExpression const version(QStringLiteral("\\A%1 - v([0-9]{3,6})\\.ecb\\z")
-        .arg(QRegularExpression::escape(base)), QRegularExpression::CaseInsensitiveOption);
-    int last = 0;
-    for (auto const& name : folder.entryList(QDir::Files | QDir::Hidden))
-        last = std::max(last, version.match(name).captured(1).toInt());
-    if (last >= 999999) {
-        QMessageBox::warning(this, tr("Save as New Version"), tr("No more numbered versions can be created."));
-        return;
-    }
-    QString const filename = QStringLiteral("%1 - v%2.ecb").arg(base).arg(last + 1, 3, 10, QLatin1Char('0'));
-    saveProjectCopy(folder.filePath(filename));
+    saveCopyWithDraft(CopyDestination::Numbered);
 }
 
 bool BoardWindow::saveProjectCopy(QString const& path, BoardDocument::CopyDraft const* draft)
