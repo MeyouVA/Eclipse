@@ -14,6 +14,8 @@
 #include <QWidgetAction>
 #include <QWindow>
 
+#include <algorithm>
+
 #include "actions/manager/ActionManager.h"
 #include "audio/sound/Sound.h"
 #include "model/document/Commands.h"
@@ -545,6 +547,43 @@ void MainWindow::createToolbars()
     QMenu* const panels = makeMenu("WorkspacePanelsMenu", tr("&Panels"));
     connect(panels, &QMenu::aboutToShow, this, [this, panels] {
         panels->clear();
+        auto canRestore = [this](Side side, Qt::DockWidgetArea area) {
+            if (m_collapsing || m_collapsed[side].isEmpty())
+                return false;
+            auto const onEdge = [this, area](QDockWidget* dock) {
+                return !dock->isFloating() && dockWidgetArea(dock) == area;
+            };
+            if (std::any_of(m_docks.cbegin(), m_docks.cend(),
+                            [&](QDockWidget* dock) { return onEdge(dock) && !dock->isHidden(); }))
+                return false;
+            return std::any_of(m_collapsed[side].cbegin(), m_collapsed[side].cend(),
+                               [&](QDockWidget* dock) { return m_docks.contains(dock) && onEdge(dock) && dock->isHidden(); });
+        };
+        struct Recovery {
+            Side side;
+            Qt::DockWidgetArea area;
+            char const* id;
+            QString text;
+        };
+        Recovery const recoveries[] = {
+            {LeftSide, Qt::LeftDockWidgetArea, "WorkspaceRestoreLeftPanels", tr("Restore Left Panels")},
+            {RightSide, Qt::RightDockWidgetArea, "WorkspaceRestoreRightPanels", tr("Restore Right Panels")},
+            {TopSide, Qt::TopDockWidgetArea, "WorkspaceRestoreTopPanels", tr("Restore Top Panels")},
+            {BottomSide, Qt::BottomDockWidgetArea, "WorkspaceRestoreBottomPanels", tr("Restore Bottom Panels")}
+        };
+        for (Recovery const& recovery : recoveries) {
+            if (!canRestore(recovery.side, recovery.area))
+                continue;
+            auto* const action = panels->addAction(recovery.text);
+            action->setObjectName(QLatin1String(recovery.id));
+            connect(action, &QAction::triggered, this, [this, canRestore, side = recovery.side, area = recovery.area] {
+                // The group might have been shown another way while the menu was open.
+                if (canRestore(side, area))
+                    toggleSide(side, true);
+            });
+        }
+        if (!panels->actions().isEmpty())
+            panels->addSeparator();
         onShowWindows(panels);
     });
     QAction* const find = m_actions->action(QStringLiteral("FindToolsAndViews"));
