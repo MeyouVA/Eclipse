@@ -4,6 +4,7 @@
 #include "animation/ui/window/ElidedLabel.h"
 #include "model/document/Commands.h"
 
+#include <QAction>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLineEdit>
@@ -12,11 +13,13 @@
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
+#include <algorithm>
+#include <array>
 #include <cmath>
 
 
 namespace {
-class AncestorButton final : public QToolButton {
+class NodeMenuButton final : public QToolButton {
 public:
     using QToolButton::QToolButton;
 
@@ -40,11 +43,114 @@ protected:
         QToolButton::keyPressEvent(event);
     }
 };
+
+class NavigationFooter final : public QWidget {
+public:
+    using QWidget::QWidget;
+
+    void addViewMenu(QHBoxLayout* row, std::array<QToolButton*, 5> commands,
+                     std::array<QString, 5> labels, QString const& name, QString const& tip,
+                     QString const& longCaption, QString const& shortCaption)
+    {
+        m_row = row;
+        m_commands = commands;
+        m_spacing = row->spacing();
+        m_longCaption = longCaption;
+        m_shortCaption = shortCaption;
+
+        m_viewMenu = new NodeMenuButton(this);
+        m_viewMenu->setObjectName(QStringLiteral("NodeViewControlsButton"));
+        m_viewMenu->setText(longCaption);
+        m_viewMenu->setAccessibleName(name);
+        m_viewMenu->setToolTip(tip);
+        m_viewMenu->setFocusPolicy(Qt::StrongFocus);
+        m_viewMenu->setPopupMode(QToolButton::InstantPopup);
+        auto* const menu = new QMenu(m_viewMenu);
+        menu->setObjectName(QStringLiteral("NodeViewControlsMenu"));
+        menu->setAccessibleName(name);
+        m_viewMenu->setMenu(menu);
+        for (size_t i = 0; i < commands.size(); ++i) {
+            if (i == 2)
+                menu->addSeparator();
+            auto* const action = menu->addAction(labels[i]);
+            connect(action, &QAction::triggered, commands[i], &QToolButton::click);
+            if (commands[i] == zoomReset())
+                m_resetAction = action;
+        }
+        row->insertWidget(0, m_viewMenu);
+        m_viewMenu->hide();
+    }
+
+    void fitViewControls(int outerWidth, QString const& widestZoom)
+    {
+        auto const outer = layout()->contentsMargins();
+        auto const inner = m_row->contentsMargins();
+        int const room = outerWidth - outer.left() - outer.right() - inner.left() - inner.right();
+        int spacing = m_spacing;
+        bool compact = false;
+        // Missing-glyph metrics aren't evidence that the direct controls won't fit.
+        if (zoomReset()->fontMetrics().inFont(QChar(u'0'))) {
+            int needed = 0;
+            for (auto const* const button : m_commands)
+                needed += button == zoomReset() ? fitWidth(button, widestZoom) : button->sizeHint().width();
+
+            // Reduce gaps before moving controls into the menu. Budget the widest readout.
+            int const gaps = int(m_commands.size()) - 1;
+            int const fit = (room - needed) / gaps;
+            compact = fit < 1;
+            if (!compact)
+                spacing = std::min(m_spacing, fit);
+        }
+        m_row->setSpacing(spacing);
+        if (compact)
+            m_viewMenu->setText(room >= fitWidth(m_viewMenu, m_longCaption) ? m_longCaption : m_shortCaption);
+        if (m_viewMenu->isHidden() != compact)
+            return;
+
+        if (compact) {
+            bool const ownsFocus = std::any_of(m_commands.cbegin(), m_commands.cend(), [](QToolButton const* b) { return b->hasFocus(); });
+            m_viewMenu->show();
+            if (ownsFocus)
+                m_viewMenu->setFocus(Qt::OtherFocusReason);
+            for (auto* const button : m_commands)
+                button->hide();
+        } else {
+            for (auto* const button : m_commands)
+                button->show();
+            if (m_viewMenu->hasFocus())
+                m_commands.front()->setFocus(Qt::OtherFocusReason);
+            m_viewMenu->hide();
+        }
+    }
+
+    void setZoomReadout(QString const& resetText, QString const& description)
+    {
+        m_resetAction->setText(resetText);
+        m_viewMenu->setAccessibleDescription(description);
+    }
+
+private:
+    QToolButton const* zoomReset() const { return m_commands[3]; }
+    static int fitWidth(QToolButton const* button, QString const& newText)
+    {
+        auto const metrics = button->fontMetrics();
+        auto width = [&metrics](QString const& text) { return metrics.size(Qt::TextShowMnemonic, text).width(); };
+        return std::max(button->minimumWidth(), button->sizeHint().width() + width(newText) - width(button->text()));
+    }
+
+    QHBoxLayout* m_row = nullptr;
+    std::array<QToolButton*, 5> m_commands{};
+    int m_spacing = 0;
+    QToolButton* m_viewMenu = nullptr;
+    QAction* m_resetAction = nullptr;
+    QString m_longCaption, m_shortCaption;
+};
 }
 
 void NodeView::createNavigation()
 {
-    m_navigation = new QWidget(this);
+    auto* const footer = new NavigationFooter(this);
+    m_navigation = footer;
     m_navigation->setObjectName(QStringLiteral("NodeNavigation"));
     m_navigation->setAutoFillBackground(true);
     auto* const rows = new QVBoxLayout(m_navigation);
@@ -96,6 +202,10 @@ void NodeView::createNavigation()
     connect(out, &QToolButton::clicked, this, &NodeView::onActionZoomOut);
     connect(m_zoomReset, &QToolButton::clicked, this, &NodeView::onActionResetZoom);
     connect(in, &QToolButton::clicked, this, &NodeView::onActionZoomIn);
+    footer->addViewMenu(frameRow, {m_frameAll, m_frameSelection, out, m_zoomReset, in},
+                        {tr("Frame All"), tr("Frame Selection"), tr("Zoom Out"), tr("Reset Zoom"), tr("Zoom In")},
+                        tr("Frame and zoom nodes"), tr("Frame the graph or selected nodes, or adjust the zoom."),
+                        tr("Frame && Zoom"), tr("View"));
     m_navigation->setAccessibleDescription(tr("Use the wheel to zoom at the pointer. Hold Space and drag to pan."));
     updateZoomReadout();
     createGroupPicker();
@@ -105,6 +215,7 @@ void NodeView::resizeEvent(QResizeEvent*)
 {
     m_frameAll->setText(width() < 280 ? tr("All") : tr("Frame All"));
     m_frameSelection->setText(width() < 280 ? tr("Selection") : tr("Frame Selection"));
+    static_cast<NavigationFooter*>(m_navigation)->fitViewControls(width(), tr("%1%").arg(qRound(kMaxZoom * 100.0)));
     int const tall = m_navigation->sizeHint().height();
     m_navigation->setGeometry(0, height() - tall, width(), tall);
     updateGroupPicker();
@@ -155,7 +266,7 @@ QRect NodeView::groupPickerRect(QRectF const& path) const
 
 void NodeView::createGroupPicker()
 {
-    m_groupPicker = new AncestorButton(this);
+    m_groupPicker = new NodeMenuButton(this);
     m_groupPicker->setObjectName(QStringLiteral("NodeGroupAncestors"));
     m_groupPicker->setText(QString(QChar(0x2026)));
     m_groupPicker->setAccessibleName(tr("Go to an ancestor group"));
@@ -252,6 +363,8 @@ void NodeView::updateZoomReadout()
     int const percent = qRound(m_zoom * 100.0);
     m_zoomReset->setText(tr("%1%").arg(percent));
     m_zoomReset->setAccessibleName(tr("Zoom %1 percent. Reset to actual size.").arg(percent));
+    static_cast<NavigationFooter*>(m_navigation)->setZoomReadout(tr("Reset Zoom (%1%)").arg(percent),
+                                                               tr("Current zoom: %1%.").arg(percent));
 }
 
 void NodeView::restoreView(double zoom, QPointF pan)
