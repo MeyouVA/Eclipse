@@ -170,19 +170,25 @@ void Canvas::penDownTool(QPointF widgetPos, float pressure, bool panning, Qt::Ke
         return;
     }
     if (!scene.layers[m_layer].holdsDrawings()) {
-        emit message(scene.layers[m_layer].kind == Layer::Sound
-                         ? tr("A sound layer holds no drawings. Select a drawing layer to draw.")
-                         : scene.layers[m_layer].kind == Layer::Camera
-                         ? tr("The camera holds no drawings. Select a drawing layer to draw, or use the Transform tool to move the camera.")
-                         : scene.layers[m_layer].kind == Layer::Peg
-                         ? tr("A peg holds no drawings. Select a drawing layer to draw, or use the Transform tool to move the peg.")
-                         : tr("This layer holds no drawings. Select a drawing layer to draw."));
+        QString const reason = scene.layers[m_layer].kind == Layer::Sound
+            ? tr("A sound layer holds no drawings. Select a drawing layer to draw.")
+            : scene.layers[m_layer].kind == Layer::Camera
+            ? tr("The camera holds no drawings. Select a drawing layer to draw, or use the Transform tool to move the camera.")
+            : scene.layers[m_layer].kind == Layer::Peg
+            ? tr("A peg holds no drawings. Select a drawing layer to draw, or use the Transform tool to move the peg.")
+            : tr("This layer holds no drawings. Select a drawing layer to draw.");
+        emit message(reason);
+        emit drawingInputRejected(reason);
         return;
     }
-    if (!scene.layers[m_layer].visible)
+    if (!scene.layers[m_layer].visible) {
+        emit drawingInputRejected(tr("This layer is hidden. Show it to draw on it."));
         return;
+    }
     if (scene.layers[m_layer].locked) {
-        emit message(tr("This layer is locked. Unlock it to draw on it."));
+        QString const reason = tr("This layer is locked. Unlock it to draw on it.");
+        emit message(reason);
+        emit drawingInputRejected(reason);
         return;
     }
     if (scene.layers[m_layer].morphing(m_frame)) {

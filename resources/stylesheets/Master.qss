@@ -436,3 +436,9 @@ QToolTip {
 QLabel {
     background: transparent;
 }
+QLabel#DrawingInputNotice {
+    background-color: $[base];
+    color: $[text];
+    border: 1px solid $[border];
+    border-radius: 4px;
+}

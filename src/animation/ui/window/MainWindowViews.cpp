@@ -1,6 +1,7 @@
 // Eclipse - the main window: its views put in their panels; the Camera view and the Timeline with their toolbars.
 #include "animation/ui/window/MainWindow.h"
 #include "animation/ui/window/ElidedLabel.h"
+#include "animation/ui/window/DrawingInputNotice.h"
 #include "colour/spaces/ColourConfig.h"
 #include <QMessageBox>
 #include <QScrollArea>
@@ -436,6 +437,7 @@ void MainWindow::createViews()
 void MainWindow::createCameraView()
 {
     m_canvas = new Canvas(m_document, this);
+    new DrawingInputNotice(*m_canvas);
     // Keep a compact Camera preview usable when the bottom dock is pulled up for more Timeline rows.
     m_canvas->setMinimumHeight(112);
     // The Camera view stays in the middle; it has the same strip of tabs as the rest.

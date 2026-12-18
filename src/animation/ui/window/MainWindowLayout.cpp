@@ -25,6 +25,7 @@
 #include "animation/ui/io/MovieExport.h"
 #include "animation/ui/timeline/Timeline.h"
 #include "animation/ui/window/CollapseHandle.h"
+#include "animation/ui/window/DrawingInputNotice.h"
 #include "animation/ui/window/ViewTitleBar.h"
 #include "animation/ui/window/WelcomeDialog.h"
 #include "animation/ui/views/DepthView.h"
@@ -781,6 +782,7 @@ void MainWindow::setDrawingWindowShown(bool on)
         window->setWindowTitle(tr("Drawing"));
         Canvas* const view = new Canvas(m_document, window);
         view->setObjectName(QStringLiteral("DrawingWindowView"));
+        new DrawingInputNotice(*view);
         view->setDrawingView(true);
         view->setLeader(m_canvas);
         view->setCurrentCell(layer(), frame());

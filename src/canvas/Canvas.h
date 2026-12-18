@@ -915,6 +915,8 @@ signals:
     void morphHereChanged();
     // Something the user should know (shown in the status bar).
     void message(QString const& text);
+    // An actual pen-down attempt was rejected by the current layer.
+    void drawingInputRejected(QString const& reason);
     // Peg Selection Mode and Element Mode (one turns the other off), for the menus to show.
     void selectionModesChanged(bool pegSelection, bool elementMode);
     void permanentSelectionChanged(bool on);
