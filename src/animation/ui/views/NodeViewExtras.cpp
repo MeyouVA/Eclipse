@@ -375,7 +375,12 @@ void NodeView::setThumbs(QVector<int> const& keys, int height, QString const& te
 
 void NodeView::onActionShowSelectedThumbnails()
 {
-    setThumbs(pickedKeys(), 90, tr("Show Selected Thumbnails"));
+    Scene const& scene = m_document->scene();
+    bool const wired = graphMode();
+    QVector<int> hidden = pickedKeys();
+    hidden.removeIf([&scene, wired](int key) { return storedThumbnailHeight(scene, wired, key) != 0; });
+    if (!hidden.isEmpty())
+        setThumbs(hidden, 90, tr("Show Selected Thumbnails"));
 }
 
 void NodeView::onActionHideSelectedThumbnails()
