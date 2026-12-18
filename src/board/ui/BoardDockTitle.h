@@ -23,6 +23,9 @@ public:
     };
     static DockActions addDockActions(QMenu& menu, QDockWidget const& dock);
 
+signals:
+    void keyboardDocked();
+
 protected:
     void mouseDoubleClickEvent(QMouseEvent* event) override;
 

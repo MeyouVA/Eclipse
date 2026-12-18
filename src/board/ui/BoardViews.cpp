@@ -23,6 +23,7 @@
 #include <QTabWidget>
 #include <QTimer>
 #include <QToolBar>
+#include <QToolButton>
 
 #include <algorithm>
 #include <initializer_list>
@@ -60,15 +61,22 @@ public:
         watchBarsSoon();
     }
 
-    void watchTitle(QDockWidget& dock, QMenu& menu)
+    void watchTitle(QDockWidget& dock, BoardDockTitle& title)
     {
-        connect(&menu, &QMenu::aboutToShow, this, [this, target = &dock, controls = &menu] {
+        auto* const menu = title.menu();
+        connect(menu, &QMenu::aboutToShow, this, [this, target = &dock, menu] {
             // The title bar rebuilds its view-specific commands first.
-            for (QAction* const action : controls->actions())
+            for (QAction* const action : menu->actions())
                 if (action->objectName() == QLatin1String("BoardDockCloseView")) {
-                    addMoveGroups(*controls, *target, action);
+                    addMoveGroups(*menu, *target, action);
                     break;
                 }
+        });
+        connect(&title, &BoardDockTitle::keyboardDocked, this, [this, target = &dock] {
+            // Let the floating menu and Qt's window change unwind before
+            // returning keyboard navigation to the dock's remembered group.
+            auto const returned = placement(*target);
+            QTimer::singleShot(0, this, [this, returned] { focusReturnedDock(returned); });
         });
     }
 
@@ -181,6 +189,30 @@ private:
         auto const peers = m_window->tabifiedDockWidgets(saved.dock);
         return peers.size() == saved.peers.size() && std::all_of(saved.peers.cbegin(), saved.peers.cend(),
             [&peers](QPointer<QDockWidget> const& peer) { return peer && peers.contains(peer); });
+    }
+
+    void focusReturnedDock(Placement const& returned)
+    {
+        if (returned.floating || returned.area == Qt::NoDockWidgetArea
+            || !samePlacement(returned) || !returned.dock->isVisible())
+            return;
+        auto* const dock = returned.dock.data();
+        auto* const active = QApplication::activeWindow();
+        if ((active && active != m_window && active != dock)
+            || QApplication::activeModalWidget() || QApplication::activePopupWidget())
+            return;
+
+        dock->raise();
+        m_window->activateWindow();
+        for (auto* tabs : m_window->findChildren<QTabBar*>(QString(), Qt::FindDirectChildrenOnly)) {
+            if (liveGroup(*tabs).value(tabs->currentIndex()) == dock) {
+                tabs->setFocus(Qt::TabFocusReason);
+                return;
+            }
+        }
+        if (auto* const title = qobject_cast<BoardDockTitle*>(dock->titleBarWidget());
+            title && title->menuButton()->isVisible() && title->menuButton()->isEnabled())
+            title->menuButton()->setFocus(Qt::TabFocusReason);
     }
 
     bool canMove(QDockWidget& source) const
@@ -395,7 +427,7 @@ void BoardWindow::buildViewMenus()
     for (auto const& entry : viewDocks) {
         QDockWidget* dock = dockFor(QLatin1String(entry.view));
         if (auto* title = qobject_cast<BoardDockTitle*>(dock->titleBarWidget()))
-            tabs->watchTitle(*dock, *title->menu());
+            tabs->watchTitle(*dock, *title);
         dock->addActions(actions());
         QString const id = QLatin1String(entry.action);
         m_actions->setChecked(id, !dock->isHidden());

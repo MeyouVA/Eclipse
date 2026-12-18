@@ -2,14 +2,36 @@
 
 #include <QDockWidget>
 #include <QHBoxLayout>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QMenu>
 #include <QMouseEvent>
+#include <QScopedValueRollback>
 #include <QToolButton>
+
+namespace {
+class BoardDockOptionsMenu final : public QMenu {
+public:
+    using QMenu::QMenu;
+    bool confirmingWithKeyboard() const { return m_confirmingWithKeyboard; }
+
+protected:
+    void keyPressEvent(QKeyEvent* event) override
+    {
+        auto const key = event->key();
+        QScopedValueRollback const confirming(m_confirmingWithKeyboard,
+            key == Qt::Key_Return || key == Qt::Key_Enter || key == Qt::Key_Space);
+        QMenu::keyPressEvent(event);
+    }
+
+private:
+    bool m_confirmingWithKeyboard = false;
+};
+}
 
 BoardDockTitle::BoardDockTitle(QDockWidget* dock, std::function<void(QMenu*)> fillMenu)
     : QWidget(dock), m_dock(dock), m_fill(std::move(fillMenu)), m_label(new QLabel(dock->windowTitle(), this)),
-      m_menuButton(new QToolButton(this)), m_close(new QToolButton(this)), m_menu(new QMenu(this))
+      m_menuButton(new QToolButton(this)), m_close(new QToolButton(this)), m_menu(new BoardDockOptionsMenu(this))
 {
     setObjectName(QStringLiteral("BoardDockTitle"));
     m_label->setObjectName(QStringLiteral("BoardDockTitleLabel"));
@@ -60,8 +82,16 @@ void BoardDockTitle::rebuildMenu()
         if (!m_menu->isEmpty())
             m_menu->addSeparator();
     }
+    bool const dockAction = m_dock->isFloating();
     auto const [floating, close] = addDockActions(*m_menu, *m_dock);
-    connect(floating, &QAction::triggered, m_dock, [dock = m_dock] { dock->setFloating(!dock->isFloating()); });
+    connect(floating, &QAction::triggered, this, [this, dockAction] {
+        bool const wasFloating = m_dock->isFloating();
+        bool const keyboardDock = dockAction && wasFloating
+            && static_cast<BoardDockOptionsMenu*>(m_menu)->confirmingWithKeyboard();
+        m_dock->setFloating(!wasFloating);
+        if (keyboardDock && !m_dock->isFloating())
+            emit keyboardDocked();
+    });
     connect(close, &QAction::triggered, m_dock, &QDockWidget::close);
 }
 
