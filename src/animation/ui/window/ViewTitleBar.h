@@ -63,6 +63,7 @@ private:
     void focusCurrentTab();
     void updateTabWidths();
     void showTabPicker();
+    void showTabActions(QDockWidget& dock, QPoint anchor, bool followKeyboardMove);
     void resizeEvent(QResizeEvent* event) override;
     void changeEvent(QEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;

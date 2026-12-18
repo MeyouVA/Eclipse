@@ -149,7 +149,8 @@ QString dockAreaName(Qt::DockWidgetArea area)
     }
 }
 
-void appendMoveGroups(QMenu& menu, QMainWindow& window, QList<QDockWidget*> const& panels, QDockWidget& source)
+void appendMoveGroups(QMenu& menu, QMainWindow& window, QList<QDockWidget*> const& panels, QDockWidget& source,
+                      QPointer<QDockWidget>& moved)
 {
     if (!panels.contains(&source) || !canMoveTab(window, source))
         return;
@@ -208,18 +209,22 @@ void appendMoveGroups(QMenu& menu, QMainWindow& window, QList<QDockWidget*> cons
         QAction* const action = choices->addAction(label);
         action->setObjectName(QStringLiteral("ViewMoveTarget_") + destination.dock->objectName());
         QObject::connect(action, &QAction::triggered, choices,
-                         [main = QPointer<QMainWindow>(&window), sourceBefore, destination] {
+                         [main = QPointer<QMainWindow>(&window), sourceBefore, destination, &moved] {
             if (!main || !sameTabPlace(*main, sourceBefore) || !sameTabPlace(*main, destination)
                 || !canMoveTab(*main, *sourceBefore.dock) || !isMoveDestination(*main, *sourceBefore.dock, *destination.dock))
                 return;
             transferDockTab(*main, *destination.dock, *sourceBefore.dock);
+            if (main && destination.dock && sourceBefore.dock
+                && main->tabifiedDockWidgets(destination.dock).contains(sourceBefore.dock))
+                moved = sourceBefore.dock;
         });
     }
 }
 
-void showDockTabMenu(ViewTitleBar& owner, QDockWidget& dock, QPoint anchor,
-                     QMainWindow& window, QList<QDockWidget*> const& panels)
+QPointer<QDockWidget> showDockTabMenu(ViewTitleBar& owner, QDockWidget& dock, QPoint anchor,
+                                    QMainWindow& window, QList<QDockWidget*> const& panels)
 {
+    QPointer<QDockWidget> moved;
     QMenu menu(&owner);
     menu.setObjectName(QStringLiteral("ViewTabContextMenu"));
     menu.setAccessibleName(ViewTitleBar::tr("%1 tab options").arg(dock.windowTitle()));
@@ -230,8 +235,9 @@ void showDockTabMenu(ViewTitleBar& owner, QDockWidget& dock, QPoint anchor,
     heading->setEnabled(false);
     menu.addSeparator();
     appendDockActions(menu, owner, dock, DockMenuScope::Tab);
-    appendMoveGroups(menu, window, panels, dock);
+    appendMoveGroups(menu, window, panels, dock, moved);
     menu.exec(anchor);
+    return moved;
 }
 
 
@@ -250,6 +256,7 @@ public:
     QDockWidget* dockFor(QAction* action) const { return m_docks.value(action); }
     QDockWidget* contextDock() const { return m_contextDock; }
     QPoint contextAnchor() const { return m_anchor; }
+    bool keyboardContext() const { return m_keyboardContext; }
 
 protected:
     bool event(QEvent* event) override
@@ -266,7 +273,7 @@ protected:
         if (dockContextKey(*event)) {
             event->accept();
             if (QAction* const active = activeAction(); active && !event->isAutoRepeat())
-                requestContext(active, mapToGlobal(actionGeometry(active).bottomLeft()));
+                requestContext(active, mapToGlobal(actionGeometry(active).bottomLeft()), true);
             return;
         }
         QMenu::keyPressEvent(event);
@@ -286,7 +293,7 @@ protected:
     {
         if (event->button() == Qt::RightButton) {
             event->accept();
-            requestContext(actionAt(event->position().toPoint()), event->globalPosition().toPoint());
+            requestContext(actionAt(event->position().toPoint()), event->globalPosition().toPoint(), false);
             return;
         }
         QMenu::mouseReleaseEvent(event);
@@ -297,15 +304,16 @@ protected:
         event->accept();
         if (event->reason() != QContextMenuEvent::Mouse)
             if (QAction* const active = activeAction())
-                requestContext(active, mapToGlobal(actionGeometry(active).bottomLeft()));
+                requestContext(active, mapToGlobal(actionGeometry(active).bottomLeft()), event->reason() == QContextMenuEvent::Keyboard);
     }
 
 private:
-    void requestContext(QAction* action, QPoint anchor)
+    void requestContext(QAction* action, QPoint anchor, bool keyboard)
     {
         if (QDockWidget* const dock = dockFor(action)) {
             m_contextDock = dock;
             m_anchor = anchor;
+            m_keyboardContext = keyboard;
             close();
         }
     }
@@ -313,6 +321,7 @@ private:
     QHash<QAction*, QPointer<QDockWidget>> m_docks;
     QPointer<QDockWidget> m_contextDock;
     QPoint m_anchor;
+    bool m_keyboardContext = false;
 };
 
 int readableTabWidth(QToolButton const& button, int preferred)
@@ -614,10 +623,21 @@ void ViewTitleBar::showTabPicker()
     QAction* const picked = menu.exec(m_tabOverflow->mapToGlobal(QPoint(0, m_tabOverflow->height())));
     if (QDockWidget* const dock = menu.contextDock()) {
         if (m_tabDocks.contains(dock) && !dock->isHidden())
-            showDockTabMenu(*this, *dock, menu.contextAnchor(), *m_window, *m_all);
+            showTabActions(*dock, menu.contextAnchor(), focus && menu.keyboardContext());
     } else if (QDockWidget* const chosen = menu.dockFor(picked)) {
         chooseTab(m_tabDocks.indexOf(chosen), focus);
     }
+}
+
+void ViewTitleBar::showTabActions(QDockWidget& dock, QPoint anchor, bool followKeyboardMove)
+{
+    auto const moved = showDockTabMenu(*this, dock, anchor, *m_window, *m_all);
+    // After the menu releases keyboard focus, continue on the moved tab, not
+    // the old group's options. Pointer menus do not take over an active editor.
+    if (followKeyboardMove && moved && moved->window() == QApplication::activeWindow()
+        && moved->isVisible() && !moved->visibleRegion().isEmpty())
+        if (auto* const bar = qobject_cast<ViewTitleBar*>(moved->titleBarWidget()))
+            bar->focusCurrentTab();
 }
 
 void ViewTitleBar::focusCurrentTab()
@@ -664,7 +684,7 @@ bool ViewTitleBar::eventFilter(QObject* watched, QEvent* event)
             QPoint const anchor = context->reason() == QContextMenuEvent::Mouse ? context->globalPos()
                                                                                : button->mapToGlobal(QPoint(0, button->height()));
             event->accept();
-            showDockTabMenu(*this, *dock, anchor, *m_window, *m_all);
+            showTabActions(*dock, anchor, context->reason() == QContextMenuEvent::Keyboard && button->hasFocus());
             return true;
         }
         if (keyEvent) {
@@ -672,7 +692,7 @@ bool ViewTitleBar::eventFilter(QObject* watched, QEvent* event)
             if (dockContextKey(*key)) {
                 event->accept();
                 if (event->type() == QEvent::KeyPress && !key->isAutoRepeat())
-                    showDockTabMenu(*this, *dock, button->mapToGlobal(QPoint(0, button->height())), *m_window, *m_all);
+                    showTabActions(*dock, button->mapToGlobal(QPoint(0, button->height())), button->hasFocus());
                 return true;
             }
         }
