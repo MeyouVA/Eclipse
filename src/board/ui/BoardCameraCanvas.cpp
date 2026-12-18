@@ -1,9 +1,14 @@
 #include "board/ui/BoardCameraCanvas.h"
 
+#include <QAction>
 #include <QKeyEvent>
+#include <QKeySequence>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPlainTextEdit>
 #include <QTabletEvent>
+#include <QTextBlock>
+#include <QTextLayout>
 #include <cmath>
 #include <numbers>
 
@@ -20,6 +25,35 @@ Pose boardCameraLayerPose(BoardCameraPose const& pose)
 BoardCameraCanvas::BoardCameraCanvas(Document* document, QWidget* parent) : Canvas(document, parent)
 {
     setFramePresentation(38.0, QColor(164, 164, 164), false);
+}
+
+void BoardCameraCanvas::setProjectSaveAction(QAction* action)
+{
+    m_projectSaveAction = action;
+}
+
+bool BoardCameraCanvas::textEntryComposing() const
+{
+    auto const* editor = textEntryEditor();
+    auto const* layout = editor ? editor->textCursor().block().layout() : nullptr;
+    return layout && !layout->preeditAreaText().isEmpty();
+}
+
+bool BoardCameraCanvas::eventFilter(QObject* object, QEvent* event)
+{
+    auto const* editor = textEntryEditor();
+    if (editor && object == editor && event->type() == QEvent::ShortcutOverride
+        && m_projectSaveAction && m_projectSaveAction->isEnabled()) {
+        auto const& key = *static_cast<QKeyEvent const*>(event);
+        // Let Qt dispatch Save only after the input method has committed its text.
+        // Other chords and remapped typing keys keep the editor's normal shield.
+        if (key.matches(QKeySequence::Save) && m_projectSaveAction->shortcuts().contains(QKeySequence(key.keyCombination()))
+            && !textEntryComposing()) {
+            event->ignore();
+            return true;
+        }
+    }
+    return Canvas::eventFilter(object, event);
 }
 
 void BoardCameraCanvas::setCameraTool(bool on)

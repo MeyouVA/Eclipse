@@ -1,4 +1,5 @@
 #include "board/ui/BoardWindow.h"
+#include "board/ui/BoardCameraCanvas.h"
 #include "board/ui/BoardCaptions.h"
 #include "board/ui/BoardStage.h"
 #include "actions/manager/ActionManager.h"
@@ -56,6 +57,7 @@ BoardWindow::BoardWindow(QWidget* parent) : QMainWindow(parent), m_actions(new A
             }
         }
         m_actions->installShortcuts(this);
+        m_stage->canvas()->setProjectSaveAction(m_actions->action(QStringLiteral("BoardSave")));
         buildViewMenus();
         m_captions->setFindAction(m_actions->action(QStringLiteral("BoardFindCaption")));
         m_captions->setSoundtrackActions({m_actions->action(QStringLiteral("BoardFirstFrame")),

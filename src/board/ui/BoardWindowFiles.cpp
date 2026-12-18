@@ -19,6 +19,13 @@
 #include <QTextDocument>
 #include <QTimer>
 
+namespace {
+bool hasStageTextDraft(QPlainTextEdit const* editor)
+{
+    return editor && editor->document()->isModified() && !editor->document()->toRawText().trimmed().isEmpty();
+}
+}
+
 bool BoardWindow::openProject(QString const& path)
 {
     return openProject(path, nullptr);
@@ -122,6 +129,27 @@ bool BoardWindow::saveChanges()
 
 void BoardWindow::saveProject()
 {
+    auto const* canvas = m_stage->canvas();
+    if (canvas->textEntryComposing()) {
+        statusBar()->showMessage(tr("Finish composing the Stage text, then save the project."), 4500);
+        return;
+    }
+    if (hasStageTextDraft(canvas->textEntryEditor())) {
+        auto const draft = m_captions->pendingPanelEdit();
+        std::optional<QSignalBlocker> pauseEditor;
+        if (draft)
+            pauseEditor.emplace(draft->editor);
+
+        // Accept text while its original scratch scene and layer are still bound.
+        // Committing focused Inspector metadata first can rebuild that scratch scene.
+        if (!m_stage->commitTextForPanel(m_selected.first, m_selected.second)) {
+            statusBar()->showMessage(tr("The original Stage text could not be saved safely. The project was not saved."), 4500);
+            return;
+        }
+        pauseEditor.reset();
+        if (draft)
+            m_captions->resumePanelEdit(*draft);
+    }
     m_captions->commitFocusedPanelEdit();
     saveChanges();
 }
@@ -157,7 +185,7 @@ bool BoardWindow::confirmDiscard(ProjectLeave& leave)
     auto* const canvas = m_stage->canvas();
     QPointer<QPlainTextEdit> const editor = canvas->textEntryEditor();
     int const revision = editor ? editor->document()->revision() : -1;
-    bool const stageDraft = editor && editor->document()->isModified() && !editor->document()->toRawText().trimmed().isEmpty();
+    bool const stageDraft = hasStageTextDraft(editor);
     bool const clean = m_document.undoStack()->isClean();
     auto const draft = clean || stageDraft ? m_captions->pendingPanelEdit() : std::nullopt;
 

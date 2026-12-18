@@ -3,12 +3,18 @@
 #include "board/model/BoardCamera.h"
 #include "canvas/Canvas.h"
 
+#include <QPointer>
+
+class QAction;
+
 Pose boardCameraLayerPose(BoardCameraPose const& pose);
 
 class BoardCameraCanvas : public Canvas {
     Q_OBJECT
 public:
     explicit BoardCameraCanvas(Document* document, QWidget* parent);
+    void setProjectSaveAction(QAction* action);
+    bool textEntryComposing() const;
     void setCameraTool(bool on);
     void setCameraGuide(bool on);
     void setCameraFrame(QSize size, BoardCameraPose const& pose, bool hasKeys, int frame);
@@ -18,6 +24,7 @@ signals:
     void cameraEdited(BoardCameraPose const& pose);
 
 protected:
+    bool eventFilter(QObject* object, QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
@@ -32,6 +39,7 @@ private:
     QPolygonF framePolygon() const;
     QPointF rotationHandle(QPolygonF const& frame) const;
     void cancelDrag();
+    QPointer<QAction> m_projectSaveAction;
     BoardCameraPose m_pose;
     BoardCameraPose m_startPose;
     QSize m_frameSize;
