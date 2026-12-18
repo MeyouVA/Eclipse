@@ -356,6 +356,7 @@ private:
     QVector<FindMatch> findMatches(QString const& text) const;
     int revealNextMatch(QVector<FindMatch> const& matches);
     QLineEdit* createFindField(QWidget* parent, ElidedLabel* feedback);
+    void syncFindReceiptScope();
     void showAddPicker(QPointF at);
     void updateZoomReadout();
     void zoomAround(QPointF anchor, double factor);

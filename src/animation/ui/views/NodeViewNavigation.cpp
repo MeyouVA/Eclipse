@@ -439,6 +439,7 @@ void NodeView::createGroupPicker()
 
 void NodeView::updateGroupPicker()
 {
+    syncFindReceiptScope();
     if (!m_groupPicker)
         return;
     bool const wired = graphMode();

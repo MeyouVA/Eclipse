@@ -22,6 +22,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <utility>
 
 #include "model/document/Commands.h"
 #include "render/effects/Effects.h"
@@ -34,6 +35,8 @@ public:
     using QLineEdit::QLineEdit;
     std::function<void(int)> moveSelection;
     std::function<void()> cancel;
+    std::function<void(QString const&, QString const&)> showReceipt;
+    std::function<void()> syncReceiptScope;
 
 protected:
     bool event(QEvent* event) override
@@ -204,26 +207,60 @@ QLineEdit* NodeView::createFindField(QWidget* parent, ElidedLabel* feedback)
     auto* const refresh = new QTimer(typed);
     refresh->setSingleShot(true);
     refresh->setInterval(90);
-    connect(typed, &QLineEdit::textChanged, typed, [last, refresh, report] {
-        *last = {};
-        refresh->stop();
-        report({}, {}, false);
-    });
-    connect(m_document, &Document::changed, typed, [last, refresh] {
-        if (last->submitted)
-            refresh->start();
-    });
-    connect(refresh, &QTimer::timeout, typed, [this, typed, last, reportMatches] {
+    auto* const receipt = new QTimer(typed);
+    receipt->setSingleShot(true);
+    receipt->setInterval(6000);
+    auto const renderFind = [this, typed, last, reportMatches, report] {
+        if (!last->submitted) {
+            report({}, {}, false);
+            return;
+        }
         // Refresh counts without selecting or framing a result when the scene changes.
         auto const matches = findMatches(typed->text());
         auto const found = last->wired == graphMode() ? std::find_if(matches.cbegin(), matches.cend(),
                                 [last](FindMatch const& match) { return match.key == last->key; }) : matches.cend();
         reportMatches(matches, found == matches.cend() ? -1 : int(found - matches.cbegin()), false);
+    };
+    auto const scope = [this] {
+        bool const wired = graphMode();
+        return std::pair(wired, wired ? m_graphGroup : (enteredGroup() < 0 ? 0 : m_groupId));
+    };
+    auto const receiptScope = std::make_shared<std::pair<bool, int>>();
+    typed->showReceipt = [receipt, receiptScope, scope, report](QString const& text, QString const& detail) {
+        *receiptScope = scope();
+        receipt->start();
+        report(text, detail, true);
+    };
+    typed->syncReceiptScope = [receipt, receiptScope, scope, renderFind] {
+        if (receipt->isActive() && *receiptScope != scope()) {
+            receipt->stop();
+            renderFind();
+        }
+    };
+    connect(receipt, &QTimer::timeout, typed, renderFind);
+    connect(typed, &QLineEdit::textChanged, typed, [last, refresh, receipt, report] {
+        *last = {};
+        refresh->stop();
+        receipt->stop();
+        report({}, {}, false);
     });
-    connect(typed, &QLineEdit::returnPressed, typed, [this, typed, last, refresh, reportMatches] {
+    connect(m_document, &Document::changed, typed, [last, refresh, receipt, report] {
+        if (receipt->isActive()) {
+            receipt->stop();
+            report({}, {}, false);
+        }
+        if (last->submitted)
+            refresh->start();
+    });
+    connect(refresh, &QTimer::timeout, typed, [receipt, renderFind] {
+        if (!receipt->isActive())
+            renderFind();
+    });
+    connect(typed, &QLineEdit::returnPressed, typed, [this, typed, last, refresh, receipt, reportMatches] {
         QString const wanted = typed->text().trimmed();
         if (wanted.isEmpty())
             return;
+        receipt->stop();
         auto const matches = findMatches(wanted);
         bool const wired = graphMode();
         int const found = revealNextMatch(matches);
@@ -236,6 +273,13 @@ QLineEdit* NodeView::createFindField(QWidget* parent, ElidedLabel* feedback)
             emit statusMessage(tr("Found %1. Press Enter for the next match.").arg(matches[found].name));
     });
     return typed;
+}
+
+void NodeView::syncFindReceiptScope()
+{
+    auto* const field = static_cast<NodeFilterEdit*>(m_search);
+    if (field && field->syncReceiptScope)
+        field->syncReceiptScope();
 }
 
 void NodeView::onActionFindAndInsert()
@@ -500,5 +544,14 @@ void NodeView::onActionSearchNodes()
         for (QListWidgetItem* item : types->selectedItems())
             wanted << item->text();
     int const found = selectMatching(text->text(), caseSensitive->isChecked(), wanted);
-    emit statusMessage(found ? tr("%n node(s) found.", nullptr, found) : tr("No node found."));
+    int const selected = found ? int(graphMode() ? m_graphPicked.size() : pickedLayers().size()) : 0;
+    QString const detail = found ? tr("Nodes found: %1. Selected in one level: %2.").arg(found).arg(selected)
+                                 : tr("No matching nodes. Selection unchanged.");
+    QString const compact = !found ? tr("0 hits") : selected == found ? tr("%1 selected").arg(selected)
+                                                                      : tr("%1 sel. / %2").arg(selected).arg(found);
+    auto* const field = static_cast<NodeFilterEdit*>(m_search);
+    if (field && field->isVisible() && !field->visibleRegion().isEmpty() && field->showReceipt)
+        field->showReceipt(compact, detail);
+    else
+        emit statusMessage(detail);
 }
