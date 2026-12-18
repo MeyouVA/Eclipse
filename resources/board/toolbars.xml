@@ -30,7 +30,7 @@
   <item id="BoardCameraAdd"/>
   <item id="BoardCameraPreview"/>
  </toolbar>
- <toolbar id="BoardDrawingToolbar" text="Drawing Tools" orientation="vertical">
+ <toolbar id="BoardDrawingToolbar" text="Drawing Tools" orientation="vertical" groupKeyboardHint="true">
   <multibutton id="boardSelectionTools">
    <item id="BoardSelect"/>
    <item id="BoardToolCutter"/>

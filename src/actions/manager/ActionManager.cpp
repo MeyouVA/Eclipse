@@ -532,6 +532,9 @@ protected:
 void ActionManager::populateToolbar(QToolBar* bar)
 {
     QString const toolbarId = bar->objectName();
+    auto const toolbar = m_toolbars.constFind(toolbarId);
+    QString const keyboardHint = toolbar != m_toolbars.constEnd() && toolbar->value("groupKeyboardHint") == QLatin1String("true")
+        ? tr("Hold Space for more tools.") : QString();
     static char const* const kOurs = "eclipseToolbarEntry";
     QAction* before = nullptr;
     for (QAction* a : bar->actions()) {
@@ -591,8 +594,28 @@ void ActionManager::populateToolbar(QToolBar* bar)
             if (a->isChecked())
                 current = a;
         button->setDefaultAction(current);
-        for (QAction* a : std::as_const(tools))
-            connect(a, &QAction::triggered, button, [button, a] { button->setDefaultAction(a); });
+        auto const showKeyboardHint = [button, keyboardHint] {
+            if (!keyboardHint.isEmpty() && button->defaultAction()) {
+                QString const tip = button->defaultAction()->toolTip();
+                button->setToolTip(tip.isEmpty() ? keyboardHint : tip + QLatin1Char('\n') + keyboardHint);
+            }
+        };
+        if (!keyboardHint.isEmpty()) {
+            button->setAccessibleDescription(keyboardHint);
+            showKeyboardHint();
+        }
+        for (QAction* a : std::as_const(tools)) {
+            connect(a, &QAction::triggered, button, [button, a, showKeyboardHint] {
+                button->setDefaultAction(a);
+                showKeyboardHint();
+            });
+            if (!keyboardHint.isEmpty()) {
+                connect(a, &QAction::changed, button, [button, a, showKeyboardHint] {
+                    if (button->defaultAction() == a)
+                        showKeyboardHint();
+                });
+            }
+        }
         bar->insertWidget(before, button)->setProperty(kOurs, true);
     }
 }
