@@ -33,7 +33,8 @@ bool isTimelineDock(QDockWidget const* dock)
 
 enum class DockMenuScope { Header, Tab };
 
-void appendDockActions(QMenu& menu, ViewTitleBar& owner, QDockWidget& dock, DockMenuScope scope)
+void appendDockActions(QMenu& menu, ViewTitleBar& owner, QDockWidget& dock, DockMenuScope scope,
+                       QPointer<QDockWidget>* redocked = nullptr)
 {
     bool const inTab = scope == DockMenuScope::Tab;
     bool const floatView = !dock.isFloating();
@@ -46,7 +47,8 @@ void appendDockActions(QMenu& menu, ViewTitleBar& owner, QDockWidget& dock, Dock
     if (inTab) {
         floating->setEnabled(!floatView || dock.features().testFlag(QDockWidget::DockWidgetFloatable));
         QPointer<QDockWidget> const previous = qobject_cast<QDockWidget*>(owner.parentWidget());
-        QObject::connect(floating, &QAction::triggered, &dock, [target = &dock, floatView, previous] {
+        QObject::connect(floating, &QAction::triggered, &dock, [target = &dock, floatView, previous, redocked] {
+            QPointer<QDockWidget> const returning = redocked && !floatView && target->isFloating() ? target : nullptr;
             bool const fromBackground = floatView && previous && previous != target;
             // Qt parks inactive widgets off-screen; Float needs the current native tab geometry.
             if (fromBackground)
@@ -55,6 +57,8 @@ void appendDockActions(QMenu& menu, ViewTitleBar& owner, QDockWidget& dock, Dock
             // Keep the remaining group's former tab, without changing which window has focus.
             if (fromBackground && previous && !previous->isHidden() && !previous->isFloating())
                 previous->raise();
+            if (returning && !returning->isFloating())
+                *redocked = returning;
         });
     } else {
         floating->setCheckable(true);
@@ -221,10 +225,15 @@ void appendMoveGroups(QMenu& menu, QMainWindow& window, QList<QDockWidget*> cons
     }
 }
 
-QPointer<QDockWidget> showDockTabMenu(ViewTitleBar& owner, QDockWidget& dock, QPoint anchor,
-                                    QMainWindow& window, QList<QDockWidget*> const& panels)
-{
+struct DockTabResult {
     QPointer<QDockWidget> moved;
+    QPointer<QDockWidget> redocked;
+};
+
+DockTabResult showDockTabMenu(ViewTitleBar& owner, QDockWidget& dock, QPoint anchor,
+                             QMainWindow& window, QList<QDockWidget*> const& panels)
+{
+    DockTabResult result;
     QMenu menu(&owner);
     menu.setObjectName(QStringLiteral("ViewTabContextMenu"));
     menu.setAccessibleName(ViewTitleBar::tr("%1 tab options").arg(dock.windowTitle()));
@@ -234,10 +243,10 @@ QPointer<QDockWidget> showDockTabMenu(ViewTitleBar& owner, QDockWidget& dock, QP
     heading->setObjectName(QStringLiteral("ViewTabContextTitle"));
     heading->setEnabled(false);
     menu.addSeparator();
-    appendDockActions(menu, owner, dock, DockMenuScope::Tab);
-    appendMoveGroups(menu, window, panels, dock, moved);
+    appendDockActions(menu, owner, dock, DockMenuScope::Tab, &result.redocked);
+    appendMoveGroups(menu, window, panels, dock, result.moved);
     menu.exec(anchor);
-    return moved;
+    return result;
 }
 
 
@@ -631,12 +640,26 @@ void ViewTitleBar::showTabPicker()
 
 void ViewTitleBar::showTabActions(QDockWidget& dock, QPoint anchor, bool followKeyboardMove)
 {
-    auto const moved = showDockTabMenu(*this, dock, anchor, *m_window, *m_all);
-    // After the menu releases keyboard focus, continue on the moved tab, not
-    // the old group's options. Pointer menus do not take over an active editor.
-    if (followKeyboardMove && moved && moved->window() == QApplication::activeWindow()
-        && moved->isVisible() && !moved->visibleRegion().isEmpty())
-        if (auto* const bar = qobject_cast<ViewTitleBar*>(moved->titleBarWidget()))
+    auto const result = showDockTabMenu(*this, dock, anchor, *m_window, *m_all);
+    if (!followKeyboardMove)
+        return; // Pointer menus do not take over an active editor.
+
+    auto const destination = result.redocked ? result.redocked : result.moved;
+    if (!destination || destination->isHidden())
+        return;
+    if (result.redocked) {
+        if (destination->isFloating() || destination->parentWidget() != m_window
+            || m_window->dockWidgetArea(destination) == Qt::NoDockWidgetArea)
+            return;
+        // Qt otherwise shows the old group's tab, not the panel being docked.
+        // Remember the returning tab's focus even if the floating window lost
+        // native activation. Leave activation of the workspace to Qt.
+        destination->raise();
+    } else if (destination->window() != QApplication::activeWindow()) {
+        return;
+    }
+    if (destination && destination->isVisible() && !destination->visibleRegion().isEmpty())
+        if (auto* const bar = qobject_cast<ViewTitleBar*>(destination->titleBarWidget()))
             bar->focusCurrentTab();
 }
 
