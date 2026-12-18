@@ -1046,7 +1046,7 @@ private:
     void restoreProjectLayoutNavigation(QJsonObject const& state);
     // (`force`: even when workspaces are not saved by themselves - Save Workspace.)
     void saveCurrentWorkspace(bool force = false, QByteArray const& settledLayout = {});
-    QByteArray expandedWorkspaceSnapshot();
+    QByteArray expandedWorkspaceSnapshot(bool keepCameraPlacement = false);
     QByteArray liveWorkspaceFingerprint() const;
     struct ExplicitWorkspaceSnapshot {
         QString name;

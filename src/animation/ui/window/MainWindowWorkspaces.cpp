@@ -503,17 +503,17 @@ void MainWindow::loadWorkspaceExtras(QString const& name)
         window->restoreGeometry(s.value(at + QStringLiteral("drawingGeometry")).toByteArray());
 }
 
-QByteArray MainWindow::expandedWorkspaceSnapshot()
+QByteArray MainWindow::expandedWorkspaceSnapshot(bool keepCameraPlacement)
 {
     QByteArray const live = saveState(kLayoutVersion);
-    bool needExpansion = m_middleCollapsed || m_cameraDock || !m_folds.isEmpty();
+    bool const expandMiddle = !keepCameraPlacement && m_middleCollapsed;
+    bool needExpansion = expandMiddle || (!keepCameraPlacement && m_cameraDock) || !m_folds.isEmpty();
     for (auto const& side : m_collapsed)
         needExpansion = needExpansion || !side.isEmpty();
     if (!needExpansion)
         return live;
 
-    // Workspace files have always kept a central Camera and opened folded sides.
-    // Work out those same dock bytes without moving the live Camera or its editor.
+    // Open transient folds for the saved layout without moving the live Camera or its editor.
     bool const middleCollapsed = m_middleCollapsed;
     auto const sizes = m_sizesBeforeMiddle;
     auto const sideSplits = m_splitLengthsBeforeFold;
@@ -561,23 +561,24 @@ QByteArray MainWindow::expandedWorkspaceSnapshot()
         QSize m_hint, m_minimumHint;
     };
     CameraFootprint footprint(*m_cameraPanel);
-    bool const cameraHeld = middleCollapsed && !m_cameraWindow && !m_cameraDock && !m_cameraPanel->isHidden();
-    if (middleCollapsed) {
+    bool const cameraHeld = expandMiddle && !m_cameraWindow && !m_cameraDock && !m_cameraPanel->isHidden();
+    if (expandMiddle) {
         if (cameraHeld)
             m_cameraPanel->hide();
         centralWidget()->layout()->addWidget(&footprint);
         footprint.show();
     }
-    if (m_cameraDock)
+    if (!keepCameraPlacement && m_cameraDock)
         removeDockWidget(m_cameraDock);
-    setMiddleCollapsed(false, true);
+    if (expandMiddle)
+        setMiddleCollapsed(false, true);
     expandFoldedSides(true);
     QByteArray const expanded = saveState(kLayoutVersion);
 
     m_collapsing = true;
     m_middleCollapsed = middleCollapsed;
     centralWidget()->setVisible(!middleCollapsed);
-    if (middleCollapsed) {
+    if (expandMiddle) {
         centralWidget()->layout()->removeWidget(&footprint);
         if (cameraHeld)
             m_cameraPanel->show();
@@ -886,7 +887,7 @@ void MainWindow::onActionSaveWorkspaceAs()
             return;
         }
     }
-    QByteArray const layout = saveState(kLayoutVersion);
+    QByteArray const layout = expandedWorkspaceSnapshot(true);
     if (!layout.isEmpty()) {
         store.setValue(key, layout);
         if (store.status() == QSettings::NoError)
@@ -899,10 +900,14 @@ void MainWindow::onActionSaveWorkspaceAs()
         return;
     }
 
-    // Use the exact saved layout, not the source workspace's previous clean state.
+    // The saved packet opens folded panes; the unchanged live arrangement stays folded.
     m_workspace = name;
-    m_cleanWorkspace = layout;
+    markWorkspaceClean();
     m_explicitWorkspaceSnapshot.reset();
+    // Automatic saves embed Camera, so only reuse a packet with its ordinary central layout.
+    if (!m_middleCollapsed && !m_cameraDock && !m_cameraWindow && layout != m_cleanWorkspace)
+        m_explicitWorkspaceSnapshot = std::make_unique<ExplicitWorkspaceSnapshot>(
+            ExplicitWorkspaceSnapshot{m_workspace, layout, liveWorkspaceFingerprint()});
     refreshWorkspaceBox();
 }
 
