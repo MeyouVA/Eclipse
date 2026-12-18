@@ -1,5 +1,6 @@
 // Eclipse - the main window: the Camera view docked, floating or shown; the view in use; toolbars; the Windows menu; the Drawing window.
 #include "animation/ui/window/MainWindow.h"
+#include "animation/ui/window/CameraRenderFooter.h"
 
 #include <QMouseEvent>
 #include <QComboBox>
@@ -159,13 +160,22 @@ void MainWindow::setCameraFloating(bool floating)
         out->resize(size);
         out->move(at);
         m_cameraWindow = out;
+        auto updateRenderFooter = [this, out] {
+            if (m_cameraWindow == out && !out->property("cameraRedockPending").toBool())
+                camera_render_footer::update(m_cameraPanel, out, m_canvas->viewMode() == Canvas::ViewRender);
+        };
+        updateRenderFooter();
         m_cameraPanel->show();
         out->show();
+        if (QWindow* const handle = out->windowHandle())
+            connect(handle, &QWindow::screenChanged, out, updateRenderFooter);
+        updateRenderFooter();
         setMiddleCollapsed(true);
     } else {
         QWidget* const out = m_cameraWindow;
         m_cameraWindow = nullptr;
         centralWidget()->layout()->addWidget(m_cameraPanel);
+        camera_render_footer::update(m_cameraPanel, nullptr, m_canvas->viewMode() == Canvas::ViewRender);
         m_cameraPanel->show();
         out->removeEventFilter(this);
         out->hide();

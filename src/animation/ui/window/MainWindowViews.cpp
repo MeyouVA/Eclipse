@@ -1,5 +1,6 @@
 // Eclipse - the main window: its views put in their panels; the Camera view and the Timeline with their toolbars.
 #include "animation/ui/window/MainWindow.h"
+#include "animation/ui/window/CameraRenderFooter.h"
 #include "animation/ui/window/ElidedLabel.h"
 #include "animation/ui/window/DrawingInputNotice.h"
 #include "colour/spaces/ColourConfig.h"
@@ -8,6 +9,7 @@
 #include <QScrollBar>
 #include "model/geometry/Deform.h"
 
+#include <QActionGroup>
 #include <QApplication>
 #include <QSignalBlocker>
 #include <QComboBox>
@@ -594,6 +596,40 @@ void MainWindow::createCameraView()
                 menu->insertAction(actions.first(), *found);
             }
         }
+        if (menu && m_cameraWindow && m_canvas->viewMode() == Canvas::ViewRender) {
+            auto* const status = m_cameraPanel->findChild<QWidget*>(QStringLiteral("CameraStatusBar"));
+            auto* const controls = camera_render_footer::inlineControls(status);
+            auto* const resolution = controls && controls->isHidden()
+                ? controls->findChild<QComboBox*>(QStringLiteral("PreviewResolution")) : nullptr;
+            if (resolution) {
+                QPointer<QWidget> const floating = m_cameraWindow;
+                auto* const render = new QMenu(tr("Render Controls"), menu);
+                render->setObjectName(QStringLiteral("CameraCompactRenderMenu"));
+                menu->insertMenu(menu->actions().value(0), render);
+                for (char const* id : {"RenderCurrentFrame", "ViewAutoRender"})
+                    if (QAction* const action = m_actions->action(QLatin1String(id))) {
+                        menu->removeAction(action);
+                        render->addAction(action);
+                    }
+                render->addSeparator();
+                auto* const values = render->addMenu(tr("Preview Resolution: %1").arg(resolution->currentText()));
+                values->setObjectName(QStringLiteral("CameraCompactPreviewResolution"));
+                auto* const choices = new QActionGroup(values);
+                for (int i = 0; i < resolution->count(); ++i) {
+                    auto* const action = values->addAction(resolution->itemText(i));
+                    action->setCheckable(true);
+                    action->setChecked(i == resolution->currentIndex());
+                    action->setData(resolution->itemData(i));
+                    choices->addAction(action);
+                    connect(action, &QAction::triggered, resolution, [this, floating, controls, resolution, i] {
+                        if (floating && floating == m_cameraWindow && controls->isHidden()
+                            && m_canvas->viewMode() == Canvas::ViewRender)
+                            resolution->setCurrentIndex(i);
+                    });
+                }
+            }
+        }
+
         return menu;
     });
     auto updateCameraSolo = [this, bar, clearSolo, playbackSolo, play] {
@@ -824,6 +860,7 @@ void MainWindow::createCameraView()
         mode->setToolTip(tr("Normal: the frame as you work on it.  Render: as it will be rendered.\n"
                             "Matte: white where the frame is painted, black where it is clear.  Depth: each layer as light as it is near the camera."));
         mode->setFocusPolicy(Qt::TabFocus);
+        mode->setProperty("displayModeHelp", mode->toolTip());
         // The Render View's own controls: render the frame again, Auto Render, and the preview resolution.
         QWidget* const renderControls = new QWidget(status);
         renderControls->setObjectName(QStringLiteral("RenderViewControls"));
@@ -858,7 +895,7 @@ void MainWindow::createCameraView()
             m_actions->setChecked(QStringLiteral("MatteView"), index == int(Canvas::ViewMatte));
             m_actions->setChecked(QStringLiteral("ViewNormalMode"), index == int(Canvas::ViewNormal));
             m_actions->setChecked(QStringLiteral("ViewRenderMode"), index == int(Canvas::ViewRender));
-            renderControls->setVisible(index == int(Canvas::ViewRender));
+            camera_render_footer::update(m_cameraPanel, m_cameraWindow, index == int(Canvas::ViewRender));
             if (floating)
                 keepExpandedCameraOnScreen(floating, m_canvas, owner, before);
             updateCameraSolo();
