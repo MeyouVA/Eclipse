@@ -47,8 +47,36 @@ void BoardWindow::buildWorkspaceToolbar(QToolBar* toolbar)
     auto* const panels = workspace->addMenu(tr("Panels"));
     panels->setObjectName(QStringLiteral("BoardWorkspacePanelsMenu"));
     add(panels, {"BoardViewThumbnails", "BoardViewLayers", "BoardViewObjects", "BoardViewInspector",
-                 "BoardViewTimeline", nullptr, "BoardCollapseSide", "BoardCollapseBottom", "BoardStageFocus",
-                 nullptr, "BoardCaptionsShow", "BoardStoryboardShow", "BoardLibraryShow", "BoardToolPropertiesShow"});
+                 "BoardViewTimeline", nullptr});
+    auto addFold = [this, panels](char const* id, char const* restoreId, QString const& text, CollapsedViews const* region) {
+        auto* const collapse = m_actions->action(QLatin1String(id));
+        if (!collapse)
+            return;
+        panels->addAction(collapse);
+        auto* const restore = panels->addAction(text);
+        restore->setObjectName(QLatin1String(restoreId));
+        restore->setVisible(false);
+
+        auto folded = [collapse, region] { return collapse->isChecked() && !region->docks.isEmpty(); };
+        connect(panels, &QMenu::aboutToShow, restore, [panels, collapse, restore, folded] {
+            bool const showRestore = folded();
+            // Swap only this menu's row. The original shortcut and its checked
+            // state still belong to the shared Windows and Stage action.
+            if (showRestore)
+                panels->removeAction(collapse);
+            else if (!panels->actions().contains(collapse))
+                panels->insertAction(restore, collapse);
+            restore->setVisible(showRestore);
+            restore->setEnabled(collapse->isEnabled());
+        });
+        connect(restore, &QAction::triggered, collapse, [collapse, folded] {
+            if (folded() && collapse->isEnabled())
+                collapse->trigger();
+        });
+    };
+    addFold("BoardCollapseSide", "BoardWorkspaceRestoreSidePanels", tr("Restore Side Panels"), &m_collapsedSide);
+    addFold("BoardCollapseBottom", "BoardWorkspaceRestoreBottomPanels", tr("Restore Bottom Panels"), &m_collapsedBottom);
+    add(panels, {"BoardStageFocus", nullptr, "BoardCaptionsShow", "BoardStoryboardShow", "BoardLibraryShow", "BoardToolPropertiesShow"});
 
     // A native action participates in toolbar overflow. Keep it after the
     // customizable commands, whose relative order and settings are unchanged.
