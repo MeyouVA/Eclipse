@@ -200,6 +200,7 @@ void MainWindow::onActionFindToolsAndViews()
         };
         addView(tr("Camera"), [this] {
             setCameraShown(true);
+            m_canvas->setDrawingView(false);
             m_canvas->setFocus(Qt::OtherFocusReason);
         });
         addView(tr("Drawing"), [this] {
