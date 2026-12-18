@@ -40,25 +40,45 @@ public:
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override
     {
-        if (watched == &m_canvas && (event->type() == QEvent::Hide || event->type() == QEvent::Resize))
-            dismiss();
+        if (watched == &m_canvas) {
+            if (event->type() == QEvent::Hide) {
+                dismiss();
+            } else if (event->type() == QEvent::Resize && m_timer.isActive()) {
+                QSize const room = availableRoom();
+                if (room.isEmpty())
+                    dismiss();
+                else
+                    placeNotice(room);  // Geometry alone does not renew or re-announce the reason.
+            }
+        }
         return QLabel::eventFilter(watched, event);
     }
 
 private:
+    static constexpr int kInset = 8;
+
+    QSize availableRoom() const
+    {
+        return m_canvas.size() - QSize(kInset * 2, kInset * 2);
+    }
+
+    void placeNotice(QSize const& room)
+    {
+        int const width = std::min(room.width(), sizeHint().width());
+        int const height = std::max(minimumSizeHint().height(), heightForWidth(width));
+        resize(width, std::min(room.height(), height));
+        move(layoutDirection() == Qt::RightToLeft ? m_canvas.width() - width - kInset : kInset, kInset);
+    }
+
     void showReason(QString const& reason)
     {
-        constexpr int inset = 8;
-        QSize const room = m_canvas.size() - QSize(inset * 2, inset * 2);
+        QSize const room = availableRoom();
         if (!m_canvas.isVisible() || room.isEmpty())
             return;
         bool const announce = isHidden() || text() != reason;
         setText(reason);
         setAccessibleName(reason);
-        int const width = std::min(room.width(), sizeHint().width());
-        int const height = std::max(minimumSizeHint().height(), heightForWidth(width));
-        resize(width, std::min(room.height(), height));
-        move(layoutDirection() == Qt::RightToLeft ? m_canvas.width() - width - inset : inset, inset);
+        placeNotice(room);
         show();
         raise();
         m_timer.start();
