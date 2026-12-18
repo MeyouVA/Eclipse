@@ -320,6 +320,8 @@ protected:
 private:
     static constexpr double kNodeWidth = 124.0;
     static constexpr double kNodeHeight = 30.0;
+    static constexpr double kGraphPortRadius = 8.0;
+    static constexpr double kGraphPortFloor = 6.0;
     static constexpr double kMinZoom = 0.01;
     static constexpr double kMaxZoom = 4.0;
 
@@ -420,7 +422,7 @@ private:
     bool m_spacePan = false;
     QVector<int> m_layerPicked;
     QVector<int> m_boxBefore;
-    Qt::KeyboardModifiers m_boxModifiers = Qt::NoModifier;
+    Qt::KeyboardModifiers m_selectionPressModifiers = Qt::NoModifier;
     void startBoxSelection(QMouseEvent* event);
     void updateBoxSelection();
     void paintBoxSelection(QPainter& painter);
@@ -489,6 +491,7 @@ private:
     QRectF graphPathRect() const;
     ConnectionDrop paintGraphMode(QPainter& p);
     void paintWireReplacement(QPainter& p, QPointF at);
+    void pickGraphBody(int node, Qt::KeyboardModifiers modifiers);
     void graphPress(QMouseEvent* event);
     void graphMove(QMouseEvent* event);
     void graphRelease(QMouseEvent* event);

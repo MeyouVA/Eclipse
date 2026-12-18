@@ -24,20 +24,20 @@ void NodeView::startBoxSelection(QMouseEvent* event)
 {
     m_pressPos = m_dragNow = event->position();
     m_drag = DragBox;
-    m_boxModifiers = event->modifiers();
+    m_selectionPressModifiers = event->modifiers();
     m_boxBefore = graphMode() ? m_graphPicked : m_layerPicked;
-    if (!(m_boxModifiers & (Qt::ControlModifier | Qt::ShiftModifier | Qt::AltModifier)))
+    if (!(m_selectionPressModifiers & (Qt::ControlModifier | Qt::ShiftModifier | Qt::AltModifier)))
         deselectAll();
 }
 
 void NodeView::updateBoxSelection()
 {
     QRectF const box = QRectF(m_pressPos, m_dragNow).normalized();
-    QVector<int> picked = m_boxModifiers & (Qt::ControlModifier | Qt::ShiftModifier | Qt::AltModifier) ? m_boxBefore : QVector<int>();
+    QVector<int> picked = m_selectionPressModifiers & (Qt::ControlModifier | Qt::ShiftModifier | Qt::AltModifier) ? m_boxBefore : QVector<int>();
     auto include = [&](int id, QRectF const& node) {
         if (node.isEmpty() || !box.intersects(node))
             return;
-        if ((m_boxModifiers & Qt::AltModifier) || ((m_boxModifiers & Qt::ControlModifier) && m_boxBefore.contains(id)))
+        if ((m_selectionPressModifiers & Qt::AltModifier) || ((m_selectionPressModifiers & Qt::ControlModifier) && m_boxBefore.contains(id)))
             picked.removeAll(id);
         else if (!picked.contains(id))
             picked << id;

@@ -25,6 +25,25 @@
 #include "model/document/Commands.h"
 #include "animation/ui/panels/EffectsPanel.h"
 
+namespace {
+constexpr double wireClickDistance = 4.0;
+}
+
+void NodeView::pickGraphBody(int node, Qt::KeyboardModifiers modifiers)
+{
+    if (!(modifiers & (Qt::ControlModifier | Qt::ShiftModifier))) {
+        m_portsPicked.clear();
+        m_backdropPicked.clear();
+    }
+    if (!node)
+        return;
+    if (modifiers & Qt::ControlModifier)
+        addPickedGraphNode(node);
+    else if (!m_graphPicked.contains(node))
+        pickGraphNode(node);
+    else
+        m_graphNode = node;
+}
 void NodeView::graphPress(QMouseEvent* event)
 {
     m_pressPos = m_dragNow = event->position();
@@ -48,7 +67,7 @@ void NodeView::graphPress(QMouseEvent* event)
     NodeGraph const& g = m_document->scene().graph;
     GraphPort const port = graphPortAt(m_pressPos);
     // Nearby pins share their hit halos at low zoom: start with the closest eligible pin.
-    double const reach = port.node ? port.distance : std::max(6.0, 8.0 * m_zoom);
+    double const reach = port.node ? port.distance : std::max(kGraphPortFloor, kGraphPortRadius * m_zoom);
     if (TransformPort const transform = transformPortAt(m_pressPos, reach, true); transform.node) {
         m_drag = DragPeg;
         m_pegFrom = transform.out ? transform.node : transform.parent;
@@ -56,8 +75,10 @@ void NodeView::graphPress(QMouseEvent* event)
         update();
         return;
     }
-    if (port.node)
+    if (port.node) {
         m_portPress = {port.node, port.port, port.out};
+        m_selectionPressModifiers = event->modifiers();
+    }
     if (port.node && port.out) {
         // Out of an output: a cable pulled to an input.
         m_drag = DragWire;
@@ -85,20 +106,11 @@ void NodeView::graphPress(QMouseEvent* event)
         update();
         return;
     }
-    if (!(event->modifiers() & (Qt::ControlModifier | Qt::ShiftModifier))) {
-        m_portsPicked.clear();
-        m_backdropPicked.clear();
-    }
-    if (int const hit = graphNodeAt(m_pressPos)) {
-        if (event->modifiers() & Qt::ControlModifier) {
-            addPickedGraphNode(hit);
-            return;
-        }
-        if (!m_graphPicked.contains(hit))
-            pickGraphNode(hit);
-        else
-            m_graphNode = hit;
-        m_drag = DragGraphNode;
+    int const hit = graphNodeAt(m_pressPos);
+    pickGraphBody(hit, event->modifiers());
+    if (hit) {
+        if (!(event->modifiers() & Qt::ControlModifier))
+            m_drag = DragGraphNode;
         return;
     }
     if (int const c = graphCableAt(m_pressPos); c >= 0) {
@@ -119,6 +131,8 @@ void NodeView::graphMove(QMouseEvent* event)
         m_pan += now - m_dragNow;
     else if (m_drag == DragGraphNode)
         m_moved = m_moved || (now - m_pressPos).manhattanLength() >= 4.0;
+    if (m_drag == DragWire && !m_moved)
+        m_moved = QLineF(m_pressPos, now).length() >= wireClickDistance;
     if (m_drag == DragWire && now != m_dragNow && QAccessible::isActive()) {
         bool const replacing = connectionDrop(now).replaces;
         if (replacing && !m_replacementAnnounced) {
@@ -138,10 +152,28 @@ void NodeView::graphRelease(QMouseEvent* event)
 {
     if (m_drag == DragWire || m_drag == DragPeg) {
         QPointF const at = event->position();
-        if (m_drag == DragWire && QLineF(m_pressPos, at).length() < 4.0) {
-            // A port clicked, not pulled: select it to name or filter.
+        if (m_drag == DragWire && QLineF(m_pressPos, at).length() < wireClickDistance) {
+            int body = 0;
+            double const scaledReach = kGraphPortRadius * m_zoom;
+            if (!m_moved && scaledReach < kGraphPortFloor
+                && !connectionOverlayCovers(m_pressPos) && !connectionOverlayCovers(at)) {
+                auto const& pin = m_portPress;
+                QPointF const centre = pin.out ? graphOutPort(pin.node, pin.port) : graphInPort(pin.node, pin.port);
+                // Let the added screen-space halo grab a wire, but not steal a click on the card.
+                // Allow one logical pixel for rounding when a real pin is smaller than a pixel.
+                if (QLineF(m_pressPos, centre).length() > std::max(1.0, scaledReach)) {
+                    int const hit = graphNodeAt(m_pressPos);
+                    QRectF const card = graphNodeRect(hit);
+                    if (hit && card.contains(m_pressPos) && card.contains(at)
+                        && (at == m_pressPos || graphNodeAt(at) == hit))
+                        body = hit;
+                }
+            }
             clearConnectionDrag();
-            pickPort(m_portPress, event->modifiers() & Qt::ControlModifier);
+            if (body)
+                pickGraphBody(body, m_selectionPressModifiers);
+            else
+                pickPort(m_portPress, event->modifiers() & Qt::ControlModifier);
             update();
         } else {
             finishConnectionDrag(at);

@@ -262,7 +262,7 @@ QRectF NodeView::graphEffectTag(int id, int effect) const
 NodeView::GraphPort NodeView::graphPortAt(QPointF widgetPos) const
 {
     NodeGraph const& g = m_document->scene().graph;
-    double const reach = std::max(6.0, 8.0 * m_zoom);
+    double const reach = std::max(kGraphPortFloor, kGraphPortRadius * m_zoom);
     GraphPort best;
     double nearest = reach;
     for (GraphNode const& n : g.nodes) {
