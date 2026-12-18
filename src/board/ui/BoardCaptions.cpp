@@ -115,16 +115,45 @@ BoardCaptions::BoardCaptions(BoardDocument* document, QWidget* parent)
         m_soundtrack->setVisible(open);
     });
     layout->addWidget(m_scroll, 1);
-    connect(m_duration, &QSpinBox::editingFinished, this, [this] {
-        if (!m_document->setPanelLength(m_shot, m_panel, m_duration->value()))
-            if (auto const* current = m_document->panel(m_shot, m_panel))
-                m_duration->setValue(current->length);
-    });
-    connect(m_panelField, &QLineEdit::editingFinished, this, [this] {
-        if (!m_panelField->isReadOnly() && !m_document->setPanelName(m_shot, m_panel, m_panelField->text()))
-            updatePanelLabel();
-    });
+    connect(m_duration, &QSpinBox::editingFinished, this, &BoardCaptions::commitDuration);
+    connect(m_panelField, &QLineEdit::editingFinished, this, &BoardCaptions::commitPanelName);
     showPanel(-1, -1);
+}
+
+void BoardCaptions::commitFocusedPanelEdit()
+{
+    // The Save shortcut and toolbar can leave the active field focused.
+    if (m_duration->hasFocus() && m_duration->hasAcceptableInput()) {
+        m_duration->interpretText();
+        commitDuration();
+    } else if (m_panelField->hasFocus() && m_panelField->isModified()) {
+        // The model refresh resets the line edit. Keep its caret and selection
+        // when the saved spelling is unchanged and editing can continue.
+        auto const text = m_panelField->text();
+        int const cursor = m_panelField->cursorPosition();
+        int const start = m_panelField->selectionStart();
+        int const anchor = start < 0 ? cursor : cursor == start ? m_panelField->selectionEnd() : start;
+        commitPanelName();
+        if (m_panelField->text() == text) {
+            if (anchor == cursor)
+                m_panelField->setCursorPosition(cursor);
+            else
+                m_panelField->setSelection(anchor, cursor - anchor);
+        }
+    }
+}
+
+void BoardCaptions::commitDuration()
+{
+    if (!m_document->setPanelLength(m_shot, m_panel, m_duration->value()))
+        if (auto const* current = m_document->panel(m_shot, m_panel))
+            m_duration->setValue(current->length);
+}
+
+void BoardCaptions::commitPanelName()
+{
+    if (!m_panelField->isReadOnly() && !m_document->setPanelName(m_shot, m_panel, m_panelField->text()))
+        updatePanelLabel();
 }
 
 void BoardCaptions::showPanel(int shot, int panel)

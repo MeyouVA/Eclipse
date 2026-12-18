@@ -20,6 +20,7 @@ class BoardCaptions : public QWidget {
 public:
     explicit BoardCaptions(BoardDocument* document, QWidget* parent = nullptr);
     void showPanel(int shot, int panel);
+    void commitFocusedPanelEdit();
     void setCustomPanelNames(bool enabled);
     bool compactHeader() const;
     void setCompactHeader(bool compact);
@@ -36,6 +37,8 @@ protected:
 private:
     void rebuildFields(QStringList const& fields);
     void updatePanelLabel();
+    void commitDuration();
+    void commitPanelName();
     void storeText(QPlainTextEdit* editor, QString const& field);
     BoardDocument* m_document;
     QLineEdit* m_sceneField;

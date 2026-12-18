@@ -1,4 +1,5 @@
 #include "board/ui/BoardWindow.h"
+#include "board/ui/BoardCaptions.h"
 #include "actions/manager/ActionManager.h"
 #include "actions/theme/AppSettings.h"
 #include "launcher/WelcomeDialog.h"
@@ -109,7 +110,11 @@ bool BoardWindow::saveChanges()
     return true;
 }
 
-void BoardWindow::saveProject() { saveChanges(); }
+void BoardWindow::saveProject()
+{
+    m_captions->commitFocusedPanelEdit();
+    saveChanges();
+}
 
 void BoardWindow::closeProject()
 {
