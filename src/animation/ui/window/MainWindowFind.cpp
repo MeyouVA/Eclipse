@@ -191,8 +191,12 @@ void MainWindow::onActionFindToolsAndViews()
             addTool(m_actions->action(QLatin1String(id)));
 
         QString const viewType = tr("View");
-        auto addView = [&](QString const& name, std::function<void()> choose) {
-            all.append(Match{name, viewType, {}, {}, std::move(choose)});
+        auto addView = [&](QString const& name, std::function<void()> choose, QString const& originalName = {}) {
+            // The filter matches both columns. Keep the custom label while
+            // making its original panel distinguishable and searchable.
+            QString const type = originalName.isEmpty() || originalName == name
+                ? viewType : tr("View (%1)").arg(originalName);
+            all.append(Match{name, type, {}, {}, std::move(choose)});
         };
         addView(tr("Camera"), [this] {
             setCameraShown(true);
@@ -229,7 +233,7 @@ void MainWindow::onActionFindToolsAndViews()
                 setActiveView(dock->findChild<QWidget*>(QStringLiteral("ViewFrame")));
                 if (QWidget* const content = dock->widget())
                     content->setFocus(Qt::OtherFocusReason);
-            });
+            }, dock->property("defaultPanelTitle").toString());
 
         std::stable_sort(all.begin(), all.end(), [](Match const& a, Match const& b) { return a.name.localeAwareCompare(b.name) < 0; });
         QPointer<QWidget> const previousFocus = QApplication::focusWidget();
