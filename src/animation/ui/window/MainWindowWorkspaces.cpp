@@ -89,32 +89,134 @@ void MainWindow::setWorkspaceInToolbar(QString const& name, bool shown)
     refreshWorkspaceBox();
 }
 
+
+#ifdef Q_OS_WIN
+static constexpr auto workspaceRenameCase = Qt::CaseInsensitive;
+#else
+static constexpr auto workspaceRenameCase = Qt::CaseSensitive;
+#endif
+
+static QString workspaceRenameProblem(QString const& name, QString const& target, QStringList const& names, QSettings const& store)
+{
+    if (target.isEmpty() || target.contains(QLatin1Char('/')))
+        return MainWindow::tr("Choose a workspace name without slashes.");
+    if (name != target && name.compare(target, workspaceRenameCase) == 0)
+        return MainWindow::tr("To change only capitalization, rename to a different name first.");
+    if (names.contains(target, workspaceRenameCase))
+        return MainWindow::tr("Workspace already exists.");
+    auto const keys = store.allKeys();
+    for (QString const& group : {QStringLiteral("workspaces/"), QStringLiteral("workspaceExtras/"), QStringLiteral("workspaceBase/")}) {
+        QString const key = group + target;
+        QString const prefix = key + QLatin1Char('/');
+        if (store.contains(key) || std::any_of(keys.cbegin(), keys.cend(), [&prefix](QString const& existing) {
+                return existing.startsWith(prefix, workspaceRenameCase);
+            }))
+            return MainWindow::tr("Workspace already exists.");
+    }
+    return QString();
+}
+
+static bool workspaceSettingsMatch(QSettings const& store, QVariantMap const& values)
+{
+    for (auto it = values.cbegin(); it != values.cend(); ++it)
+        if (!store.contains(it.key()) || store.value(it.key()) != it.value())
+            return false;
+    return true;
+}
+
 bool MainWindow::renameWorkspace(QString const& name, QString const& to)
 {
     QString const target = to.trimmed();
-    if (builtinWorkspaces().contains(name) || !workspaces().contains(name) || target.isEmpty() || target.contains(QLatin1Char('/'))
-        || workspaces().contains(target))
+    auto const names = workspaces();
+    if (builtinWorkspaces().contains(name) || !names.contains(name))
         return false;
-    QSettings s = settings();
-    s.setValue(QStringLiteral("workspaces/") + target, s.value(QStringLiteral("workspaces/") + name));
-    s.remove(QStringLiteral("workspaces/") + name);
-    // What goes with it: where the floating views were, what it was made from, its place in the list.
-    for (QString const& key : s.allKeys())
-        if (key.startsWith(QStringLiteral("workspaceExtras/") + name + QLatin1Char('/'))) {
-            s.setValue(QStringLiteral("workspaceExtras/") + target + key.mid(QStringLiteral("workspaceExtras/").size() + name.size()), s.value(key));
-            s.remove(key);
-        }
-    if (s.contains(QStringLiteral("workspaceBase/") + name)) {
-        s.setValue(QStringLiteral("workspaceBase/") + target, s.value(QStringLiteral("workspaceBase/") + name));
-        s.remove(QStringLiteral("workspaceBase/") + name);
+    QSettings store = settings();
+    store.sync();
+    QString const layout = QStringLiteral("workspaces/") + name;
+    if (store.status() != QSettings::NoError || !store.contains(layout) || !workspaceRenameProblem(name, target, names, store).isEmpty())
+        return false;
+
+    QVariantMap original, staged;
+    auto copy = [&](QString const& from, QString const& into) {
+        QVariant const value = store.value(from);
+        original.insert(from, value);
+        staged.insert(into, value);
+    };
+    copy(layout, QStringLiteral("workspaces/") + target);
+    QString const extras = QStringLiteral("workspaceExtras/") + name + QLatin1Char('/');
+    QString const newExtras = QStringLiteral("workspaceExtras/") + target + QLatin1Char('/');
+    for (QString const& key : store.allKeys())
+        if (key.startsWith(extras, workspaceRenameCase))
+            copy(key, newExtras + key.mid(extras.size()));
+    if (QString const base = QStringLiteral("workspaceBase/") + name; store.contains(base))
+        copy(base, QStringLiteral("workspaceBase/") + target);
+
+    QString const orderKey = QStringLiteral("workspaceOrder"), hiddenKey = QStringLiteral("workspaceHidden");
+    QStringList order = store.value(orderKey).toStringList();
+    if (order.contains(name)) {
+        for (QString& entry : order)
+            if (entry == name)
+                entry = target;
+        staged.insert(orderKey, order);
     }
-    QStringList order = s.value(QStringLiteral("workspaceOrder")).toStringList();
-    order.replaceInStrings(QRegularExpression(QStringLiteral("^") + QRegularExpression::escape(name) + QStringLiteral("$")), target);
-    s.setValue(QStringLiteral("workspaceOrder"), order);
-    QStringList hidden = s.value(QStringLiteral("workspaceHidden")).toStringList();
+    QStringList hidden = store.value(hiddenKey).toStringList();
     if (hidden.removeAll(name) > 0)
-        hidden << target;
-    s.setValue(QStringLiteral("workspaceHidden"), hidden);
+        staged.insert(hiddenKey, hidden << target);
+
+    QVariantMap previous;
+    QStringList retired;
+    bool complete = false;
+    auto const rollback = qScopeGuard([&] {
+        if (complete)
+            return;
+        QSettings recovery = settings();
+        for (QString const& key : std::as_const(retired))
+            if (!recovery.contains(key))
+                recovery.setValue(key, original.value(key));
+        recovery.sync();
+        // Retain any complete new copy if the original cannot be recovered.
+        if (!workspaceSettingsMatch(recovery, original))
+            return;
+        for (auto it = previous.cbegin(); it != previous.cend(); ++it)
+            if (recovery.contains(it.key()) && recovery.value(it.key()) == staged.value(it.key())) {
+                if (it.value().isValid())
+                    recovery.setValue(it.key(), it.value());
+                else
+                    recovery.remove(it.key());
+            }
+        recovery.sync();
+    });
+
+    for (auto it = staged.cbegin(); it != staged.cend(); ++it) {
+        if (it.key() != orderKey && it.key() != hiddenKey && store.contains(it.key()))
+            return false;
+        previous.insert(it.key(), store.value(it.key()));
+        store.setValue(it.key(), it.value());
+        if (store.status() != QSettings::NoError)
+            return false;
+    }
+    store.sync();
+    if (store.status() != QSettings::NoError || !workspaceSettingsMatch(store, staged) || !workspaceSettingsMatch(store, original))
+        return false;
+
+    QStringList oldKeys = original.keys();
+    oldKeys.removeAll(layout);
+    oldKeys << layout;
+    for (QString const& key : std::as_const(oldKeys)) {
+        if (!store.contains(key) || store.value(key) != original.value(key))
+            return false;
+        store.remove(key);
+        bool const erased = !store.contains(key);
+        if (erased)
+            retired << key;
+        if (!erased || store.status() != QSettings::NoError)
+            return false;
+    }
+    store.sync();
+    if (store.status() != QSettings::NoError)
+        return false;
+
+    complete = true;
     if (m_workspace == name)
         m_workspace = target;
     refreshWorkspaceBox();
@@ -292,9 +394,10 @@ void MainWindow::onActionWorkspaceManager()
         QString const to = QInputDialog::getText(&dialog, tr("Rename Workspace"), tr("Enter the new workspace name:"), QLineEdit::Normal, name, &ok).trimmed();
         if (!ok || to == name)
             return;
-        if (!renameWorkspace(name, to)) {
+        QString const problem = workspaceRenameProblem(name, to, workspaces(), settings());
+        if (!problem.isEmpty() || !renameWorkspace(name, to)) {
             QMessageBox::information(&dialog, tr("Rename Workspace"),
-                                     workspaces().contains(to) ? tr("Workspace already exists.") : tr("That name will not do."));
+                                     problem.isEmpty() ? tr("Could not complete the workspace rename.") : problem);
             return;
         }
         fill(to);
