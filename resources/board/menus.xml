@@ -102,6 +102,7 @@
    <item id="BoardDuplicatePanel" icon="timeline/duplicatedrawing" text="Duplicate Panel" shortcut="shortcut.BoardDuplicatePanel" responder="window" slot="editArrangement(QString)" itemParameter="duplicate-panel"/>
    <item id="BoardMovePanelEarlier" text="Move Panel Earlier" responder="window" slot="editArrangement(QString)" itemParameter="move-panel-earlier"/>
    <item id="BoardMovePanelLater" text="Move Panel Later" responder="window" slot="editArrangement(QString)" itemParameter="move-panel-later"/>
+   <menu id="BoardMovePanelAcrossScenes" text="Move Panel to Adjacent Scene" responder="window" aboutToShowSlot="populateMovePanelSceneMenu(QMenu*)"/>
    <item id="BoardSplitPanel" text="Split Panel..." shortcut="shortcut.BoardSplitPanel" responder="window" slot="editArrangement(QString)" itemParameter="split-panel"/>
    <item id="BoardRemovePanel" icon="timeline/deletedrawing" text="Delete Panel" shortcut="shortcut.BoardRemovePanel" responder="window" slot="editArrangement(QString)" itemParameter="remove-panel"/>
    <separator/>

@@ -22,16 +22,15 @@ namespace {
 constexpr auto thumbnailContext = "BoardThumbnailContextMenu";
 constexpr auto outlineContext = "BoardOutlineContextMenu";
 
-// Adjacent moves swap the same two addresses in either direction. Keep UI
-// selection with the real artwork without matching names or storing IDs.
-class FollowPanelSwap final : public QUndoCommand {
+// Keep UI selection with the actual artwork as panel addresses are reordered.
+class FollowPanelReorder final : public QUndoCommand {
 public:
-    explicit FollowPanelSwap(std::function<void()> follow) : m_follow(std::move(follow)) {}
-    void redo() override { m_follow(); }
-    void undo() override { m_follow(); }
+    explicit FollowPanelReorder(std::function<void(bool)> follow) : m_follow(std::move(follow)) {}
+    void redo() override { m_follow(true); }
+    void undo() override { m_follow(false); }
 
 private:
-    std::function<void()> m_follow;
+    std::function<void(bool)> m_follow;
 };
 
 }  // namespace
@@ -203,12 +202,88 @@ void BoardWindow::moveCurrentPanel(int direction)
     history->beginMacro(BoardDocument::tr("Reorder Panels"));
     auto const moved = m_document.movePanel(shot, panel, shot, neighbour, direction > 0);
     if (moved.first >= 0)
-        history->push(new FollowPanelSwap([this, shot, panel, neighbour] {
+        history->push(new FollowPanelReorder([this, shot, panel, neighbour](bool) {
             if (m_selected.first != shot || (m_selected.second != panel && m_selected.second != neighbour))
                 return;
             int const start = m_timeline->panelStart(shot, m_selected.second);
             m_panelReorderOffset = start < 0 ? 0 : m_timeline->frame() - start;
             m_selected.second = m_selected.second == panel ? neighbour : panel;
+        }));
+    history->endMacro();
+}
+
+std::optional<QPair<int, int>> BoardWindow::adjacentSceneDestination(int direction) const
+{
+    auto const [shot, panel] = m_selected;
+    auto const& shots = m_document.project().shots;
+    int const target = shot + direction;
+    if (m_document.path().isEmpty() || m_playback->playing() || !m_document.panel(shot, panel)
+        || shots[shot].panels.size() <= 1 || !m_document.panel(target, 0))
+        return std::nullopt;
+    return qMakePair(target, direction < 0 ? int(shots[target].panels.size()) : 0);
+}
+
+bool BoardWindow::panelSceneMoveEditPending() const
+{
+    auto const* caption = qobject_cast<QPlainTextEdit*>(QApplication::focusWidget());
+    return panelEditInProgress() || m_stage->canvas()->textEntryActive()
+        || (caption && m_captions->isAncestorOf(caption));
+}
+
+void BoardWindow::populateMovePanelSceneMenu(QMenu* menu)
+{
+    menu->clear();
+    menu->setToolTipsVisible(true);
+    auto const source = m_selected;
+    QPersistentModelIndex const sourceRow(m_thumbnails->currentIndex());
+    bool const editing = panelSceneMoveEditPending();
+    for (int const direction : {-1, 1}) {
+        auto const destination = adjacentSceneDestination(direction);
+        bool const previous = direction < 0;
+        QString title = previous ? tr("Previous Scene") : tr("Next Scene");
+        if (destination)
+            title = (previous ? tr("Previous Scene %1 (at end)") : tr("Next Scene %1 (at start)")).arg(destination->first + 1);
+        auto* const action = menu->addAction(title);
+        action->setObjectName(previous ? QStringLiteral("BoardMovePanelToPreviousScene") : QStringLiteral("BoardMovePanelToNextScene"));
+        action->setEnabled(destination && sourceRow.isValid() && m_thumbnails->panelAddress(sourceRow) == source && !editing);
+        if (!destination)
+            continue;
+        QString const scene = m_document.project().shots[destination->first].name;
+        QString const help = editing ? tr("Finish the current edit before moving the panel.") : tr("Destination: %1").arg(scene);
+        action->setToolTip(Qt::mightBeRichText(help) ? QStringLiteral("<qt>%1</qt>").arg(help.toHtmlEscaped()) : help);
+        connect(action, &QAction::triggered, this, [this, source, sourceRow, direction, destination] {
+            // Let this native popup unwind, and don't move whatever a newer action selected.
+            QTimer::singleShot(0, this, [this, source, sourceRow, direction, destination] {
+                if (!sourceRow.isValid() || m_selected != source || m_thumbnails->panelAddress(sourceRow) != source
+                    || adjacentSceneDestination(direction) != destination || panelSceneMoveEditPending())
+                    return;
+                movePanelToAdjacentScene(source, *destination);
+            });
+        });
+    }
+}
+
+void BoardWindow::movePanelToAdjacentScene(QPair<int, int> source, QPair<int, int> destination)
+{
+    bool const append = destination.second > 0;
+    auto* const history = m_document.undoStack();
+    history->beginMacro(BoardDocument::tr("Reorder Panels"));
+    auto const moved = m_document.movePanel(source.first, source.second, destination.first,
+        append ? destination.second - 1 : 0, append);
+    if (moved == destination)
+        history->push(new FollowPanelReorder([this, source, destination](bool forward) {
+            auto const from = forward ? source : destination;
+            auto const to = forward ? destination : source;
+            int const start = m_timeline->panelStart(m_selected.first, m_selected.second);
+            if (start < 0)
+                return;
+            m_panelReorderOffset = m_timeline->frame() - start;
+            if (m_selected == from)
+                m_selected = to;
+            else if (m_selected.first == from.first && m_selected.second > from.second)
+                --m_selected.second;
+            else if (m_selected.first == to.first && m_selected.second >= to.second)
+                ++m_selected.second;
         }));
     history->endMacro();
 }

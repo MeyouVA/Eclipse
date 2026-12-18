@@ -63,6 +63,7 @@ private slots:
     void undo();
     void redo();
     void editArrangement(QString const& operation);
+    void populateMovePanelSceneMenu(QMenu* menu);
     void editSceneDetails(QString const& operation);
     void renamePanel();
     void lockSceneNames(bool locked);
@@ -151,6 +152,9 @@ private:
     void updatePanelActions();
     bool canMoveCurrentPanel(int direction) const;
     void moveCurrentPanel(int direction);
+    std::optional<QPair<int, int>> adjacentSceneDestination(int direction) const;
+    bool panelSceneMoveEditPending() const;
+    void movePanelToAdjacentScene(QPair<int, int> source, QPair<int, int> destination);
     bool panelEditInProgress() const;
     void showPanelContext(int shot, int panel, QPersistentModelIndex const& target, QPoint const& anchor);
     void showOutlineContext(QModelIndex const& index, QPoint const& anchor);
