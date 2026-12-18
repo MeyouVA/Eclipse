@@ -1,5 +1,8 @@
 #include "animation/ui/views/NodeView.h"
+#include <QApplication>
 #include <QHelpEvent>
+#include <QPointer>
+#include <QRegion>
 #include <QToolTip>
 #include "model/document/Commands.h"
 #include "actions/theme/InterfaceColours.h"
@@ -10,6 +13,16 @@
 #include <QPainter>
 #include <QSet>
 #include <cmath>
+
+namespace {
+struct PortTooltip {
+    QPointer<NodeView> owner;
+    QString text;
+};
+
+// QToolTip is shared by the application. Only dismiss the graph tip we actually showed.
+PortTooltip shownPortTooltip;
+}  // namespace
 
 QVector<int> NodeView::pickedLayers() const
 {
@@ -208,29 +221,71 @@ void NodeView::movePickedNodes(QPointF delta)
     }
 }
 
+QString NodeView::portTooltipText(QPointF at) const
+{
+    QRegion const area = visibleRegion();
+    QRectF const lens = magnifierRect();
+    auto visible = [&](QPointF point) {
+        return area.contains(point.toPoint()) && !connectionOverlayCovers(point) && !lens.contains(point);
+    };
+    if (!visible(at))
+        return {};
+
+    // Use the same winner as a press where the image and transform pin halos overlap.
+    GraphPort const pin = graphPortAt(at);
+    double const reach = pin.node ? pin.distance : std::max(kGraphPortFloor, kGraphPortRadius * m_zoom);
+    TransformPort transform = transformPortAt(at, reach, true);
+    if (!transform.node && !pin.node)
+        transform = transformPortAt(at, reach, false);   // An unconnected socket can still receive a parent.
+    if (transform.node) {
+        if (!visible(transform.out ? graphTransformOut(transform.node) : graphTransformIn(transform.node)))
+            return {};
+        return transform.out ? tr("Transform output") : tr("Transform input");
+    }
+
+    if (!pin.node)
+        return {};
+    auto const* const node = m_document->scene().graph.node(pin.node);
+    if (!node || !visible(pin.out ? graphOutPort(pin.node, pin.port) : graphInPort(pin.node, pin.port)))
+        return {};
+    QString const role = graphPortName(*node, pin.port, !pin.out);
+    QString const value = pin.out ? node->portNames.value(pin.port) : node->portFilters.value(pin.port).trimmed();
+    if (value.trimmed().isEmpty())
+        return role;
+    QString const detail = pin.out ? tr("Output name: %1").arg(value) : tr("Output name must match: %1").arg(value);
+    return QStringLiteral("<qt>%1<br><span style=\"white-space: pre-wrap;\">%2</span></qt>")
+        .arg(role.toHtmlEscaped(), detail.toHtmlEscaped());
+}
+
+void NodeView::dismissPortTooltip()
+{
+    if (shownPortTooltip.owner != this)
+        return;
+    if (QToolTip::isVisible() && QToolTip::text() == shownPortTooltip.text)
+        QToolTip::hideText();
+    shownPortTooltip = {};
+}
+
 bool NodeView::event(QEvent* event)
 {
-    if (event->type() == QEvent::FontChange)
+    auto const type = event->type();
+    if (type == QEvent::FontChange)
         updateGroupPicker();
-    if (event->type() == QEvent::ToolTip && graphMode()) {
-        // The port under the pointer: what it is for.
+    if (type == QEvent::Resize || type == QEvent::Move || type == QEvent::Hide || type == QEvent::Leave
+        || type == QEvent::FontChange || type == QEvent::MouseButtonPress || type == QEvent::Wheel)
+        dismissPortTooltip();
+    if (type == QEvent::ToolTip && graphMode()) {
         auto const* const help = static_cast<QHelpEvent const*>(event);
-        QPointF const at = help->pos();
-        if (!connectionOverlayCovers(at)) {
-            for (GraphNode const& n : m_document->scene().graph.nodes) {
-                if (n.group != m_graphGroup || n.kind == GraphNode::Note)
-                    continue;
-                for (int input = 0; input < 2; ++input)
-                    for (int port = 0; port < (input ? n.inputs() : n.outputs()); ++port) {
-                        QPointF const place = input ? graphInPort(n.id, port) : graphOutPort(n.id, port);
-                        if (QLineF(place, at).length() <= 8.0 && !connectionOverlayCovers(place)) {
-                            QToolTip::showText(help->globalPos(), graphPortName(n, port, input), this);
-                            return true;
-                        }
-                    }
+        if (m_drag == DragNone && QApplication::mouseButtons() == Qt::NoButton
+            && QApplication::widgetAt(help->globalPos()) == this) {
+            if (QString const text = portTooltipText(help->pos()); !text.isEmpty()) {
+                // Nearby pins can trade places within a few pixels. Let a new dwell resolve the next tip.
+                QToolTip::showText(help->globalPos(), text, this, QRect(help->pos(), QSize(1, 1)));
+                shownPortTooltip = {this, text};
+                return true;
             }
         }
-        QToolTip::hideText();
+        dismissPortTooltip();
         event->ignore();
         return true;
     }

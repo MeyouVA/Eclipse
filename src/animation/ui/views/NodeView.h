@@ -201,6 +201,8 @@ public:
     int connectToComposite(int composite, QVector<int> const& ids);
     // What a port of a node takes or gives (shown when the pointer rests on it): "Input image", "Matte" ...
     QString graphPortName(GraphNode const& node, int port, bool input) const;
+    QString portTooltipText(QPointF at) const;
+    void dismissPortTooltip();
 
 public slots:
     // Nodes switched on and off: picked, all, all but those picked.

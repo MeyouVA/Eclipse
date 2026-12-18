@@ -22,6 +22,7 @@ NodeView::NodeView(Document* document, QWidget* parent) : QWidget(parent), m_doc
     setMouseTracking(false);
     setAcceptDrops(true);       // from the Node Library
     connect(m_document, &Document::changed, this, [this] {
+        dismissPortTooltip();
         m_thumbCache.clear();
         m_backdropPicked.removeIf([this](int index) { return index < 0 || index >= backdrops().size(); });
         m_portsPicked.removeIf([this](PortRef const& port) { return !m_document->scene().graph.node(port.node); });
@@ -347,6 +348,8 @@ QPointF NodeView::outPort(int layer) const
 
 void NodeView::setNavigatorShown(bool on)
 {
+    if (m_navigator != on)
+        dismissPortTooltip();
     m_navigator = on;
     update();
 }
