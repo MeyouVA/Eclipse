@@ -16,6 +16,18 @@
 #include <QMimeData>
 #include <QScrollBar>
 
+#include <algorithm>
+
+namespace {
+
+bool allLayersLocked(Scene const& scene)
+{
+    return std::all_of(scene.layers.cbegin(), scene.layers.cend(), [](Layer const& layer) { return layer.locked; });
+}
+
+}  // namespace
+
+
 int Timeline::markerAtRulerPosition(QPoint pos) const
 {
     if (pos.x() < headerWidth() || pos.y() < 0 || pos.y() >= kMarkerBandHeight)
@@ -112,6 +124,25 @@ bool Timeline::viewportEvent(QEvent* event)
         event->ignore();
         return true;
     }
+    // These four switches affect the whole scene, not the layer below them.
+    if (pos.y() >= 0 && pos.y() < kRulerHeight && pos.x() >= 3 && pos.x() < 3 + int(Colour) * kSwitchWidth) {
+        int const column = (pos.x() - 3) / kSwitchWidth;
+        QString label;
+        if (column == Enable)
+            label = tr("Enable All Layers");
+        else if (column == Solo)
+            label = tr("Clear Solo Marks on All Layers");
+        else if (column == Lock)
+            label = allLayersLocked(m_document->scene()) ? tr("Unlock All Layers") : tr("Lock All Layers");
+        else if (column == Onion)
+            label = tr("Turn Off Onion Skin on All Layers");
+        if (!label.isEmpty()) {
+            QRect const target(3 + column * kSwitchWidth, 0, kSwitchWidth, kRulerHeight);
+            QToolTip::showText(help->globalPos(), label, viewport(), target);
+            return true;
+        }
+    }
+
     if (!compactHeader())
         return QAbstractScrollArea::viewportEvent(event);
 
@@ -175,10 +206,7 @@ bool Timeline::pressSwitch(QPoint pos)
         } else if (column == Solo) {
             m_document->clearSolo();
         } else if (column == Lock) {
-            bool allLocked = true;
-            for (Layer const& l : scene.layers)
-                allLocked = allLocked && l.locked;
-            m_document->setAllLocked(!allLocked);
+            m_document->setAllLocked(!allLayersLocked(scene));
         } else if (column == Onion) {
             // Off for every layer.
             QVector<int> on;
