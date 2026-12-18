@@ -12,6 +12,8 @@
 #include <QSignalBlocker>
 #include <QComboBox>
 #include <QSettings>
+#include <QRegion>
+#include <QScreen>
 #include <QDockWidget>
 #include <QFrame>
 #include <QHBoxLayout>
@@ -482,6 +484,37 @@ void MainWindow::createViews()
     });
 }
 
+static void keepExpandedCameraOnScreen(QWidget* window, Canvas* camera, QScreen* owner, QRect const& before)
+{
+    auto const normalPlacement = [](QWidget const* widget) {
+        return widget && widget->isVisible() && !widget->isMaximized() && !widget->isFullScreen() && !widget->isMinimized()
+            && !widget->property("cameraRedockPending").toBool();
+    };
+    if (!normalPlacement(window) || !owner)
+        return;
+    QRect const work = owner->availableGeometry();
+    if (!work.contains(before))
+        return;
+    // Wait for the mode's existing layout to grow the floating window.
+    QTimer::singleShot(0, window, [window, canvas = QPointer<Canvas>(camera), screen = QPointer<QScreen>(owner), before, work, normalPlacement] {
+        if (!normalPlacement(window) || !canvas || canvas->window() != window || canvas->viewMode() != Canvas::ViewRender
+            || canvas->planeInputActive() || !screen || window->screen() != screen || screen->availableGeometry() != work)
+            return;
+        QRect const now = window->frameGeometry();
+        if (now.topLeft() != before.topLeft() || (now.width() <= before.width() && now.height() <= before.height())
+            || work.contains(now) || now.width() > work.width() || now.height() > work.height())
+            return;
+        QRegion offscreen(now);
+        for (QScreen const* display : QGuiApplication::screens())
+            offscreen -= QRegion(display->availableGeometry());
+        if (offscreen.isEmpty())
+            return;
+        QPoint const inside(std::clamp(now.x(), work.left(), work.right() - now.width() + 1),
+                            std::clamp(now.y(), work.top(), work.bottom() - now.height() + 1));
+        window->move(window->pos() + inside - now.topLeft());
+    });
+}
+
 // Camera: the middle of the window.
 void MainWindow::createCameraView()
 {
@@ -818,11 +851,16 @@ void MainWindow::createCameraView()
         renderRow->addWidget(resolution);
         renderControls->setVisible(false);
         connect(mode, &QComboBox::currentIndexChanged, m_canvas, [this, renderControls, updateCameraSolo, updateViewFilter](int index) {
+            QPointer<QWidget> const floating = index == int(Canvas::ViewRender) && renderControls->isHidden() ? m_cameraWindow : nullptr;
+            QRect const before = floating ? floating->frameGeometry() : QRect();
+            QPointer<QScreen> const owner = floating ? floating->screen() : nullptr;
             m_canvas->setViewMode(Canvas::ViewMode(index));
             m_actions->setChecked(QStringLiteral("MatteView"), index == int(Canvas::ViewMatte));
             m_actions->setChecked(QStringLiteral("ViewNormalMode"), index == int(Canvas::ViewNormal));
             m_actions->setChecked(QStringLiteral("ViewRenderMode"), index == int(Canvas::ViewRender));
             renderControls->setVisible(index == int(Canvas::ViewRender));
+            if (floating)
+                keepExpandedCameraOnScreen(floating, m_canvas, owner, before);
             updateCameraSolo();
             updateViewFilter();
         });

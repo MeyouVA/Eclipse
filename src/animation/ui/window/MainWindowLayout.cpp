@@ -284,6 +284,7 @@ bool MainWindow::eventFilter(QObject* object, QEvent* event)
     // The window of the floating middle view closed: the view goes back into the middle.
     if (event->type() == QEvent::Close && object == m_cameraWindow && m_cameraWindow) {
         event->ignore();
+        m_cameraWindow->setProperty("cameraRedockPending", true);
         QTimer::singleShot(0, this, [this] { setCameraFloating(false); });
         return true;
     }
