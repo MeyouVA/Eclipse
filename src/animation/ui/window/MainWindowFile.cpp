@@ -374,6 +374,12 @@ bool MainWindow::onActionSaveAs()
     QString path = QFileDialog::getSaveFileName(this, tr("Save Scene"), m_path.isEmpty() ? QStringLiteral("scene.ecl") : m_path, kFilter);
     if (path.isEmpty())
         return false;
+    if (hasSceneTextEditor()) {
+        QMessageBox::information(this, tr("Unfinished Text"),
+                                 tr("The scene was not saved. Finish or cancel the active text in Camera or Drawing, then try Save As again. "
+                                    "Return finishes editing; Escape cancels it."));
+        return false;
+    }
     if (QFileInfo(path).suffix().isEmpty())
         path += QStringLiteral(".ecl");
     path = sceneFolderPath(path);
