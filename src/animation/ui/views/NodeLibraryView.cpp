@@ -232,6 +232,8 @@ NodeLibraryView::NodeLibraryView(QWidget* parent) : QWidget(parent)
         QListWidgetItem* const item = new QListWidgetItem(QStringLiteral("    ") + e.name, m_list);
         item->setData(Qt::UserRole, e.what);
         item->setToolTip(e.about);
+        item->setData(Qt::AccessibleDescriptionRole,
+                      (e.effect ? tr("Effect category: %1. %2") : tr("Category: %1. %2")).arg(e.category, e.about));
         item->setData(Qt::UserRole + 1, e.category);
     };
     heading(tr("Layers"));
@@ -512,6 +514,7 @@ void NodeLibraryView::refreshTemplates()
         item->setData(Qt::UserRole + 1, tr("Templates"));
         item->setData(Qt::UserRole + 2, true);
         item->setToolTip(tr("Template %1: added, it is put in the scene from the current frame.").arg(QDir::toNativeSeparators(path)));
+        item->setData(Qt::AccessibleDescriptionRole, item->toolTip());
     }
     filter(m_search->text());
 }
