@@ -22,6 +22,7 @@
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
 #include <QVBoxLayout>
+#include <algorithm>
 
 using DrawingObjects::Ref;
 
@@ -90,6 +91,12 @@ public:
     std::function<void(QList<QTreeWidgetItem*> const&, QTreeWidgetItem*, int)> onDrop;
     std::function<void()> onDelete;
     std::function<void()> onRename;
+
+    void setCurrentFromCanvas(QTreeWidgetItem* item, int column)
+    {
+        if (state() != EditingState)
+            setCurrentItem(item, column, QItemSelectionModel::NoUpdate);
+    }
 
 protected:
     void dropEvent(QDropEvent* event) override
@@ -532,6 +539,7 @@ void ObjectsPanel::syncFromCanvas(QVector<Ref> const& kept, bool reveal)
 {
     if (!m_canvas || m_dirty)
         return;
+    bool const followCurrent = reveal && !m_syncing;
     QScopedValueRollback<bool> const syncing(m_syncing, true);
     QVector<Ref> const selected = m_canvas->selectedObjects();
     Drawing const* const d = drawing();
@@ -545,6 +553,15 @@ void ObjectsPanel::syncFromCanvas(QVector<Ref> const& kept, bool reveal)
     };
     for (Ref const& ref : selected)
         choose(rowOf(ref));
+    // Follow a new single Canvas pick, not rows retained just for the Objects panel.
+    if (followCurrent && selected.size() == 1 && first && first != m_list->currentItem()) {
+        Ref const& picked = selected.first();
+        auto const otherPicked = [d, &picked](Ref const& ref) {
+            return d && ref != picked && DrawingObjects::pickable(*d, ref);
+        };
+        if (!kept.contains(picked) || std::ranges::any_of(kept, otherPicked))
+            static_cast<ObjectList*>(m_list)->setCurrentFromCanvas(first, NameColumn);
+    }
     if (d)
         for (Ref const& ref : kept)
             if (!DrawingObjects::pickable(*d, ref))
