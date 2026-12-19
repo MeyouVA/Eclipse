@@ -171,6 +171,10 @@ QToolButton:checked, QToolButton:focus {
     border: 1px solid $[accent];
 }
 
+#DrawingWindowBar QToolButton#DrawingWindowLightTable:checked:focus {
+    border-color: $[textStrong];
+}
+
 #NodeGroupAncestors {
     background-color: $[panel];
     color: $[textStrong];

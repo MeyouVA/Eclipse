@@ -905,6 +905,10 @@ void MainWindow::setDrawingWindowShown(bool on)
         };
         QAction* const light = put("LightTable", tr("Light Table"));
         light->setCheckable(true);
+        if (auto* const button = qobject_cast<QToolButton*>(bar->widgetForAction(light))) {
+            button->setObjectName(QStringLiteral("DrawingWindowLightTable"));
+            button->setFocusPolicy(Qt::TabFocus);
+        }
         connect(light, &QAction::toggled, view, &Canvas::onActionLightTable);
         connect(put("ZoomIn", tr("Zoom In")), &QAction::triggered, view, &Canvas::onActionZoomIn);
         connect(put("ZoomOut", tr("Zoom Out")), &QAction::triggered, view, &Canvas::onActionZoomOut);
