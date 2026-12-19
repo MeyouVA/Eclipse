@@ -174,8 +174,15 @@ void BoardWindow::editTiming(QString const& operation)
     bool accepted = false;
     if (operation == QLatin1String("duration")) {
         int const frames = QInputDialog::getInt(this, tr("Panel Duration"), tr("Frames"), current->length, 1, 1000000, 1, &accepted);
-        if (accepted)
-            m_document.setPanelLength(shot, panel, frames);
+        if (!accepted)
+            return;
+        if (m_stage->canvas()->textEntryActive()) {
+            // A project refresh would replace the scratch scene that owns the open Stage text.
+            if (m_document.canSetPanelLength(shot, panel, frames))
+                statusBar()->showMessage(tr("Use Go to Stage to finish or cancel the text before changing the panel duration."), 4000);
+            return;
+        }
+        m_document.setPanelLength(shot, panel, frames);
     } else if (operation == QLatin1String("zoom-in") || operation == QLatin1String("zoom-out")) {
         m_timeline->zoom(operation == QLatin1String("zoom-in") ? 1 : -1);
     } else if (shot > 0) {
