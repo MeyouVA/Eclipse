@@ -6,8 +6,10 @@
 #include <QClipboard>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QHash>
 #include <QListWidget>
 #include <QMenu>
+#include <QPersistentModelIndex>
 #include <QMessageBox>
 #include <QToolButton>
 
@@ -267,6 +269,52 @@ void PalettePanel::onActionMoveColourUp()
 void PalettePanel::onActionMoveColourDown()
 {
     moveCurrentSwatch(+1);
+}
+
+void PalettePanel::onShowChoosePalette(QMenu* menu)
+{
+    menu->clear();
+    Scene const& scene = m_document->scene();
+    auto const nameFor = [&scene, this](int palette) {
+        QString const& name = scene.paletteNames[palette];
+        return name.trimmed().isEmpty() ? tr("Palette %1").arg(palette + 1) : name;
+    };
+    QHash<QString, int> labels;
+    for (int row = 0; row < m_palettes->count(); ++row) {
+        QListWidgetItem const* const item = m_palettes->item(row);
+        int const palette = item->data(Qt::UserRole).toInt();
+        if (palette >= 0 && palette < scene.paletteNames.size() && item->flags().testFlag(Qt::ItemIsSelectable))
+            ++labels[nameFor(palette)];
+    }
+    for (int row = 0; row < m_palettes->count(); ++row) {
+        QListWidgetItem const* const item = m_palettes->item(row);
+        int const palette = item->data(Qt::UserRole).toInt();
+        if (palette < 0) {
+            menu->addSection(item->text());
+            continue;
+        }
+        if (palette >= scene.paletteNames.size() || !item->flags().testFlag(Qt::ItemIsSelectable))
+            continue;
+        QString label = nameFor(palette);
+        // Some native menu styles do not show section titles.
+        if (labels.value(label) > 1) {
+            QString const qualified = (scene.paletteIsScene(palette) ? tr("%1 (scene palette %2)") : tr("%1 (element palette %2)"))
+                                            .arg(label, QString::number(palette + 1));
+            label = qualified;
+            for (int n = 2; labels.contains(label); ++n)
+                label = tr("%1 (%2)").arg(qualified, QString::number(n));
+            labels.insert(label, 1);
+        }
+        QAction* const choice = menu->addAction(label.replace(u'&', QStringLiteral("&&")));
+        choice->setCheckable(true);
+        choice->setChecked(palette == m_palette);
+        // Rebuilding the actual palette list invalidates choices from a previously opened menu.
+        QPersistentModelIndex const entry(m_palettes->model()->index(row, 0));
+        connect(choice, &QAction::triggered, this, [this, entry] {
+            if (entry.isValid() && entry.flags().testFlag(Qt::ItemIsSelectable))
+                setCurrentPalette(entry.data(Qt::UserRole).toInt());
+        });
+    }
 }
 
 void PalettePanel::onShowMoveToPalette(QMenu* menu)

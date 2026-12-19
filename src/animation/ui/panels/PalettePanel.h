@@ -100,6 +100,7 @@ public slots:
     void onActionMoveColourUp();
     void onActionMoveColourDown();
     void onShowMoveToPalette(QMenu* menu);
+    void onShowChoosePalette(QMenu* menu);
     // Palettes menu.
     void onActionNewPalette();
     void onActionNewElementPalette();
