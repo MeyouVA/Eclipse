@@ -7,6 +7,7 @@
 #include <QFormLayout>
 #include <QInputDialog>
 #include <QLineEdit>
+#include <QMenu>
 #include <QStatusBar>
 #include <QVBoxLayout>
 
@@ -109,6 +110,30 @@ void MainWindow::onActionGotoFrameMark(QString const& which)
     }
     m_timeline->clearRange();
     m_timeline->setCurrentFrame(best);
+}
+
+void MainWindow::onShowTimelineLayerVisibility(QMenu* menu)
+{
+    menu->setAccessibleDescription({});
+    menu->setToolTipsVisible(false);
+    Scene const& scene = m_document->scene();
+    int const current = m_timeline->currentLayer();
+    if (current < 0 || current >= scene.layers.size() || !scene.layers[current].visible || scene.enabled(current))
+        return;
+    for (int group = scene.parentIndex(current), depth = 0; group >= 0 && depth < 256; group = scene.parentIndex(group), ++depth) {
+        Layer const& ancestor = scene.layers[group];
+        if (ancestor.kind != Layer::Group || ancestor.visible)
+            continue;
+        QString const help = tr("\u201c%1\u201d is enabled, but the group \u201c%2\u201d is disabled. Reveal the group in Timeline if needed, then check its eye switch.")
+            .arg(scene.layers[current].name, ancestor.name);
+        auto* const note = new QAction(tr("Current Layer: Group Disabled"), menu);
+        note->setEnabled(false);
+        note->setToolTip(QStringLiteral("<qt>%1</qt>").arg(help.toHtmlEscaped()));
+        menu->setAccessibleDescription(help);
+        menu->setToolTipsVisible(true);
+        menu->insertAction(menu->actions().value(0), note);
+        break;
+    }
 }
 
 void MainWindow::onActionEnableLayers(QString const& how)

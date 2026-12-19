@@ -884,6 +884,7 @@ public slots:
     void onActionCentreOnSelection();
     void onActionNextViewMode();
     void onActionGotoFrameMark(QString const& which);
+    void onShowTimelineLayerVisibility(QMenu* menu);
     void onActionEnableLayers(QString const& how);
     void onActionSoloMode();
     void onActionSelectSyncedLayers();

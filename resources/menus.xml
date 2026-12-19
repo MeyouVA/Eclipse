@@ -1372,6 +1372,7 @@
    <item id="LockTimelineRuler" icon="timeline/lock" text="Lock Timeline &amp;Ruler" checkable="true" responder="window" slot="onActionLockTimelineRuler()"/>
   </menu>
   <menu id="TimelineEnable" text="Enable">
+   <placeholder id="TimelineLayerVisibility" responder="window" aboutToShowSlot="onShowTimelineLayerVisibility(QMenu*)"/>
    <item id="ToggleLayerEnabled" icon="timeline/enable" text="Enable/Disable" responder="window" slot="onActionToggleLayerEnabled()"/>
    <item id="EnableAll" icon="timeline/enableall" text="Enable All" responder="window" slot="onActionEnableAll()"/>
    <item id="DisableAllOthers" icon="timeline/disableothers" text="Disable All Others" responder="window" slot="onActionDisableAllOthers()"/>
