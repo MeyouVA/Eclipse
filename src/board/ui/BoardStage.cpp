@@ -125,7 +125,6 @@ BoardStage::BoardStage(BoardDocument* document, QWidget* parent)
             dismissLabelHelp(*m_editPosition);
         m_editPosition->setVisible(!previewing);
         m_previewPosition->setVisible(previewing);
-        m_title->setText(previewing ? tr("Stage Preview") : tr("Stage View"));
         updateViewLabels();
         emit editViewAvailableChanged(editingViewShown());
     });
@@ -202,6 +201,8 @@ void BoardStage::showPanel(int shot, int panel, int layer, bool resetView)
     m_canvas->setEnabled(m_board->panel(shot, panel) != nullptr);
     chooseLayer(layer);
     setCameraFrame(0);
+    if (m_stack->currentWidget() == m_canvas)
+        updateViewLabels();
     if (resetView)
         QTimer::singleShot(0, m_canvas, [this] { fit(); });
 }
@@ -403,18 +404,22 @@ void BoardStage::focusCanvas(bool resumeText)
 
 void BoardStage::updateViewHelp(QString const& help)
 {
-    if (m_title->toolTip() == help)
+    QString const titleHelp = m_stack->currentWidget() == m_canvas && m_board->path().isEmpty()
+        ? tr("Choose File > New Project or File > Open Project.")
+        : help;
+    if (m_title->toolTip() == titleHelp && m_zoomLabel->toolTip() == help)
         return;
     dismissLabelHelp(*m_title);
-    for (auto* label : {m_title, m_zoomLabel}) {
-        label->setToolTip(help);
-        label->setAccessibleDescription(help);
-    }
+    m_title->setToolTip(titleHelp);
+    m_title->setAccessibleDescription(titleHelp);
+    m_zoomLabel->setToolTip(help);
+    m_zoomLabel->setAccessibleDescription(help);
 }
 
 void BoardStage::updateViewLabels()
 {
     if (m_stack->currentWidget() == m_preview) {
+        m_title->setText(tr("Stage Preview"));
         QString text, name, help;
         switch (m_previewReason) {
         case PreviewReason::Dissolve:
@@ -445,6 +450,7 @@ void BoardStage::updateViewLabels()
         return;
     }
 
+    m_title->setText(m_board->path().isEmpty() ? tr("No project open") : tr("Stage View"));
     updateViewHelp({});
     m_zoomLabel->setText(tr("%1%").arg(qRound(m_canvas->zoomPercent())));
     m_zoomLabel->setAccessibleName({});
