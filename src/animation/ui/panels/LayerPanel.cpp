@@ -60,6 +60,18 @@ bool LayerPanel::eventFilter(QObject* watched, QEvent* event)
     if (!box)
         return QWidget::eventFilter(watched, event);
     switch (event->type()) {
+    case QEvent::ShortcutOverride: {
+        const auto& key = *static_cast<const QKeyEvent*>(event);
+        // Keep a focused property's native Enter commit ahead of Play/Pause.
+        if (box->hasFocus() && box->isVisible() && box->isEnabled() && !box->isReadOnly()
+            && !QApplication::activePopupWidget()
+            && (key.key() == Qt::Key_Return || key.key() == Qt::Key_Enter)
+            && (key.modifiers() == Qt::NoModifier || key.modifiers() == Qt::KeypadModifier)) {
+            event->accept();
+            return true;
+        }
+        break;
+    }
     case QEvent::Leave:
     case QEvent::FocusOut:
         if (QApplication::mouseButtons() == Qt::NoButton)
