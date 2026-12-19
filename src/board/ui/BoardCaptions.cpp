@@ -1,4 +1,5 @@
 #include "board/ui/BoardCaptions.h"
+#include "animation/ui/window/ElidedLabel.h"
 #include "board/model/BoardDocument.h"
 #include "actions/manager/ActionManager.h"
 #include "actions/theme/Theme.h"
@@ -149,17 +150,42 @@ BoardCaptions::BoardCaptions(BoardDocument* document, QWidget* parent)
         m_selectionInfo->setVisible(open);
     });
     auto* sound = new QToolButton(this);
+    sound->setObjectName(QStringLiteral("BoardInspectorSoundtrackSection"));
     sound->setText(tr("Soundtrack"));
+    sound->setAccessibleName(tr("Project soundtrack"));
     sound->setCheckable(true);
     sound->setChecked(true);
     sound->setArrowType(Qt::DownArrow);
     sound->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    auto* soundLine = new QFrame(this);
-    soundLine->setFrameShape(QFrame::HLine);
+    auto* soundStatus = new ElidedLabel(this);
+    soundStatus->setObjectName(QStringLiteral("BoardInspectorSoundtrackStatus"));
+    soundStatus->setTextFormat(Qt::PlainText);
+    soundStatus->setWidthMode(ElidedLabel::WidthMode::Readout);
+    soundStatus->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
     auto* soundRow = new QHBoxLayout;
     soundRow->addWidget(sound);
-    soundRow->addWidget(soundLine, 1);
+    soundRow->addWidget(soundStatus, 1);
     layout->addLayout(soundRow);
+    // Refresh project sound independently of the selected panel and its draft.
+    auto const showSound = [document, sound, soundStatus] {
+        auto const& track = document->project().sound;
+        QString const text = track.asset.isEmpty() ? tr("No audio attached")
+            : track.muted ? tr("Muted: %1").arg(track.name) : track.name;
+        QString const detail = track.asset.isEmpty() ? text
+            : track.muted ? tr("%1 (muted)").arg(track.name) : tr("%1 (not muted)").arg(track.name);
+        QString const description = tr("Project soundtrack for the entire storyboard, not the selected scene or panel.\n%1").arg(detail);
+        if (soundStatus->fullText() == text && sound->accessibleDescription() == description)
+            return;
+        QString const tip = QStringLiteral("<qt><span style=\"white-space: pre-wrap;\">%1</span></qt>")
+            .arg(description.toHtmlEscaped().replace(QLatin1Char('\n'), QStringLiteral("<br>")));
+        if (!sound->toolTip().isEmpty() && QToolTip::text() == sound->toolTip())
+            QToolTip::hideText();
+        sound->setAccessibleDescription(description);
+        sound->setToolTip(tip);
+        soundStatus->setFullText(text, tip);
+    };
+    connect(document, &BoardDocument::projectChanged, this, showSound);
+    showSound();
     m_soundtrack->setObjectName(QStringLiteral("BoardInspectorSoundtrack"));
     m_soundtrack->setIconSize(QSize(16, 16));
     layout->addWidget(m_soundtrack);
