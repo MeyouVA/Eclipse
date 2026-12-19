@@ -16,6 +16,7 @@
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPointer>
+#include <QScopedValueRollback>
 #include <QSet>
 #include <QSettings>
 #include <QStyleOptionToolButton>
@@ -39,9 +40,10 @@ struct DockTabResult {
     QPointer<QDockWidget> moved;
     QPointer<QDockWidget> redocked;
     QPointer<QDockWidget> floated;
+    bool closedWithKeyboard = false;
 };
 
-void appendDockActions(QMenu& menu, ViewTitleBar& owner, QDockWidget& dock, DockMenuScope scope,
+QAction* appendDockActions(QMenu& menu, ViewTitleBar& owner, QDockWidget& dock, DockMenuScope scope,
                        DockTabResult* result = nullptr)
 {
     bool const inTab = scope == DockMenuScope::Tab;
@@ -98,6 +100,7 @@ void appendDockActions(QMenu& menu, ViewTitleBar& owner, QDockWidget& dock, Dock
     if (inTab)
         close->setEnabled(dock.features().testFlag(QDockWidget::DockWidgetClosable));
     QObject::connect(close, &QAction::triggered, &dock, &QDockWidget::close);
+    return close;
 }
 
 // Use the same native operation for the destination's Add View and the source's Move.
@@ -236,11 +239,29 @@ void appendMoveGroups(QMenu& menu, QMainWindow& window, QList<QDockWidget*> cons
     }
 }
 
+class DockTabActionMenu final : public QMenu {
+public:
+    using QMenu::QMenu;
+    bool confirmingWithKeyboard() const { return m_confirmingWithKeyboard; }
+
+protected:
+    void keyPressEvent(QKeyEvent* event) override
+    {
+        auto const key = event->key();
+        QScopedValueRollback const confirming(m_confirmingWithKeyboard, !event->isAutoRepeat()
+            && (key == Qt::Key_Return || key == Qt::Key_Enter || key == Qt::Key_Space));
+        QMenu::keyPressEvent(event);
+    }
+
+private:
+    bool m_confirmingWithKeyboard = false;
+};
+
 DockTabResult showDockTabMenu(ViewTitleBar& owner, QDockWidget& dock, QPoint anchor,
                              QMainWindow& window, QList<QDockWidget*> const& panels)
 {
     DockTabResult result;
-    QMenu menu(&owner);
+    DockTabActionMenu menu(&owner);
     menu.setObjectName(QStringLiteral("ViewTabContextMenu"));
     menu.setAccessibleName(ViewTitleBar::tr("%1 tab options").arg(dock.windowTitle()));
     QString title = dock.windowTitle();
@@ -249,7 +270,10 @@ DockTabResult showDockTabMenu(ViewTitleBar& owner, QDockWidget& dock, QPoint anc
     heading->setObjectName(QStringLiteral("ViewTabContextTitle"));
     heading->setEnabled(false);
     menu.addSeparator();
-    appendDockActions(menu, owner, dock, DockMenuScope::Tab, &result);
+    auto* const close = appendDockActions(menu, owner, dock, DockMenuScope::Tab, &result);
+    QObject::connect(close, &QAction::triggered, &menu, [&result, &menu] {
+        result.closedWithKeyboard = menu.confirmingWithKeyboard();
+    });
     appendMoveGroups(menu, window, panels, dock, result.moved);
     menu.exec(anchor);
     return result;
@@ -679,9 +703,47 @@ void ViewTitleBar::showTabPicker()
 
 void ViewTitleBar::showTabActions(QDockWidget& dock, QPoint anchor, bool followKeyboardMove)
 {
+    TabPlace const formerGroup = followKeyboardMove && &dock == m_dock && !dock.isFloating()
+        ? tabPlace(*m_window, dock) : TabPlace{};
     auto const result = showDockTabMenu(*this, dock, anchor, *m_window, *m_all);
     if (!followKeyboardMove)
         return; // Pointer menus do not take over an active editor.
+
+    if (result.closedWithKeyboard) {
+        // Native Close chooses the surviving front. If Qt lands on that view's
+        // Options button, stay in the tab strip for the next navigation key.
+        if (!formerGroup.dock || !formerGroup.dock->isHidden() || QApplication::activeWindow() != m_window
+            || QApplication::activePopupWidget() || QApplication::activeModalWidget())
+            return;
+        auto const surviving = [this, &formerGroup](QDockWidget* peer) {
+            return peer && !peer->isHidden() && !peer->isFloating() && peer->parentWidget() == m_window
+                && m_window->dockWidgetArea(peer) == formerGroup.area;
+        };
+        QList<QDockWidget*> remaining;
+        for (auto const& peer : formerGroup.peers) {
+            if (!surviving(peer))
+                continue;
+            // A special host such as Camera has its own title and tab policy.
+            if (!m_all->contains(peer))
+                return;
+            remaining << peer;
+        }
+        if (remaining.size() < 2)
+            return;
+        for (auto* peer : std::as_const(remaining)) {
+            auto* const title = qobject_cast<ViewTitleBar*>(peer->titleBarWidget());
+            if (!title || !peer->isVisible() || peer->visibleRegion().isEmpty()
+                || QApplication::focusWidget() != title->m_menu)
+                continue;
+            auto peers = m_window->tabifiedDockWidgets(peer);
+            peers.removeIf([&surviving](QDockWidget* member) { return !surviving(member); });
+            if (peers.size() + 1 == remaining.size()
+                && std::all_of(peers.cbegin(), peers.cend(), [&remaining](QDockWidget* member) { return remaining.contains(member); }))
+                title->focusCurrentTab();
+            break;
+        }
+        return;
+    }
 
     auto const destination = result.redocked ? result.redocked : (result.floated ? result.floated : result.moved);
     if (!destination || destination->isHidden())
