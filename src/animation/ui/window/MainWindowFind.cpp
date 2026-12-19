@@ -1,6 +1,7 @@
 // Eclipse - search for an Animation tool or bring a view forward.
 #include "animation/ui/window/MainWindow.h"
 #include "actions/manager/ActionManager.h"
+#include "animation/ui/timeline/Timeline.h"
 #include "canvas/Canvas.h"
 #include "canvas/ObjectsPanel.h"
 
@@ -229,6 +230,10 @@ void MainWindow::onActionFindToolsAndViews()
                         if (list->isVisible() && list->isEnabled() && list->focusPolicy() != Qt::NoFocus
                             && !list->viewport()->visibleRegion().isEmpty())
                             focus = list;
+                    } else if (dock->objectName() == QLatin1String("TimelineDock") && m_timeline
+                               && content->isAncestorOf(m_timeline) && m_timeline->isVisible() && m_timeline->isEnabled()
+                               && m_timeline->focusPolicy() != Qt::NoFocus && !m_timeline->viewport()->visibleRegion().isEmpty()) {
+                        focus = m_timeline;
                     }
                     focus->setFocus(Qt::OtherFocusReason);
                 }
