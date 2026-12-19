@@ -1,6 +1,8 @@
 #include "board/ui/BoardWindow.h"
+#include "board/ui/BoardCameraCanvas.h"
 #include "board/ui/BoardFrameNumbers.h"
 #include "board/ui/BoardPlayback.h"
+#include "board/ui/BoardStage.h"
 #include "board/ui/BoardTimeline.h"
 #include "audio/sound/Sound.h"
 #include "model/media/MediaFormats.h"
@@ -11,6 +13,7 @@
 #include <QInputDialog>
 #include <QMessageBox>
 #include <QRegularExpression>
+#include <QStatusBar>
 #include <QTemporaryDir>
 #include <QUuid>
 #include <cmath>
@@ -56,10 +59,16 @@ void BoardWindow::editSound(QString const& operation)
             accepted = dialog.exec() == QDialog::Accepted;
             frame = dialog.intValue();
         }
-        if (accepted) {
-            sound.start = frame - 1;
-            m_document.setSound(sound);
+        int const start = frame - 1;
+        if (!accepted || start == sound.start)
+            return;
+        // A project refresh would replace the scratch scene that owns the open Stage text.
+        if (m_stage->canvas()->textEntryActive()) {
+            statusBar()->showMessage(tr("Use Go to Stage to finish or cancel the text before changing the soundtrack start."), 4000);
+            return;
         }
+        sound.start = start;
+        m_document.setSound(sound);
     }
 }
 
