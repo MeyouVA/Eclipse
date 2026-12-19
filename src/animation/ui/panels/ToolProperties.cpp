@@ -318,7 +318,7 @@ void ToolProperties::addPresetRows()
         if (chosen == update && item)
             updatePreset(item->data(Qt::UserRole + 4).toInt());
         if (chosen == details && item)
-            QMetaObject::invokeMethod(window(), "onActionPresetDetails", Q_ARG(QString, item->data(Qt::UserRole + 8).toString()),
+            QMetaObject::invokeMethod(m_actions->parent(), "onActionPresetDetails", Q_ARG(QString, item->data(Qt::UserRole + 8).toString()),
                                       Q_ARG(QString, item->data(Qt::UserRole + 7).toString()));
         if (chosen == recover)
             QMetaObject::invokeMethod(window(), "onActionRecoverLostColours");
