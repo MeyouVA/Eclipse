@@ -506,11 +506,16 @@ void MainWindow::createViews()
                 if (nodeView)
                     syncNodeViewChecks();
                 QMenu* const menu = m_actions->createMenu(own, this);
-                if (menu && nodeView && d->isFloating()) {
+                bool const timeline = own == QLatin1String("menu.timeline");
+                if (menu && (nodeView || timeline) && d->isFloating()) {
                     QAction* const find = m_actions->action(QStringLiteral("FindToolsAndViews"));
                     if (find && !menu->actions().contains(find)) {
-                        menu->addSeparator();
-                        menu->addAction(find);
+                        if (timeline) {
+                            menu->insertAction(menu->actions().value(0), find);
+                        } else {
+                            menu->addSeparator();
+                            menu->addAction(find);
+                        }
                     }
                 }
                 return menu;
