@@ -2,6 +2,7 @@
 #include "board/ui/BoardDockTitle.h"
 #include "board/ui/BoardLayers.h"
 #include "board/ui/BoardLibrary.h"
+#include "board/ui/BoardPlayback.h"
 #include "board/ui/BoardStage.h"
 #include "board/ui/BoardThumbnails.h"
 #include "board/ui/BoardTimeline.h"
@@ -570,7 +571,13 @@ void BoardWindow::revealView(QString const& view, bool focus)
         m_stage->show();
         if (focus) {
             activateWindow();
-            m_stage->focusCanvas();
+            bool const stopped = !m_playback->playing();
+            if (stopped && m_cameraPreview) {
+                // Go to Stage resumes editing. Keep that choice when the next frame is shown.
+                m_cameraPreview = false;
+                m_actions->setChecked(QStringLiteral("BoardCameraPreview"), false);
+            }
+            m_stage->focusCanvas(stopped);
         }
     } else if (view == QLatin1String("layers")) {
         reveal(m_layerDock, m_layers);

@@ -42,7 +42,7 @@ public:
     bool mirrored() const;
     BoardView view() const;
     void applyView(BoardView const& view);
-    void focusCanvas();
+    void focusCanvas(bool resumeText);
     BoardCameraCanvas* canvas() const { return m_canvas; }
     void showPreview(QPair<int, int> panel, int frame, int projectFrame, QPair<int, int> previous, double mix);
     void hidePreview();

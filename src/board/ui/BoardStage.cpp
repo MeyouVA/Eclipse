@@ -16,6 +16,7 @@
 #include <QLabel>
 #include <QLocale>
 #include <QMenu>
+#include <QPlainTextEdit>
 #include <QToolButton>
 #include <QToolTip>
 #include <cmath>
@@ -391,9 +392,17 @@ void BoardStage::applyView(BoardView const& view)
     emit viewChanged();
 }
 
-void BoardStage::focusCanvas()
+void BoardStage::focusCanvas(bool resumeText)
 {
     hidePreview();
+    if (resumeText) {
+        auto* const editor = m_canvas->textEntryEditor();
+        if (editor && editor->isVisible() && editor->isEnabled()
+            && textLayerForPanel(m_panel.first, m_panel.second) >= 0) {
+            editor->setFocus(Qt::OtherFocusReason);
+            return;
+        }
+    }
     m_canvas->setFocus(Qt::OtherFocusReason);
 }
 
