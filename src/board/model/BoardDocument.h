@@ -102,6 +102,7 @@ public:
     bool removeCaptionField(QString const& field);
     bool duplicateShot(int shot);
     bool splitShot(int shot, int firstPanel);
+    bool canDuplicatePanel(int shot, int panel) const;
     bool duplicatePanel(int shot, int panel);
     bool splitPanel(int shot, int panel, int firstFrames);
     int moveShot(int source, int target, bool after);

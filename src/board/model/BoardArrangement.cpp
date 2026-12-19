@@ -44,9 +44,14 @@ bool BoardDocument::splitShot(int shot, int firstPanel)
     return true;
 }
 
+bool BoardDocument::canDuplicatePanel(int shot, int panel) const
+{
+    return hasPanel(shot, panel) && appendPanelAllowed(m_project.shots[shot].panels[panel].length);
+}
+
 bool BoardDocument::duplicatePanel(int shot, int panel)
 {
-    if (!hasPanel(shot, panel) || !appendPanelAllowed(m_project.shots[shot].panels[panel].length))
+    if (!canDuplicatePanel(shot, panel))
         return false;
     auto next = m_project;
     auto& panels = next.shots[shot].panels;
