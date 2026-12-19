@@ -14,10 +14,13 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPushButton>
+#include <QScreen>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSpinBox>
 #include <QToolButton>
 #include <QVBoxLayout>
+#include <QWindow>
 
 #include <cmath>
 
@@ -243,6 +246,34 @@ private:
     double m_moveFrom = -1e9;
 };
 
+// Clip and effect forms can scroll without reducing the waveform or moving the transport and Close.
+class SoundEditorDetails : public QScrollArea {
+public:
+    SoundEditorDetails(QWidget* clips, QWidget* parent) : QScrollArea(parent), m_clips(clips)
+    {
+        setObjectName(QStringLiteral("ViewScroll"));
+        setFrameShape(QFrame::NoFrame);
+        setWidgetResizable(true);
+        setFocusPolicy(Qt::NoFocus);
+    }
+
+    QSize sizeHint() const override
+    {
+        return widget() ? widget()->minimumSizeHint() + QSize(2 * frameWidth(), 2 * frameWidth())
+                        : QScrollArea::sizeHint();
+    }
+
+    QSize minimumSizeHint() const override
+    {
+        // Leave enough room for the whole clips section rather than a sliver of the form.
+        return widget() ? QSize(sizeHint().width(), m_clips->minimumSizeHint().height() + 2 * frameWidth())
+                        : QScrollArea::minimumSizeHint();
+    }
+
+private:
+    QWidget* const m_clips;
+};
+
 SoundEditor::SoundEditor(Document* document, QWidget* parent)
     : QDialog(parent), m_document(document)
 {
@@ -458,15 +489,47 @@ SoundEditor::SoundEditor(Document* document, QWidget* parent)
 
     QPushButton* const close = new QPushButton(tr("Close"), this);
     connect(close, &QPushButton::clicked, this, &QDialog::close);
+    m_details = new SoundEditorDetails(clipBox, this);
+    m_details->setAccessibleName(tr("Sound clips, effects and lip sync"));
+    QWidget* const details = new QWidget(m_details);
+    QVBoxLayout* const sections = new QVBoxLayout(details);
+    sections->setContentsMargins(0, 0, 0, 0);
+    sections->setSizeConstraint(QLayout::SetMinimumSize);
+    sections->addWidget(clipBox);
+    sections->addWidget(effectBox);
+    sections->addWidget(lipBox);
+    m_details->setWidget(details);
+
     QVBoxLayout* const layout = new QVBoxLayout(this);
     layout->addLayout(top);
     layout->addWidget(scroll, 1);
-    layout->addWidget(clipBox);
-    layout->addWidget(effectBox);
-    layout->addWidget(lipBox);
+    layout->addWidget(m_details);
     layout->addWidget(close, 0, Qt::AlignRight);
     resize(860, 680);
     connect(document, &Document::changed, this, &SoundEditor::refresh);
+}
+
+void SoundEditor::showEvent(QShowEvent* event)
+{
+    if (m_firstShow) {
+        m_firstShow = false;
+        auto const* const handle = windowHandle();
+        // A new centered dialog may not have inherited its owner screen yet.
+        auto const* const owner = parentWidget();
+        auto const* const display = owner && !testAttribute(Qt::WA_Moved) ? owner->screen() : screen();
+        QRect const work = display && handle ? display->availableGeometry().marginsRemoved(handle->frameMargins()) : QRect();
+        if (work.isValid()) {
+            QSize const minimum = layout()->minimumSize();
+            int const fullHeight = minimum.height() - m_details->minimumSizeHint().height()
+                + m_details->sizeHint().height();
+            int const newHeight = std::max(minimum.height(), std::min(work.height(), std::max(height(), fullHeight)));
+            // Leave room for the native rail if the effect form grows after opening.
+            int const scrollWidth = m_details->verticalScrollBar()->sizeHint().width();
+            int const newWidth = std::max(width(), std::min(work.width(), minimum.width() + scrollWidth));
+            resize(newWidth, newHeight);
+        }
+    }
+    QDialog::showEvent(event);
 }
 
 QVector<SoundClip> SoundEditor::clipsHere() const

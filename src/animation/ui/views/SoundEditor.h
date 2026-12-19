@@ -18,6 +18,7 @@ class QDoubleSpinBox;
 class QLabel;
 class QListWidget;
 class QSpinBox;
+class SoundEditorDetails;
 class SoundWaveView;
 
 class ECLIPSE_UI_API SoundEditor : public QDialog {
@@ -43,6 +44,9 @@ signals:
     void playLayer(int layer, int frame);
     void importClip(int layer);
 
+protected:
+    void showEvent(QShowEvent* event) override;
+
 private:
     QVector<SoundClip> clipsHere() const;
     void refresh();
@@ -57,7 +61,9 @@ private:
     int m_layer = -1;
     int m_frame = 0;
     bool m_filling = false;
+    bool m_firstShow = true;
     ElidedLabel* m_name;
+    SoundEditorDetails* m_details;
     SoundWaveView* m_wave;
     QListWidget* m_clips;
     QSpinBox* m_start;
