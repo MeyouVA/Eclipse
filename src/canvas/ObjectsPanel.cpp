@@ -381,12 +381,12 @@ void ObjectsPanel::describeFlags(QTreeWidgetItem* item) const
     }
     QString const unavailable = layerLocked ? drawingLayerLockHelp() : tr("This drawing cannot be changed here.");
     QString const eyeTip = editable
-        ? (visible == Qt::Checked ? tr("Click or press Space to hide this artwork.") : tr("Click or press Space to show this artwork."))
+        ? (visible == Qt::Checked ? tr("Click to hide this artwork, or press Space when this flag has focus.") : tr("Click to show this artwork, or press Space when this flag has focus."))
               + QLatin1Char(' ') + tr("Alt-click shows only this row.")
         : unavailable;
     QString const lockTip = !editable ? unavailable : locked == Qt::Checked
-        ? tr("Protected from painting and erasing. Click or press Space to unlock.")
-        : tr("Click or press Space to lock this artwork against painting and erasing.");
+        ? tr("Protected from painting and erasing. Click to unlock, or press Space when this flag has focus.")
+        : tr("Click to lock this artwork against painting and erasing, or press Space when this flag has focus.");
     item->setToolTip(VisibleColumn, eyeTip);
     item->setToolTip(LockColumn, lockTip);
     item->setData(VisibleColumn, Qt::AccessibleDescriptionRole, eyeTip);
@@ -406,7 +406,10 @@ void ObjectsPanel::rebuild()
     auto* const list = static_cast<ObjectList*>(m_list);
     Drawing const* const d = drawing();
     bool const layerLocked = d && m_canvas->document()->scene().layers[m_canvas->currentLayer()].locked;
-    QString const help = layerLocked ? drawingLayerLockHelp() : tr("Use the arrow keys to reach an eye or lock, then press Space to change it.");
+    bool const editable = d && m_canvas->canEditCurrentDrawing();
+    QString const help = !d ? QString() : layerLocked ? drawingLayerLockHelp()
+        : editable ? tr("Use Up or Down to choose objects. Press the Menu key for Show, Hide, Lock and Unlock.")
+                   : tr("This drawing cannot be changed here.");
     if (m_list->accessibleDescription() != help)
         m_list->setAccessibleDescription(help);
     DrawingOwner const owner = d ? ownerOf(*m_canvas, *d) : DrawingOwner{};
@@ -432,7 +435,6 @@ void ObjectsPanel::rebuild()
         int const index = layer.drawingAt(m_canvas->currentFrame());
         QString const drawingName = d->name.isEmpty() ? QString::number(index + 1) : d->name;
         m_heading->setText(tr("%1  ·  Drawing %2").arg(layer.name, drawingName));
-        bool const editable = m_canvas->canEditCurrentDrawing();
         Qt::ItemFlags const base = Qt::ItemIsEnabled | Qt::ItemIsSelectable;
         Qt::ItemFlags const flags = editable ? base | Qt::ItemIsUserCheckable : base;
         QString const icons = ActionManager::defaultDirectory();
@@ -690,13 +692,13 @@ void ObjectsPanel::populateMenu(QMenu* menu)
     };
     add(tr("Rename..."), any && refs.size() == 1, [this] { renameChosen(); });
     menu->addSeparator();
-    add(tr("Show"), any, [this] { setChosenHidden(false); });
-    add(tr("Hide"), any, [this] { setChosenHidden(true); });
+    add(tr("&Show"), any, [this] { setChosenHidden(false); });
+    add(tr("&Hide"), any, [this] { setChosenHidden(true); });
     add(tr("Show Only These"), any, [this] { showOnlyChosen(); });
     add(tr("Show All"), editable && d && DrawingObjects::anyHidden(*d), [this] { showAll(); });
     menu->addSeparator();
-    add(tr("Lock"), any, [this] { setChosenLocked(true); });
-    add(tr("Unlock"), any, [this] { setChosenLocked(false); });
+    add(tr("&Lock"), any, [this] { setChosenLocked(true); });
+    add(tr("&Unlock"), any, [this] { setChosenLocked(false); });
     menu->addSeparator();
     menu->addAction(m_group);
     menu->addAction(m_ungroup);
