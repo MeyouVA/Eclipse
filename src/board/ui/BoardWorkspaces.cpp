@@ -184,28 +184,45 @@ void BoardWindow::updateWorkspaceButton()
         return;
     bool const preview = m_workspacePreview.has_value();
     QString const text = (preview ? tr("Preset Preview: %1") : tr("Workspace: %1")).arg(preset->iconText());
-    QString const help = preview ? tr("Previewing %1 defaults. Choose Restore My Layout to return.").arg(preset->iconText())
+    QString const help = preview ? tr("Previewing %1 defaults. To return, choose Windows > Workspace > Restore My Layout.").arg(preset->iconText())
                                  : tr("Switch presets, preview defaults, or show panels");
     button->defaultAction()->setText(text);
     button->defaultAction()->setToolTip(help);
     button->setAccessibleName(text);
     button->setAccessibleDescription(help);
-    auto markPreview = [preview](QToolButton* control) {
-        if (!control->property("presetPreview").isValid() || control->property("presetPreview").toBool() != preview) {
-            control->setProperty("presetPreview", preview);
+    auto markPreview = [](QToolButton* control, bool marked) {
+        if (!control->property("presetPreview").isValid() || control->property("presetPreview").toBool() != marked) {
+            control->setProperty("presetPreview", marked);
             control->style()->unpolish(control);
             control->style()->polish(control);
             control->update();
         }
     };
-    markPreview(button);
+    markPreview(button, preview);
+    if (auto* const views = findChild<QToolBar*>(QStringLiteral("BoardViewToolbar"), Qt::FindDirectChildrenOnly)) {
+        if (auto* const current = qobject_cast<QToolButton*>(views->widgetForAction(preset))) {
+            // The already checked preset is also a direct Restore while previewing.
+            if (preview) {
+                QString const name = tr("Restore My Layout (%1 preset preview)").arg(preset->iconText());
+                current->setAccessibleName(name);
+                current->setAccessibleDescription(tr("Return to your workspace without saving the preview"));
+                current->setToolTip(name);
+                markPreview(current, true);
+            } else if (current->property("presetPreview").toBool()) {
+                current->setAccessibleName({});
+                current->setAccessibleDescription({});
+                current->setToolTip(preset->toolTip());
+                markPreview(current, false);
+            }
+        }
+    }
     if (auto* const overflow = overflowButton(qobject_cast<QToolBar*>(button->parentWidget()))) {
         QString const title = preview ? tr("More Playback and Workspace controls (%1)").arg(text)
                                       : tr("More Playback and Workspace controls");
         overflow->setAccessibleName(title);
         overflow->setAccessibleDescription(preview ? help : QString());
         overflow->setToolTip(preview ? title + u'\n' + help : title);
-        markPreview(overflow);
+        markPreview(overflow, preview);
     }
 }
 

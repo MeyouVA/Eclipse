@@ -32,6 +32,12 @@ QMainWindow#BoardWindow::separator {
     border-color: palette(highlighted-text);
 }
 
+#BoardViewToolbar QToolButton[presetPreview="true"]:checked:enabled {
+    background-color: palette(base);
+    border-color: palette(text);
+    border-style: dashed;
+}
+
 #BoardTransportToolbar QToolButton[workspaceOverflow="true"] {
     padding: 0;
 }
