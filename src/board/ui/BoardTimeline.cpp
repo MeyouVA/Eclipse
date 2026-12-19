@@ -123,6 +123,22 @@ void BoardTimeline::revealCurrentFrame()
         rail->setValue(m_frame - count + 1);
 }
 
+bool BoardTimeline::canRevealSoundtrackStart() const
+{
+    return !m_sound.asset.isEmpty() && m_sound.start >= 0 && m_sound.start < m_length
+        && m_sound.length > 0 && viewport()->width() > rulerGutter();
+}
+
+void BoardTimeline::revealSoundtrackStart()
+{
+    if (!canRevealSoundtrackStart())
+        return;
+    int const gutter = rulerGutter();
+    double const start = xAt(m_sound.start, gutter);
+    if (start < gutter || start >= viewport()->width())
+        horizontalScrollBar()->setValue(m_sound.start);
+}
+
 void BoardTimeline::zoom(int direction)
 {
     clearPixelWheel();

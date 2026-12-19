@@ -470,6 +470,15 @@ void BoardWindow::buildViewMenus()
         if (m_timelineDock->isFloating()) {
             syncLocate();
             addActions(menu, {"BoardLocateTimelinePlayhead", "BoardGoToFrame", "BoardGoToScene"});
+            if (m_timeline->canRevealSoundtrackStart()) {
+                auto* const reveal = menu->addAction(tr("Reveal Soundtrack Start"), this, [this] {
+                    if (m_timelineDock->isFloating() && !m_playback->playing() && canLocateTimeline(*m_timeline))
+                        m_timeline->revealSoundtrackStart();
+                });
+                auto const update = [reveal](bool playing) { reveal->setEnabled(!playing); };
+                update(m_playback->playing());
+                connect(m_playback, &BoardPlayback::playingChanged, reveal, update);
+            }
         }
         addActions(menu, {nullptr, "BoardPanelDuration", "BoardSoundImport"});
     }));

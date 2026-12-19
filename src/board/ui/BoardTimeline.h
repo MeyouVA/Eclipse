@@ -17,6 +17,8 @@ public:
     void setOverviewRail(bool compact);
     void setFrame(int frame, bool follow);
     void revealCurrentFrame();  // Scroll without seeking or changing the current frame.
+    bool canRevealSoundtrackStart() const;
+    void revealSoundtrackStart();
     void zoom(int direction);
     int length() const { return m_length; }
     int frame() const { return m_frame; }
