@@ -20,6 +20,7 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QPointer>
+#include <QScrollBar>
 #include <QSet>
 #include <QTabBar>
 #include <QTabWidget>
@@ -634,6 +635,19 @@ void BoardWindow::revealView(QString const& view, bool focus)
             page = m_toolProperties;
         m_inspectorTabs->setCurrentWidget(page);
         reveal(m_captionDock, page);
+        if (focus && page == m_outline) {
+            QModelIndex const current = m_outline->currentIndex();
+            QRect const row = m_outline->visualRect(current);
+            if (current.isValid() && m_outline->selectionModel()->isSelected(current)
+                && m_thumbnails->panelAddress(current) == m_selected
+                && (row.isEmpty() || row.bottom() < 0 || row.top() >= m_outline->viewport()->height())) {
+                // Reveal the current panel vertically without changing an intentional horizontal pan.
+                auto* const horizontal = m_outline->horizontalScrollBar();
+                int const pan = horizontal->value();
+                m_outline->scrollTo(current);
+                horizontal->setValue(pan);
+            }
+        }
     }
 }
 
