@@ -52,6 +52,13 @@ void warnAboutClosingWithText(MainWindow& window)
                              MainWindow::tr("Finish or cancel the active text in Camera or Drawing before closing. "
                                             "Return finishes editing; Escape cancels it."));
 }
+
+void warnAboutCreatingWithText(MainWindow& window)
+{
+    QMessageBox::information(&window, MainWindow::tr("Unfinished Text"),
+                             MainWindow::tr("Finish or cancel the active text in Camera or Drawing before creating a new scene. "
+                                            "Return finishes editing; Escape cancels it."));
+}
 }
 
 bool MainWindow::confirmDiscard()
@@ -101,9 +108,7 @@ void MainWindow::onActionNewScene()
         return;
     // The validated form has not created the scene yet. Do not save only part of the current scene.
     if (hasSceneTextEditor()) {
-        QMessageBox::information(this, tr("Unfinished Text"),
-                                 tr("Finish or cancel the active text in Camera or Drawing before creating a new scene. "
-                                    "Return finishes editing; Escape cancels it."));
+        warnAboutCreatingWithText(*this);
         return;
     }
     if (!confirmDiscard())
@@ -162,6 +167,10 @@ void MainWindow::onActionShowWelcome()
 {
     WelcomeDialog welcome(ActionManager::defaultDirectory(), isVisible() ? this : nullptr);
     bool const accepted = welcome.exec() == QDialog::Accepted;
+    if (accepted && welcome.choice() == WelcomeDialog::CreateScene && hasSceneTextEditor()) {
+        warnAboutCreatingWithText(*this);
+        return;
+    }
     if (accepted && !isVisible()) {
         show();
         QApplication::processEvents();  // the views get their sizes before a scene is fitted to them
