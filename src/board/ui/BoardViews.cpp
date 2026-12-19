@@ -100,6 +100,15 @@ protected:
         auto* const tabs = qobject_cast<QTabBar*>(watched);
         if (!tabs || tabs->parentWidget() != m_window || !tabs->isVisible())
             return false;
+        if (event->type() == QEvent::ShortcutOverride && tabs->hasFocus() && !QApplication::activePopupWidget()) {
+            auto const* key = static_cast<QKeyEvent const*>(event);
+            if ((key->key() == Qt::Key_Left || key->key() == Qt::Key_Right)
+                && (key->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier && !liveGroup(*tabs).isEmpty()) {
+                // Keep native dock navigation local, even when an arrow reaches the end of the group.
+                event->accept();
+                return true;
+            }
+        }
 
         QPoint anchor;
         int index = -1;
