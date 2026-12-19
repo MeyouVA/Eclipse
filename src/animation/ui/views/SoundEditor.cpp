@@ -506,6 +506,9 @@ SoundEditor::SoundEditor(Document* document, QWidget* parent)
     layout->addWidget(m_details);
     layout->addWidget(close, 0, Qt::AlignRight);
     resize(860, 680);
+    m_soundControls = {play, zoomIn, zoomOut, scroll, m_details};
+    connect(document, &Document::resetDone, this, &SoundEditor::invalidateBinding);
+    connect(document, &Document::levelChanged, this, &SoundEditor::invalidateBinding);
     connect(document, &Document::changed, this, &SoundEditor::refresh);
 }
 
@@ -538,12 +541,33 @@ QVector<SoundClip> SoundEditor::clipsHere() const
     return m_layer >= 0 && m_layer < scene.layers.size() ? scene.layers[m_layer].clipsOfSound() : QVector<SoundClip>();
 }
 
+int SoundEditor::layer() const
+{
+    if (m_symbolId != m_document->currentSymbolId())
+        return -1;
+    Scene const& scene = m_document->scene();
+    int const index = scene.layerIndex(m_layerId);
+    return index >= 0 && scene.layers[index].kind == Layer::Sound ? index : -1;
+}
+
 void SoundEditor::setLayer(int layer)
 {
-    m_layer = layer;
-    m_wave->layer = layer;
+    Scene const& scene = m_document->scene();
+    m_layerId = layer >= 0 && layer < scene.layers.size() && scene.layers[layer].kind == Layer::Sound
+        ? scene.layers[layer].id : 0;
+    m_symbolId = m_document->currentSymbolId();
     m_wave->clip = 0;
     refresh();
+    emit bindingChanged();
+}
+
+void SoundEditor::invalidateBinding()
+{
+    if (!m_layerId)
+        return;
+    m_layerId = 0;
+    refresh();
+    emit bindingChanged();
 }
 
 void SoundEditor::setFrame(int frame)
@@ -589,10 +613,17 @@ void SoundEditor::setHeading(QString const& text)
 void SoundEditor::refresh()
 {
     Scene const& scene = m_document->scene();
-    bool const sound = m_layer >= 0 && m_layer < scene.layers.size() && scene.layers[m_layer].kind == Layer::Sound;
-    setEnabled(sound);
-    if (!sound) {
+    m_layer = layer();
+    m_wave->layer = m_layer;
+    for (QWidget* const control : std::as_const(m_soundControls))
+        control->setEnabled(m_layer >= 0);
+    if (m_layer < 0) {
+        if (m_layerId) {
+            m_layerId = 0;
+            emit bindingChanged();
+        }
         setHeading(tr("No Sound Available"));
+        m_wave->update();
         return;
     }
     Layer const& layer = scene.layers[m_layer];

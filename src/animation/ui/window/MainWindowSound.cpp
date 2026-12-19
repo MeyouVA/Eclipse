@@ -21,10 +21,20 @@ SoundEditor* MainWindow::openSoundEditor(int layer)
 {
     if (!m_soundEditor) {
         m_soundEditor = new SoundEditor(m_document, this);
-        m_soundEditor->setAttribute(Qt::WA_DeleteOnClose);
-        connect(m_soundEditor, &SoundEditor::detectLipSync, this, &MainWindow::onActionAutoLipSync);
-        connect(m_soundEditor, &SoundEditor::mapLipSync, this, &MainWindow::onActionMapLipSync);
-        connect(m_soundEditor, &SoundEditor::mouthShape, this, &MainWindow::onActionMouthShape);
+        auto* const editor = m_soundEditor.data();
+        editor->setAttribute(Qt::WA_DeleteOnClose);
+        connect(editor, &SoundEditor::detectLipSync, this, [this, editor] {
+            if (int const sound = editor->layer(); sound >= 0)
+                autoLipSyncFor(sound);
+        });
+        connect(editor, &SoundEditor::mapLipSync, this, [this, editor] {
+            if (int const sound = editor->layer(); sound >= 0)
+                mapLipSyncFor(sound, editor);
+        });
+        connect(editor, &SoundEditor::mouthShape, this, [this, editor](QString const& shape) {
+            if (int const sound = editor->layer(); sound >= 0)
+                setMouthShapeFor(sound, shape);
+        });
         connect(m_soundEditor, &SoundEditor::playLayer, this, &MainWindow::playSoundLayer);
         connect(m_soundEditor, &SoundEditor::importClip, this, [this](int l) {
             QString path = QFileDialog::getOpenFileName(this, tr("Select Sound File"), QFileInfo(m_path).path(),

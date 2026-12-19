@@ -407,8 +407,10 @@ public slots:
     void onShowDisplays(QMenu* menu);
     // Runs a script kept by the Script Editor, by name.
     void runScript(QString const& name);
+    void autoLipSyncFor(int sound);
+    void setMouthShapeFor(int sound, QString const& shape);
     // Map Lip-Sync for one sound layer: the window that asks which drawings are the mouths, and the mapping.
-    bool mapLipSyncFor(int sound);
+    bool mapLipSyncFor(int sound, SoundEditor* editor = nullptr);
     void setDrawingWindowShown(bool on);
     // What a workspace keeps besides the panels: whether the Camera view floats, and the Drawing window, and where they are.
     void saveWorkspaceExtras(QString const& name, bool withCameraPlacement = true);

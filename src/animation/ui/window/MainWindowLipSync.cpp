@@ -12,6 +12,7 @@
 #include <QPlainTextEdit>
 #include <QSettings>
 #include <QVBoxLayout>
+#include <algorithm>
 #include <cmath>
 
 #include "actions/manager/ActionManager.h"
@@ -25,6 +26,7 @@
 #include "animation/ui/window/WelcomeDialog.h"
 #include "animation/ui/panels/LibraryView.h"
 #include "animation/ui/views/LipSyncView.h"
+#include "animation/ui/views/SoundEditor.h"
 #include "animation/ui/timeline/Timeline.h"
 #include "audio/lipsync/LipSync.h"
 
@@ -129,7 +131,11 @@ void MainWindow::onActionAutoLipSync()
             showView(dock);
         return;
     }
-    int const sound = LipSyncView::soundLayerFor(m_document->scene(), layer());
+    autoLipSyncFor(LipSyncView::soundLayerFor(m_document->scene(), layer()));
+}
+
+void MainWindow::autoLipSyncFor(int sound)
+{
     if (sound < 0) {
         statusBar()->showMessage(tr("Lip-sync is for a sound: import one first (File > Import > Sound)."), 7000);
         return;
@@ -159,7 +165,11 @@ void MainWindow::onActionClearLipSync()
 
 void MainWindow::onActionMouthShape(QString const& shape)
 {
-    int const sound = LipSyncView::soundLayerFor(m_document->scene(), layer());
+    setMouthShapeFor(LipSyncView::soundLayerFor(m_document->scene(), layer()), shape);
+}
+
+void MainWindow::setMouthShapeFor(int sound, QString const& shape)
+{
     if (sound < 0 || shape.isEmpty()) {
         statusBar()->showMessage(tr("Lip-sync is for a sound: import one first (File > Import > Sound)."), 7000);
         return;
@@ -188,17 +198,16 @@ void MainWindow::onActionMapLipSync()
         statusBar()->showMessage(tr("%1 of %2 sound layers mapped.").arg(mapped).arg(sounds.size()), 7000);
         return;
     }
-    int const sound = LipSyncView::soundLayerFor(m_document->scene(), layer());
-    if (sound < 0 || m_document->scene().layers[sound].lipsync.isEmpty()) {
-        statusBar()->showMessage(tr("There is no lip-sync to map yet: use Auto Lip-Sync Detection on a sound layer first."), 8000);
-        return;
-    }
-    mapLipSyncFor(sound);
+    mapLipSyncFor(LipSyncView::soundLayerFor(m_document->scene(), layer()));
 }
 
-bool MainWindow::mapLipSyncFor(int sound)
+bool MainWindow::mapLipSyncFor(int sound, SoundEditor* editor)
 {
     Scene const& scene = m_document->scene();
+    if (sound < 0 || sound >= scene.layers.size() || scene.layers[sound].kind != Layer::Sound || scene.layers[sound].lipsync.isEmpty()) {
+        statusBar()->showMessage(tr("There is no lip-sync to map yet: use Auto Lip-Sync Detection on a sound layer first."), 8000);
+        return false;
+    }
     // The layers that have drawings to be mouths.
     QVector<int> layers;
     for (int l = int(scene.layers.size()) - 1; l >= 0; --l)
@@ -208,7 +217,15 @@ bool MainWindow::mapLipSyncFor(int sound)
         statusBar()->showMessage(tr("Draw the mouths first: a drawing layer with one drawing for each shape."), 8000);
         return false;
     }
+    QPointer<SoundEditor> const owner(editor);
+    bool bindingChanged = false;
+    QString const sourceCues = editor ? scene.layers[sound].lipsync : QString();
+    int const sourceStart = scene.layers[sound].soundStart;
+    int const frameCount = scene.frameCount();
+    QVector<quint64> shownDrawings;
     QDialog dialog(this);
+    if (editor)
+        connect(editor, &SoundEditor::bindingChanged, &dialog, [&] { bindingChanged = true; });
     dialog.setObjectName(QStringLiteral("MapLipSyncDialog"));
     dialog.setWindowTitle(tr("Map Lip-Sync: %1").arg(scene.layers[sound].name));
     QFormLayout* const form = new QFormLayout(&dialog);
@@ -239,6 +256,11 @@ bool MainWindow::mapLipSyncFor(int sound)
     auto fill = [&] {
         int const l = m_document->scene().layerIndex(target->currentData().toInt());
         int const count = l >= 0 ? int(m_document->scene().layers[l].drawings.size()) : 0;
+        if (editor) {
+            shownDrawings.clear();
+            for (int d = 0; d < count; ++d)
+                shownDrawings.push_back(m_document->scene().layers[l].drawings[d].editIdentity);
+        }
         for (int i = 0; i < choices.size(); ++i) {
             choices[i]->clear();
             choices[i]->addItem(tr("(leave as it is)"), -1);
@@ -264,7 +286,19 @@ bool MainWindow::mapLipSyncFor(int sound)
     QVector<int> drawingFor;
     for (QComboBox* const choice : std::as_const(choices))
         drawingFor.push_back(choice->currentData().toInt());
-    int const to = m_document->scene().layerIndex(target->currentData().toInt());
+    int const to = scene.layerIndex(target->currentData().toInt());
+    if (editor) {
+        sound = owner && !bindingChanged ? owner->layer() : -1;
+        bool const sameSound = sound >= 0 && scene.layers[sound].lipsync == sourceCues
+            && scene.layers[sound].soundStart == sourceStart && scene.frameCount() == frameCount;
+        bool const sameDrawings = to >= 0 && scene.layers[to].holdsDrawings()
+            && std::equal(scene.layers[to].drawings.cbegin(), scene.layers[to].drawings.cend(),
+                shownDrawings.cbegin(), shownDrawings.cend(), [](Drawing const& drawing, quint64 id) { return drawing.editIdentity == id; });
+        if (!sameSound || !sameDrawings) {
+            statusBar()->showMessage(tr("The sound or mouth drawings changed. Open Map again."), 8000);
+            return false;
+        }
+    }
     if (!m_document->mapLipSync(sound, to, drawingFor)) {
         statusBar()->showMessage(tr("No shape was given a drawing: nothing was mapped."), 6000);
         return false;
