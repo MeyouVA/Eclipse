@@ -29,9 +29,9 @@
 namespace {
 QColor const stagePaper(238, 238, 238);
 
-void dismissPositionHelp(ElidedLabel const& position)
+void dismissLabelHelp(QWidget const& label)
 {
-    if (!position.toolTip().isEmpty() && position.toolTip() == QToolTip::text())
+    if (!label.toolTip().isEmpty() && label.toolTip() == QToolTip::text())
         QToolTip::hideText();
 }
 }
@@ -72,7 +72,7 @@ BoardStage::BoardStage(BoardDocument* document, QWidget* parent)
     : QWidget(parent), m_board(document), m_scratch(new Document),
       m_canvas(new BoardCameraCanvas(m_scratch, this)), m_preview(new BoardPreview(this)), m_stack(new QStackedLayout),
       m_viewBar(new QToolBar(this)), m_zoomLabel(new QLabel(this)), m_viewLabel(new QLabel(this)),
-      m_viewMenu(new QToolButton(this)), m_layerLabel(new QLabel(this)),
+      m_title(new QLabel(tr("Stage View"), this)), m_viewMenu(new QToolButton(this)), m_layerLabel(new QLabel(this)),
       m_toolLabel(new QLabel(tr("Brush"), this)), m_editPosition(new ElidedLabel(this)),
       m_previewPosition(new ElidedLabel(this))
 {
@@ -81,10 +81,9 @@ BoardStage::BoardStage(BoardDocument* document, QWidget* parent)
     m_canvas->setObjectName(QStringLiteral("BoardStageCanvas"));
     m_canvas->setAcceptDrops(false);
     m_canvas->setBackdrop(stagePaper);
-    auto* title = new QLabel(tr("Stage View"), this);
-    title->setObjectName(QStringLiteral("BoardStageTitle"));
-    title->setAlignment(Qt::AlignCenter);
-    title->setFixedSize(120, 22);
+    m_title->setObjectName(QStringLiteral("BoardStageTitle"));
+    m_title->setAlignment(Qt::AlignCenter);
+    m_title->setFixedSize(120, 22);
     m_editPosition->setObjectName(QStringLiteral("BoardStageEditPosition"));
     m_editPosition->installEventFilter(this);
     m_previewPosition->setObjectName(QStringLiteral("BoardStagePreviewPosition"));
@@ -92,7 +91,7 @@ BoardStage::BoardStage(BoardDocument* document, QWidget* parent)
         position->setTextFormat(Qt::PlainText);
         position->setWidthMode(ElidedLabel::WidthMode::Readout);
         position->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
-        position->setFixedHeight(title->height());
+        position->setFixedHeight(m_title->height());
         position->setContentsMargins(0, 0, 8, 0);
     }
     m_previewPosition->hide();
@@ -108,7 +107,7 @@ BoardStage::BoardStage(BoardDocument* document, QWidget* parent)
     heading->addWidget(snapping);
     heading->addWidget(m_editPosition, 1);
     heading->addWidget(m_previewPosition, 1);
-    heading->addWidget(title);
+    heading->addWidget(m_title);
     heading->addWidget(m_viewMenu);
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(1, 1, 1, 1);
@@ -120,17 +119,13 @@ BoardStage::BoardStage(BoardDocument* document, QWidget* parent)
     layout->addWidget(m_viewBar);
     m_stack->addWidget(m_canvas);
     m_stack->addWidget(m_preview);
-    connect(m_stack, &QStackedLayout::currentChanged, title, [this, title](int index) {
+    connect(m_stack, &QStackedLayout::currentChanged, m_title, [this](int index) {
         bool const previewing = m_stack->widget(index) == m_preview;
         if (previewing)
-            dismissPositionHelp(*m_editPosition);
+            dismissLabelHelp(*m_editPosition);
         m_editPosition->setVisible(!previewing);
         m_previewPosition->setVisible(previewing);
-        title->setText(previewing ? tr("Stage Preview") : tr("Stage View"));
-        QString const help = previewing
-            ? tr("Preview is fitted to the Stage. Choose a drawing tool to return to editing.") : QString();
-        title->setToolTip(help);
-        title->setAccessibleDescription(help);
+        m_title->setText(previewing ? tr("Stage Preview") : tr("Stage View"));
         updateViewLabels();
         emit editViewAvailableChanged(editingViewShown());
     });
@@ -406,15 +401,51 @@ void BoardStage::focusCanvas(bool resumeText)
     m_canvas->setFocus(Qt::OtherFocusReason);
 }
 
+void BoardStage::updateViewHelp(QString const& help)
+{
+    if (m_title->toolTip() == help)
+        return;
+    dismissLabelHelp(*m_title);
+    for (auto* label : {m_title, m_zoomLabel}) {
+        label->setToolTip(help);
+        label->setAccessibleDescription(help);
+    }
+}
+
 void BoardStage::updateViewLabels()
 {
     if (m_stack->currentWidget() == m_preview) {
-        m_zoomLabel->setText(tr("Fitted"));
-        m_zoomLabel->setAccessibleName(tr("Stage Preview fitted to view"));
+        QString text, name, help;
+        switch (m_previewReason) {
+        case PreviewReason::Dissolve:
+            text = tr("Dissolve");
+            name = tr("Fitted dissolve preview");
+            help = tr("Advance past the dissolve or choose a drawing tool to return to editing.");
+            break;
+        case PreviewReason::Camera:
+            text = tr("Camera");
+            name = tr("Fitted Camera Preview");
+            help = tr("Turn off Preview Through Camera to return to editing.");
+            break;
+        case PreviewReason::Playback:
+            text = tr("Playing");
+            name = tr("Fitted playback");
+            help = tr("Stop playback to return to editing. Choosing Preview Through Camera stops playback and keeps Camera Preview open.");
+            break;
+        case PreviewReason::PlaybackWithCamera:
+            text = tr("Playing");
+            name = tr("Fitted playback with Camera Preview on");
+            help = tr("Stopping playback leaves Camera Preview open. Turn off Preview Through Camera to stop playback and return to editing.");
+            break;
+        }
+        m_zoomLabel->setText(text);
+        m_zoomLabel->setAccessibleName(name);
         m_viewLabel->clear();
+        updateViewHelp(help);
         return;
     }
 
+    updateViewHelp({});
     m_zoomLabel->setText(tr("%1%").arg(qRound(m_canvas->zoomPercent())));
     m_zoomLabel->setAccessibleName({});
     QStringList parts;
@@ -449,8 +480,12 @@ QWidget* BoardStage::createToolProperties(QWidget* parent)
     return panel;
 }
 
-void BoardStage::showPreview(QPair<int, int> panel, int frame, int projectFrame, QPair<int, int> previous, double mix)
+void BoardStage::showPreview(QPair<int, int> panel, int frame, int projectFrame, QPair<int, int> previous, double mix,
+    PreviewReason reason)
 {
+    bool const samePage = m_stack->currentWidget() == m_preview;
+    bool const reasonChanged = m_previewReason != reason;
+    m_previewReason = reason;
     auto const& project = m_board->project();
     m_preview->showFrame(project, panel, frame, previous, mix);
     QString const number = tr("Frame %1").arg(BoardFrameNumbers::display(project.startFrame, projectFrame));
@@ -467,7 +502,10 @@ void BoardStage::showPreview(QPair<int, int> panel, int frame, int projectFrame,
         QString const help = QStringLiteral("<qt>%1</qt>").arg(full.toHtmlEscaped());
         m_previewPosition->setFullText(full, help, number);
     }
-    m_stack->setCurrentWidget(m_preview);
+    if (!samePage)
+        m_stack->setCurrentWidget(m_preview);
+    else if (reasonChanged)
+        updateViewLabels();
 }
 
 void BoardStage::hidePreview()
@@ -509,7 +547,7 @@ void BoardStage::updateEditPosition()
     }
     if (shown != m_editPosition->fullText() || help != m_editPosition->accessibleDescription()) {
         if (help != m_editPosition->accessibleDescription())
-            dismissPositionHelp(*m_editPosition);
+            dismissLabelHelp(*m_editPosition);
         m_editPosition->setFullText(shown, help, shown == location ? number : shown);
         m_editPosition->setAccessibleName(location);
         m_editPosition->setAccessibleDescription(help);

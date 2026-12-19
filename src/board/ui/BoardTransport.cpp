@@ -81,12 +81,17 @@ void BoardWindow::showPlaybackFrame(int frame)
     int const dissolve = span->shot > 0 && span->panel == 0 ? std::min(span->length, shots[span->shot].dissolve) : 0;
     int const offset = frame - span->start;
     m_stage->setCameraFrame(offset, frame);
-    bool const throughCamera = m_cameraPreview || m_playback->playing();
+    bool const playing = m_playback->playing();
+    bool const throughCamera = m_cameraPreview || playing;
+    using Reason = BoardStage::PreviewReason;
+    Reason const reason = playing
+        ? (m_cameraPreview ? Reason::PlaybackWithCamera : Reason::Playback)
+        : (m_cameraPreview ? Reason::Camera : Reason::Dissolve);
     if (offset < dissolve && (throughCamera || !m_stage->cameraTool())) {
         auto const previous = qMakePair(span->shot - 1, int(shots[span->shot - 1].panels.size()) - 1);
-        m_stage->showPreview(address, offset, frame, previous, double(offset + 1) / dissolve);
+        m_stage->showPreview(address, offset, frame, previous, double(offset + 1) / dissolve, reason);
     } else if (throughCamera) {
-        m_stage->showPreview(address, offset, frame, {-1, -1}, 1.0);
+        m_stage->showPreview(address, offset, frame, {-1, -1}, 1.0, reason);
     } else {
         m_stage->hidePreview();
     }

@@ -44,7 +44,9 @@ public:
     void applyView(BoardView const& view);
     void focusCanvas(bool resumeText);
     BoardCameraCanvas* canvas() const { return m_canvas; }
-    void showPreview(QPair<int, int> panel, int frame, int projectFrame, QPair<int, int> previous, double mix);
+    enum class PreviewReason { Dissolve, Camera, Playback, PlaybackWithCamera };
+    void showPreview(QPair<int, int> panel, int frame, int projectFrame, QPair<int, int> previous, double mix,
+        PreviewReason reason);
     void hidePreview();
     void setCameraFrame(int frame, int projectFrame = -1);
     void showCameraGuide(bool show);
@@ -65,6 +67,7 @@ private:
     void captureArtwork();
     bool editingViewShown() const;
     void updateViewLabels();
+    void updateViewHelp(QString const& help);
     void updateEditPosition();
     BoardDocument* m_board;
     Document* m_scratch;
@@ -74,11 +77,13 @@ private:
     QToolBar* m_viewBar;
     QLabel* m_zoomLabel;
     QLabel* m_viewLabel;
+    QLabel* m_title;
     class QToolButton* m_viewMenu;
     QLabel* m_layerLabel;
     QLabel* m_toolLabel;
     ElidedLabel* m_editPosition;
     ElidedLabel* m_previewPosition;
+    PreviewReason m_previewReason = PreviewReason::Dissolve;
     int m_layer = -1;
     int m_frame = 0;
     int m_projectFrame = -1;
