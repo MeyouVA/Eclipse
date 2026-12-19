@@ -99,6 +99,7 @@ void BoardWindow::buildWorkspace()
     m_thumbnailDock->setObjectName(QStringLiteral("BoardThumbnailDock"));
     m_thumbnailDock->setAllowedAreas(Qt::AllDockWidgetAreas);
     m_thumbnails = new BoardThumbnails(&m_document, m_thumbnailDock);
+    m_thumbnails->setAccessibleName(m_thumbnailDock->windowTitle());
     m_thumbnailDock->setWidget(m_thumbnails);
     addDockWidget(Qt::BottomDockWidgetArea, m_thumbnailDock);
     setCorner(Qt::BottomRightCorner, Qt::BottomDockWidgetArea);
@@ -134,6 +135,7 @@ void BoardWindow::buildWorkspace()
         showOutlineContext(index, anchor);
     });
     m_outline->setObjectName(QStringLiteral("BoardPanelOutline"));
+    m_outline->setAccessibleName(tr("Storyboard List"));
     m_outline->setModel(m_thumbnails->model());
     m_outline->setSelectionModel(m_thumbnails->selectionModel());
     m_outline->setIconSize(QSize(46, 46));
