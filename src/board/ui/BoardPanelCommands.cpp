@@ -351,6 +351,14 @@ void BoardWindow::editArrangement(QString const& operation)
             return;
         }
     }
+    bool const duplicatingScene = operation == QLatin1String("duplicate-scene");
+    if (duplicatingScene && m_stage->canvas()->textEntryActive()) {
+        auto const [shot, panel] = m_selected;
+        if (m_document.panel(shot, panel) && m_document.canDuplicateShot(shot)) {
+            statusBar()->showMessage(tr("Use Go to Stage to finish or cancel the text before duplicating a scene."), 4000);
+            return;
+        }
+    }
     bool const addingPanel = operation == QLatin1String("new-panel");
     if (addingPanel && m_stage->canvas()->textEntryActive()) {
         auto const [shot, panel] = m_selected;
@@ -395,7 +403,7 @@ void BoardWindow::editArrangement(QString const& operation)
     if (addingScene) {
         if (m_document.addShot(QString::number(project.shots.size() + 1), frames, shot))
             selectPanel(shot + 1, 0);
-    } else if (operation == QLatin1String("duplicate-scene")) {
+    } else if (duplicatingScene) {
         if (m_document.duplicateShot(shot))
             selectPanel(shot + 1, panel);
     } else if (removingScene) {

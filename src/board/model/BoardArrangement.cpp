@@ -13,16 +13,22 @@ QString BoardDocument::uniqueShotName(QString const& base) const
     return name;
 }
 
-bool BoardDocument::duplicateShot(int shot)
+bool BoardDocument::canDuplicateShot(int shot) const
 {
     if (!hasPanel(shot, 0))
         return false;
-    BoardShot copy = m_project.shots[shot];
+    auto const& source = m_project.shots[shot];
     qint64 frames = 0;
-    for (auto const& panel : copy.panels)
+    for (auto const& panel : source.panels)
         frames += panel.length;
-    if (!canGrow(copy.panels.size(), frames))
+    return canGrow(source.panels.size(), frames);
+}
+
+bool BoardDocument::duplicateShot(int shot)
+{
+    if (!canDuplicateShot(shot))
         return false;
+    BoardShot copy = m_project.shots[shot];
     copy.name = uniqueShotName(copy.name);
     auto next = m_project;
     next.shots.insert(shot + 1, std::move(copy));

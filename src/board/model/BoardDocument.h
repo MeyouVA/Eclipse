@@ -102,6 +102,7 @@ public:
                            CaptionReplaceMode mode, QString* error);
     bool addCaptionField(QString const& field);
     bool removeCaptionField(QString const& field);
+    bool canDuplicateShot(int shot) const;
     bool duplicateShot(int shot);
     bool splitShot(int shot, int firstPanel);
     bool canDuplicatePanel(int shot, int panel) const;
