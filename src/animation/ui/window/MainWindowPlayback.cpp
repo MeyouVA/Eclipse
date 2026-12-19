@@ -300,7 +300,9 @@ void MainWindow::onActionLastFrame()
 void MainWindow::onActionGotoFrame()
 {
     bool ok = false;
-    int const target = QInputDialog::getInt(this, tr("Go to Frame"), tr("Frame:"), frame() + 1, 1, m_document->scene().frameCount(), 1, &ok);
+    int const lastFrame = m_document->scene().frameCount();
+    int const target = QInputDialog::getInt(this, tr("Go to Frame"), tr("Frame (1 to %1):").arg(lastFrame), frame() + 1,
+                                          1, lastFrame, 1, &ok);
     if (ok)
         m_timeline->goToFrame(target - 1);
 }
