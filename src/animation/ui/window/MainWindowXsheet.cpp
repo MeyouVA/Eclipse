@@ -38,6 +38,12 @@
 
 #include "animation/ui/window/MainWindowPrivate.h"
 
+#include <utility>
+
+namespace {
+constexpr int kColumnLayerId = Qt::UserRole + 1;
+}
+
 void MainWindow::createXsheetView()
 {
     m_xsheet = new Xsheet(m_document, this);
@@ -100,6 +106,20 @@ void MainWindow::createXsheetView()
     };
     connect(m_timeline, &Timeline::selectionChanged, this, followSelection);
     connect(m_timeline, &Timeline::currentCellChanged, this, followSelection);
+    connect(m_timeline, &Timeline::currentCellChanged, m_xsheetList, [this, previous = layer()](int current, int) mutable {
+        // Moving through frames alone must not take over deliberate browsing in the list.
+        if (std::exchange(previous, current) == current || m_xsheetList->isHidden())
+            return;
+        Scene const& scene = m_document->scene();
+        if (current < 0 || current >= scene.layers.size())
+            return;
+        // The list runs front to back. Check the identity as well as the row:
+        // a scene edit can change the current layer before the list is rebuilt.
+        auto* const row = m_xsheetList->item(int(scene.layers.size()) - 1 - current);
+        if (row && row->data(kColumnLayerId).toInt() == scene.layers[current].id
+            && (m_xsheetList->currentItem() != row || !row->isSelected()))
+            m_xsheetList->setCurrentItem(row);
+    });
     connect(m_xsheet, &Xsheet::cellPicked, this, [this] {
         m_xsheetMirroring = true;
         QTimer::singleShot(0, this, [this] { m_xsheetMirroring = false; });
@@ -164,15 +184,19 @@ void MainWindow::refreshXsheetList()
     QSignalBlocker const block(m_xsheetList);
     Scene const& scene = m_document->scene();
     m_xsheetList->clear();
+    QListWidgetItem* current = nullptr;
     for (int l = int(scene.layers.size()) - 1; l >= 0; --l) {
         Layer const& column = scene.layers[l];
         QListWidgetItem* const item = new QListWidgetItem(column.name, m_xsheetList);
         item->setData(Qt::UserRole, l);
+        item->setData(kColumnLayerId, column.id);
         item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsUserCheckable);
         item->setCheckState(column.columnHidden ? Qt::Unchecked : Qt::Checked);
         if (l == layer())
-            item->setSelected(true);
+            current = item;
     }
+    if (current)
+        m_xsheetList->setCurrentItem(current);
 }
 
 // ---- view ----
