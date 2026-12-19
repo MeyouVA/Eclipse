@@ -47,6 +47,12 @@ bool MainWindow::onActionSaveNewVersion()
 {
     if (m_path.isEmpty())
         return onActionSaveAs();
+    if (hasSceneTextEditor()) {
+        QMessageBox::information(this, tr("Unfinished Text"),
+                                 tr("The new version was not saved. Finish or cancel the active text in Camera or Drawing, "
+                                    "then try Save as New Version again. Return finishes editing; Escape cancels it."));
+        return false;
+    }
     return saveTo(nextVersionPath(m_path));
 }
 
