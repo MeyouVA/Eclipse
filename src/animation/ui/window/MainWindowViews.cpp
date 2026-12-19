@@ -1142,6 +1142,9 @@ void MainWindow::createTimelineView()
     m_fpsBox = new QComboBox(this);
     m_fpsBox->setObjectName(QStringLiteral("FPS"));
     m_fpsBox->setEditable(true);
+    QString const fpsName = tr("Scene frame rate (FPS)");
+    m_fpsBox->setAccessibleName(fpsName);
+    m_fpsBox->lineEdit()->setAccessibleName(fpsName);
     m_fpsBox->setInsertPolicy(QComboBox::NoInsert);
     for (char const* rate : {"12", "15", "23.976", "24", "25", "29.97", "30", "48", "50", "60"})
         m_fpsBox->addItem(QLatin1String(rate));
