@@ -245,7 +245,7 @@ void MainWindow::onShowRecent(QMenu* menu)
     menu->clear();
     QStringList const recent = settings().value(QStringLiteral("recentFiles")).toStringList();
     for (QString const& path : recent) {
-        QAction* const a = menu->addAction(QDir::toNativeSeparators(path));
+        QAction* const a = menu->addAction(QDir::toNativeSeparators(path).replace(QLatin1String("&"), QLatin1String("&&")));
         connect(a, &QAction::triggered, this, [this, path] {
             if (confirmDiscard())
                 openFile(path);
