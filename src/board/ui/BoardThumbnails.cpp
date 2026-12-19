@@ -18,10 +18,12 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPen>
+#include <QScrollBar>
 #include <QStyle>
 #include <QSignalBlocker>
 #include <QStyledItemDelegate>
 #include <QTextDocument>
+#include <QWheelEvent>
 #include <cmath>
 
 namespace {
@@ -281,6 +283,7 @@ BoardThumbnails::BoardThumbnails(BoardDocument* document, QWidget* parent)
 
 void BoardThumbnails::setVertical(bool vertical)
 {
+    m_pixelWheelGesture = false;
     vertical = vertical && !m_overview;
     setFlow(vertical ? QListView::TopToBottom : QListView::LeftToRight);
     bool const grid = m_overview;
@@ -302,6 +305,7 @@ void BoardThumbnails::setOverview(bool overview)
 
 void BoardThumbnails::rebuild()
 {
+    m_pixelWheelGesture = false;
     QSignalBlocker const block(selectionModel());
     m_panels->rebuild();
 }
@@ -319,9 +323,47 @@ void BoardThumbnails::selectPanel(int shot, int panel)
 
 void BoardThumbnails::refreshPanel(int shot, int panel) { m_panels->refresh(shot, panel); }
 
+bool BoardThumbnails::panPixelWheel(QWheelEvent* wheel)
+{
+    bool const strip = flow() == QListView::LeftToRight && !isWrapping();
+    auto* const rail = strip ? horizontalScrollBar() : verticalScrollBar();
+    auto const phase = wheel->phase();
+    auto const angle = wheel->angleDelta();
+    bool const phased = phase != Qt::NoScrollPhase;
+    if (wheel->modifiers() != Qt::NoModifier || wheel->buttons() != Qt::NoButton || state() == DraggingState
+        || rail->minimum() == rail->maximum() || (!phased && !angle.isNull())) {
+        m_pixelWheelGesture = false;
+        return false;
+    }
+    if (phase == Qt::ScrollBegin)
+        m_pixelWheelGesture = true;
+    bool const ownsGesture = !phased || m_pixelWheelGesture;
+    if (!phased || phase == Qt::ScrollEnd)
+        m_pixelWheelGesture = false;
+
+    auto const pixels = wheel->pixelDelta();
+    auto const axis = angle.isNull() ? pixels : angle;
+    auto const x = qAbs(qint64(axis.x()));
+    auto const y = qAbs(qint64(axis.y()));
+    // Match the native strip's vertical-only fallback and keep diagonal intent on one axis.
+    int const distance = x > y && strip ? pixels.x() : y > x && (!strip || x == 0) ? pixels.y() : 0;
+    if (!distance)
+        return false;
+    if (ownsGesture) {
+        qint64 const target = qint64(rail->value()) - distance;
+        rail->setValue(int(std::clamp(target, qint64(rail->minimum()), qint64(rail->maximum()))));
+    }
+    wheel->accept();
+    return true;
+}
+
 bool BoardThumbnails::viewportEvent(QEvent* event)
 {
     auto const type = event->type();
+    if (type == QEvent::Wheel && panPixelWheel(static_cast<QWheelEvent*>(event)))
+        return true;
+    if (type == QEvent::Leave || type == QEvent::Hide || type == QEvent::Move || type == QEvent::MouseButtonPress)
+        m_pixelWheelGesture = false;
     if (type == QEvent::MouseButtonPress || type == QEvent::MouseButtonDblClick || type == QEvent::MouseButtonRelease) {
         auto* const mouse = static_cast<QMouseEvent*>(event);
         if (mouse->button() == Qt::RightButton) {

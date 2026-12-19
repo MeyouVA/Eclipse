@@ -5,6 +5,7 @@
 
 class BoardDocument;
 class BoardThumbnailModel;
+class QWheelEvent;
 
 class BoardThumbnails : public QListView {
     Q_OBJECT
@@ -33,9 +34,11 @@ protected:
     void dropEvent(QDropEvent* event) override;
 
 private:
+    bool panPixelWheel(QWheelEvent* event);
     void requestContext(QModelIndex const& index, QPoint const& anchor);
     void requestKeyboardContext();
     bool acceptsDrag(QDropEvent const* event) const;
     BoardThumbnailModel* m_panels;
     bool m_overview = false;
+    bool m_pixelWheelGesture = false;
 };
