@@ -1,5 +1,6 @@
 #include "board/ui/BoardWindow.h"
 #include "board/model/BoardProjectJson.h"
+#include "board/ui/BoardFrameNumbers.h"
 #include "board/ui/BoardLibrary.h"
 #include "board/ui/BoardPlayback.h"
 #include "board/ui/BoardTimeline.h"
@@ -70,7 +71,7 @@ void BoardWindow::exportBoardFrame()
     dialog.setAcceptMode(QFileDialog::AcceptSave);
     dialog.setOption(QFileDialog::HideNameFilterDetails);
     dialog.setDefaultSuffix(QStringLiteral("png"));
-    dialog.selectFile(tr("%1 - %2.png").arg(project.name).arg(frame + 1));
+    dialog.selectFile(tr("%1 - %2.png").arg(project.name).arg(BoardFrameNumbers::display(project.startFrame, frame)));
     if (dialog.exec() != QDialog::Accepted)
         return;
 
