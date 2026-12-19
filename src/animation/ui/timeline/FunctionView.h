@@ -55,6 +55,8 @@ public:
     QVector<int> layersDrawn() const;
     // Where a value's points are: the layer itself, or the bezier or ease column it is linked to (-1 - its place, pos x).
     QPair<int, int> sourceOf(int layer, int value) const;
+    // Whether a valid layer's value is driven rather than an editable curve of its own.
+    bool driven(int layer, int value) const;
     static QColor colourOf(Timeline::Parameter which);
     // Change Function Color: a colour of the user's for a value's curves (an invalid colour: its own again); kept in the settings.
     static void setUserColour(Timeline::Parameter which, QColor const& colour);
@@ -147,7 +149,6 @@ private:
     Layer const& layerOf(int layer) const;
     Layer const& sourceLayer(int layer) const;     // (without the drag)
     void makePreview();
-    bool driven(int layer, int value) const;
     // The point under the pointer, or the handle (of a point selected): false for none.
     bool pointUnder(QPointF pos, FunctionPoint& p) const;
     bool handleUnder(QPointF pos, FunctionPoint& p, bool& out) const;

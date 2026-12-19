@@ -340,13 +340,19 @@ void FunctionView::loadColumn(int id)
 void FunctionView::sendToFunctionView(int layer, int value)
 {
     Scene const& scene = m_document->scene();
-    if (layer < 0 || layer >= scene.layers.size())
+    if (layer < 0 || layer >= scene.layers.size() || value < 0 || value >= Timeline::ParameterCount)
         return;
-    if (int const id = scene.layers[layer].linkOf(value))
+    Layer const& owner = scene.layers[layer];
+    auto const which = Timeline::Parameter(value);
+    if (int const id = owner.linkOf(value)) {
         loadColumn(id);
-    if (value < 0 || value >= Timeline::ParameterCount)
-        return;
-    m_graph->setShown(Timeline::Parameter(value), true);
+    } else if (!m_autoLoad && !m_loaded.contains(owner.id) && Timeline::parameterFor(owner.kind, which)
+               && !m_graph->driven(layer, value) && !owner.keysOf(value).isEmpty()) {
+        // An explicit send adds the requested local curve's layer without replacing the pinned list.
+        m_loaded.push_back(owner.id);
+        loadIntoGraph();
+    }
+    m_graph->setShown(which, true);
     m_list->setProperty("signature", QString());
     rebuildList();
     syncKinds();
