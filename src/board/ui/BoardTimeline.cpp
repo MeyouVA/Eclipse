@@ -120,9 +120,14 @@ void BoardTimeline::revealCurrentFrame()
 void BoardTimeline::zoom(int direction)
 {
     hideTrackToolTip();
+    int const gutter = rulerGutter();
+    double const priorX = xAt(m_frame, gutter);
+    // Keep an explicitly panned visible region instead of jumping back to an offscreen playhead.
+    bool const follow = !viewport()->isVisible() || viewport()->visibleRegion().isEmpty()
+        || (priorX >= gutter && priorX < viewport()->width());
     m_scale = std::clamp(m_scale * (direction > 0 ? 1.5 : 1.0 / 1.5), 0.1, 30.0);
     updateScrollBar();
-    setFrame(m_frame, true);
+    setFrame(m_frame, follow);
     updateResizeCursor(m_resizeHover);
 }
 
