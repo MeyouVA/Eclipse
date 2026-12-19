@@ -4,6 +4,7 @@
 #include <functional>
 
 class QAction;
+class QContextMenuEvent;
 class QDockWidget;
 class QLabel;
 class QMenu;
@@ -27,6 +28,7 @@ signals:
     void keyboardDocked();
 
 protected:
+    void contextMenuEvent(QContextMenuEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
 
 private:

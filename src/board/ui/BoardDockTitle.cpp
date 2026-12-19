@@ -1,5 +1,6 @@
 #include "board/ui/BoardDockTitle.h"
 
+#include <QContextMenuEvent>
 #include <QDockWidget>
 #include <QHBoxLayout>
 #include <QKeyEvent>
@@ -93,6 +94,20 @@ void BoardDockTitle::rebuildMenu()
             emit keyboardDocked();
     });
     connect(close, &QAction::triggered, m_dock, &QDockWidget::close);
+}
+
+void BoardDockTitle::contextMenuEvent(QContextMenuEvent* event)
+{
+    if (m_dock->isFloating() && event->reason() == QContextMenuEvent::Mouse && rect().contains(event->pos())) {
+        auto* const part = childAt(event->pos());
+        if (!part || part == m_label) {
+            event->accept();
+            if (!m_menu->isVisible())
+                m_menu->popup(event->globalPos());
+            return;
+        }
+    }
+    QWidget::contextMenuEvent(event);
 }
 
 void BoardDockTitle::mouseDoubleClickEvent(QMouseEvent* event)
