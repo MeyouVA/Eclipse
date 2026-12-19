@@ -30,6 +30,12 @@ namespace {
 
 constexpr int kThumbnailLimit = 400;
 constexpr int kThumbnail = 28;
+constexpr int kLayerLockedFlagRole = Qt::UserRole + 32;
+
+QString drawingLayerLockHelp()
+{
+    return ObjectsPanel::tr("The drawing layer is locked. Unlock the layer to change its objects.");
+}
 
 struct DrawingOwner {
     quint64 drawing = 0;
@@ -56,13 +62,16 @@ public:
         initStyleOption(&item, index);
         item.features &= ~QStyleOptionViewItem::HasCheckIndicator;
         item.widget->style()->drawControl(QStyle::CE_ItemViewItem, &item, painter, item.widget);
-        if (!(index.flags() & Qt::ItemIsUserCheckable))
+        bool const editable = index.flags().testFlag(Qt::ItemIsUserCheckable);
+        if (!editable && !index.data(kLayerLockedFlagRole).toBool())
             return;
         int const state = index.data(Qt::CheckStateRole).toInt();
         QRect const box(item.rect.center() - QPoint(6, 6), QSize(14, 14));
         painter->save();
         if (state == Qt::PartiallyChecked)
             painter->setOpacity(0.55);
+        if (!editable)
+            painter->setOpacity(painter->opacity() * 0.7);
         (state == Qt::Unchecked ? m_off : m_on).paint(painter, box, Qt::AlignCenter, state == Qt::Unchecked ? QIcon::Disabled : QIcon::Normal);
         painter->restore();
     }
@@ -182,7 +191,6 @@ ObjectsPanel::ObjectsPanel(QWidget* parent) : QWidget(parent), m_list(new Object
     auto* list = static_cast<ObjectList*>(m_list);
     m_list->setObjectName(QStringLiteral("ObjectsList"));
     m_list->setAccessibleName(tr("Drawing objects"));
-    m_list->setAccessibleDescription(tr("Use the arrow keys to reach an eye or lock, then press Space to change it."));
     m_list->setColumnCount(3);
     m_list->setHeaderLabels({tr("Visible"), tr("Locked"), tr("Object")});
     m_list->setHeaderHidden(true);
@@ -361,7 +369,12 @@ void ObjectsPanel::describeFlags(QTreeWidgetItem* item) const
     item->setData(LockColumn, Qt::AccessibleTextRole,
                   (locked == Qt::Checked ? tr("%1: Locked") : locked == Qt::Unchecked ? tr("%1: Unlocked") : tr("%1: Partly locked")).arg(name));
     bool const editable = item->flags().testFlag(Qt::ItemIsUserCheckable);
-    QString const unavailable = tr("This drawing cannot be changed here.");
+    bool const layerLocked = !editable && m_canvas->document()->scene().layers[m_canvas->currentLayer()].locked;
+    if (layerLocked) {
+        item->setData(VisibleColumn, kLayerLockedFlagRole, true);
+        item->setData(LockColumn, kLayerLockedFlagRole, true);
+    }
+    QString const unavailable = layerLocked ? drawingLayerLockHelp() : tr("This drawing cannot be changed here.");
     QString const eyeTip = editable
         ? (visible == Qt::Checked ? tr("Click or press Space to hide this artwork.") : tr("Click or press Space to show this artwork."))
               + QLatin1Char(' ') + tr("Alt-click shows only this row.")
@@ -387,6 +400,10 @@ void ObjectsPanel::rebuild()
     QScopedValueRollback<bool> const syncing(m_syncing, true);
     auto* const list = static_cast<ObjectList*>(m_list);
     Drawing const* const d = drawing();
+    bool const layerLocked = d && m_canvas->document()->scene().layers[m_canvas->currentLayer()].locked;
+    QString const help = layerLocked ? drawingLayerLockHelp() : tr("Use the arrow keys to reach an eye or lock, then press Space to change it.");
+    if (m_list->accessibleDescription() != help)
+        m_list->setAccessibleDescription(help);
     DrawingOwner const owner = d ? ownerOf(*m_canvas, *d) : DrawingOwner{};
     bool const sameOwner = owner.drawing && list->owner == owner;
     int const scrolled = m_list->verticalScrollBar()->value();
