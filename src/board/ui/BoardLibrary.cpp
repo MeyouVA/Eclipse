@@ -6,6 +6,7 @@
 
 #include <QAbstractButton>
 #include <QApplication>
+#include <QContextMenuEvent>
 #include <QCursor>
 #include <QInputDialog>
 #include <QItemSelectionModel>
@@ -175,7 +176,18 @@ void BoardLibrary::dismissItemMenu()
 
 bool BoardLibrary::eventFilter(QObject* watched, QEvent* event)
 {
-    if (watched == m_list->viewport() && m_skipStaleContextRelease
+    if (watched != m_list->viewport())
+        return QWidget::eventFilter(watched, event);
+    if (event->type() == QEvent::ContextMenu) {
+        auto* const context = static_cast<QContextMenuEvent*>(event);
+        // A blank mouse hit names no asset, even if a different row is still selected.
+        if (context->reason() == QContextMenuEvent::Mouse && m_list->viewport()->rect().contains(context->pos())
+            && !m_list->itemAt(context->pos())) {
+            context->accept();
+            return true;
+        }
+    }
+    if (m_skipStaleContextRelease
         && (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonDblClick
             || event->type() == QEvent::MouseButtonRelease)
         && static_cast<QMouseEvent*>(event)->button() == Qt::RightButton) {
