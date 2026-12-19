@@ -343,6 +343,14 @@ void BoardWindow::editArrangement(QString const& operation)
         moveCurrentPanel(operation == QLatin1String("move-panel-earlier") ? -1 : 1);
         return;
     }
+    bool const addingPanel = operation == QLatin1String("new-panel");
+    if (addingPanel && m_stage->canvas()->textEntryActive()) {
+        auto const [shot, panel] = m_selected;
+        if (m_document.panel(shot, panel) && m_document.canAddPanel(shot, defaultPanelFrames(m_document.project().fps))) {
+            statusBar()->showMessage(tr("Use Go to Stage to finish or cancel the text before creating a panel."), 4000);
+            return;
+        }
+    }
     bool const duplicatingPanel = operation == QLatin1String("duplicate-panel");
     if (duplicatingPanel && m_stage->canvas()->textEntryActive()
         && m_document.canDuplicatePanel(m_selected.first, m_selected.second)) {
@@ -380,7 +388,7 @@ void BoardWindow::editArrangement(QString const& operation)
     } else if (operation == QLatin1String("split-scene")) {
         if (m_document.splitShot(shot, panel))
             selectPanel(shot + 1, 0);
-    } else if (operation == QLatin1String("new-panel")) {
+    } else if (addingPanel) {
         if (m_document.addPanel(shot, frames, panel))
             selectPanel(shot, panel + 1);
     } else if (duplicatingPanel) {

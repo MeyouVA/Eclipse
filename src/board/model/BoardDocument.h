@@ -68,6 +68,7 @@ public:
     void setView(BoardView const& view) { m_project.view = view; }
     bool addShot(QString const& name, int frames, int after = -1);
     bool removeShot(int shot);
+    bool canAddPanel(int shot, int frames) const;
     bool addPanel(int shot, int frames, int after = -1);
     bool removePanel(int shot, int panel);
     bool canSetPanelLength(int shot, int panel, int frames) const;

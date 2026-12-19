@@ -226,9 +226,14 @@ bool BoardDocument::removeShot(int shot)
     return true;
 }
 
+bool BoardDocument::canAddPanel(int shot, int frames) const
+{
+    return shot >= 0 && shot < m_project.shots.size() && appendPanelAllowed(frames);
+}
+
 bool BoardDocument::addPanel(int shot, int frames, int after)
 {
-    if (shot < 0 || shot >= m_project.shots.size() || !appendPanelAllowed(frames))
+    if (!canAddPanel(shot, frames))
         return false;
     auto next = m_project;
     auto& panels = next.shots[shot].panels;
