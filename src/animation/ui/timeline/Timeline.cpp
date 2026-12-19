@@ -409,6 +409,7 @@ void Timeline::applyCellWidth(int width, bool preserveViewedRegion, int pointerI
     width = std::clamp(width, 4, 30);
     if (width == m_cellWidth)
         return;
+    m_pixelWheelGesture = false;
     hideMarkerToolTip();
     auto* const rail = horizontalScrollBar();
     int const first = rail->value();
@@ -520,6 +521,7 @@ void Timeline::revealCurrentFrame()
 
 void Timeline::onDocumentChanged()
 {
+    m_pixelWheelGesture = false;
     hideMarkerToolTip();
     closeEntry(false);
     m_thumbnails.clear();

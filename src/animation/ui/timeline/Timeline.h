@@ -245,6 +245,7 @@ private:
     void paintHeaders(QPainter& p, TimelinePaintSpace const& space);
     // The pictures of the drawings along a track that shows thumbnails.
     void paintThumbnails(QPainter& p, TimelinePaintSpace const& space, int layer, int y, int rowHeight);
+    bool panPixelWheel(QWheelEvent* event);
     void onDocumentChanged();
     void updateScrollBars();
     void setCellWidthFromControls(int width) { applyCellWidth(width, true); }
@@ -329,6 +330,7 @@ private:
     bool m_dragging = false;   // the pointer has moved far enough to mean it
     Drop m_drop = DropNone;
     int m_dropLayer = -1;
+    bool m_pixelWheelGesture = false;
     QString m_markerToolTip;  // the transient text this Timeline last showed for a marker
     int m_dragMarker = -1;     // the scene marker being dragged along the ruler
     // A parameter's value dragged left or right in its box: whose, which, from where, and what it was.

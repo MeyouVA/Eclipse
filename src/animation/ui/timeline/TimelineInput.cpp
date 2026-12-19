@@ -46,9 +46,49 @@ void Timeline::hideMarkerToolTip()
     m_markerToolTip.clear();
 }
 
+bool Timeline::panPixelWheel(QWheelEvent* wheel)
+{
+    auto const phase = wheel->phase();
+    auto const angle = wheel->angleDelta();
+    bool const phased = phase != Qt::NoScrollPhase;
+    if (wheel->modifiers() != Qt::NoModifier || wheel->buttons() != Qt::NoButton || (!phased && !angle.isNull())) {
+        m_pixelWheelGesture = false;
+        return false;
+    }
+    if (phase == Qt::ScrollBegin)
+        m_pixelWheelGesture = true;
+    bool const ownsGesture = !phased || m_pixelWheelGesture;
+    if (!phased || phase == Qt::ScrollEnd)
+        m_pixelWheelGesture = false;
+
+    auto const pixels = wheel->pixelDelta();
+    auto const axis = angle.isNull() ? pixels : angle;
+    // As in the scroll area, a diagonal uses one axis, with vertical winning a tie.
+    bool const horizontal = qAbs(qint64(axis.x())) > qAbs(qint64(axis.y()));
+    int const distance = horizontal ? pixels.x() : pixels.y();
+    if (!distance)
+        return false;
+    auto* const rail = horizontal ? horizontalScrollBar() : verticalScrollBar();
+    if (rail->minimum() == rail->maximum())
+        return false;
+    if (ownsGesture) {
+        qint64 const target = qint64(rail->value()) - distance;
+        rail->setValue(int(std::clamp(target, qint64(rail->minimum()), qint64(rail->maximum()))));
+    }
+    // A late pixel packet cannot pan via its angle after the local gesture ended.
+    wheel->accept();
+    return true;
+}
+
 bool Timeline::viewportEvent(QEvent* event)
 {
-    if (event->type() != QEvent::ToolTip)
+    auto const type = event->type();
+    if (type == QEvent::Wheel && panPixelWheel(static_cast<QWheelEvent*>(event)))
+        return true;
+    if (type == QEvent::Leave || type == QEvent::Hide || type == QEvent::Move || type == QEvent::Resize
+        || type == QEvent::MouseButtonPress)
+        m_pixelWheelGesture = false;
+    if (type != QEvent::ToolTip)
         return QAbstractScrollArea::viewportEvent(event);
 
     auto const* const help = static_cast<QHelpEvent const*>(event);
