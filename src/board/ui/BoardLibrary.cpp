@@ -182,7 +182,8 @@ bool BoardLibrary::eventFilter(QObject* watched, QEvent* event)
         && QApplication::focusWidget() == m_list && !QApplication::activePopupWidget() && m_list->count() > 0) {
         auto const& key = *static_cast<QKeyEvent const*>(event);
         if ((key.modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier
-            && (key.key() == Qt::Key_Home || key.key() == Qt::Key_End)) {
+            && (key.key() == Qt::Key_Home || key.key() == Qt::Key_End
+                || key.key() == Qt::Key_PageUp || key.key() == Qt::Key_PageDown)) {
             // Let the list move to its visible result instead of seeking the project.
             event->accept();
             return true;
