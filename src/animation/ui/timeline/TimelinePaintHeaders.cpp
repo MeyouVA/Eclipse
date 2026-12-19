@@ -1,5 +1,6 @@
 // Eclipse - the Timeline painted: the ruler and the layer headers; a symbol's sound.
 #include "animation/ui/timeline/Timeline.h"
+#include "animation/ui/timeline/TimelineHeaderLayout.h"
 #include "animation/ui/timeline/TimelinePaintSpace.h"
 #include "animation/ui/timeline/TimelinePlaybackRange.h"
 #include "actions/theme/InterfaceColours.h"
@@ -140,6 +141,8 @@ void Timeline::paintHeaders(QPainter& p, TimelinePaintSpace const& space)
     int const header = headerWidth();
     int const values = parameterWidth();
     int const nameEnd = header - values;
+    timeline_header_layout::Layout const layout{w, kSwitchWidth, kSwitches};
+    int const nameStart = layout.nameStart();
     bool const compact = compactHeader();
     p.setFont(font());
     p.fillRect(0, 0, header, h, headerBg);
@@ -196,17 +199,16 @@ void Timeline::paintHeaders(QPainter& p, TimelinePaintSpace const& space)
             anySolo = anySolo || l.solo;
             anyOnion = anyOnion || l.onion;
         }
-        QRect const top(0, 0, kSwitchWidth, kRulerHeight);
-        eye(top.translated(3, 0), true);
-        soloMark(top.translated(3 + kSwitchWidth, 0), anySolo);
-        padlock(top.translated(3 + 2 * kSwitchWidth, 0), allLocked);
-        onionMark(top.translated(3 + 3 * kSwitchWidth, 0), anyOnion);
-        swatch(top.translated(3 + 4 * kSwitchWidth, 0), QColor(235, 235, 235));
+        eye(layout.switchRect(Enable, 0, kRulerHeight), true);
+        soloMark(layout.switchRect(Solo, 0, kRulerHeight), anySolo);
+        padlock(layout.switchRect(Lock, 0, kRulerHeight), allLocked);
+        onionMark(layout.switchRect(Onion, 0, kRulerHeight), anyOnion);
+        swatch(layout.switchRect(Colour, 0, kRulerHeight), QColor(235, 235, 235));
         p.setPen(dim);
         QFont label = font();
         label.setPointSizeF(std::max(6.5, label.pointSizeF() - 1.0));
         p.setFont(label);
-        int const layersX = kSwitches + 14;
+        int const layersX = nameStart + 14;
         QString const layers = tr("Layers");
         int const layersWidth = std::min(80, p.fontMetrics().horizontalAdvance(layers));
         int const valueCaption = std::max(nameEnd + 6, headerButtonRect(AddPeg).right() + 6);
@@ -223,7 +225,7 @@ void Timeline::paintHeaders(QPainter& p, TimelinePaintSpace const& space)
         bool const showLayers = !compact || afterLayers + badgeFont.horizontalAdvance(number) + badgePadding <= badgeRight;
         if (showLayers)
             p.drawText(QRect(layersX, 0, 80, kRulerHeight), Qt::AlignVCenter | Qt::AlignLeft, layers);
-        int const badgeLeft = showLayers ? afterLayers : kSwitches + 4;
+        int const badgeLeft = showLayers ? afterLayers : nameStart + 4;
         p.setFont(numberFont);
         QString current = tr("Frame %1").arg(number);
         if (badgeFont.horizontalAdvance(current) + badgePadding > badgeRight - badgeLeft)
@@ -270,7 +272,7 @@ void Timeline::paintHeaders(QPainter& p, TimelinePaintSpace const& space)
             p.fillRect(0, y, header, kRowHeight, QColor(60, 60, 60));
             p.setPen(dim);
             // Parameter rows have no layer switches; use that spare room to keep their labels readable.
-            int const nameLeft = indentOf(layerIndex) + (compact ? kSwitches / 2 + 5 : kSwitches + 40);
+            int const nameLeft = indentOf(layerIndex) + (compact ? nameStart - kSwitches / 2 + 5 : nameStart + 40);
             int const labelWidth = nameEnd - nameLeft - 4;
             QString const name = rowName(layerIndex, which);
             p.drawText(QRect(nameLeft, y, labelWidth, kRowHeight), Qt::AlignVCenter | Qt::AlignLeft,
@@ -310,7 +312,7 @@ void Timeline::paintHeaders(QPainter& p, TimelinePaintSpace const& space)
         swatch(switchRect(layerIndex, Colour), layer.trackColor.isValid() ? layer.trackColor : QColor(120, 120, 120));
 
         int const indent = indentOf(layerIndex);
-        int textX = kSwitches + indent;
+        int textX = nameStart + indent;
         if (scene.hasChildren(layerIndex)) {
             QPointF const c(textX + 5.5, y + kRowHeight / 2.0);
             p.setPen(Qt::NoPen);
@@ -449,7 +451,7 @@ void Timeline::paintHeaders(QPainter& p, TimelinePaintSpace const& space)
         if (m_drop == DropOnto) {
             p.setPen(QPen(mark, 2));
             p.setBrush(Qt::NoBrush);
-            p.drawRect(kSwitches, y + 1, nameEnd - kSwitches - 3, rh - 3);
+            p.drawRect(nameStart, y + 1, nameEnd - nameStart - 3, rh - 3);
         } else {
             int const edge = m_drop == DropAbove ? y : y + rh - 1;
             p.fillRect(0, edge - 1, header, 3, mark);

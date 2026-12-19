@@ -1,5 +1,6 @@
 // Eclipse - the Timeline: its rows, where things are in it, and following the scene.
 #include "animation/ui/timeline/Timeline.h"
+#include "animation/ui/timeline/TimelineHeaderLayout.h"
 
 #include <QEvent>
 #include <QLabel>
@@ -304,11 +305,7 @@ int Timeline::rowAt(int y) const
 
 int Timeline::headerWidthForViewport(int viewportWidth)
 {
-    // Leave room for frames before spending width on the header's names and values. At the floor,
-    // keep the layer switches, editable values and row controls instead of squeezing their hit areas.
-    constexpr int rulerRoom = 88;
-    constexpr int minimumHeaderWidth = 210;
-    return std::clamp(viewportWidth - rulerRoom, minimumHeaderWidth, kWideHeaderWidth);
+    return timeline_header_layout::Layout{viewportWidth, kSwitchWidth, kSwitches}.headerWidth(kWideHeaderWidth);
 }
 
 int Timeline::headerWidth() const
@@ -341,7 +338,8 @@ QRect Timeline::switchRect(int layer, Switch which) const
     int const row = rowOfLayer(layer);
     if (row < 0)
         return QRect();
-    return QRect(3 + int(which) * kSwitchWidth, kRulerHeight + rowTop(row) - verticalScrollBar()->value(), kSwitchWidth, kRowHeight);
+    timeline_header_layout::Layout const layout{viewport()->width(), kSwitchWidth, kSwitches};
+    return layout.switchRect(int(which), kRulerHeight + rowTop(row) - verticalScrollBar()->value(), kRowHeight);
 }
 
 QRect Timeline::foldRect(int layer) const
@@ -351,7 +349,8 @@ QRect Timeline::foldRect(int layer) const
     if (row < 0 || !scene.hasChildren(layer))
         return QRect();
     int const indent = indentOf(layer);
-    return QRect(kSwitches + indent, kRulerHeight + rowTop(row) - verticalScrollBar()->value(), 12, kRowHeight);
+    timeline_header_layout::Layout const layout{viewport()->width(), kSwitchWidth, kSwitches};
+    return QRect(layout.nameStart() + indent, kRulerHeight + rowTop(row) - verticalScrollBar()->value(), 12, kRowHeight);
 }
 
 QRect Timeline::nameRect(int layer) const
@@ -359,7 +358,9 @@ QRect Timeline::nameRect(int layer) const
     int const row = rowOfLayer(layer);
     if (row < 0)
         return QRect();
-    return QRect(kSwitches, kRulerHeight + rowTop(row) - verticalScrollBar()->value(), parameterStart() - kSwitches, kRowHeight);
+    timeline_header_layout::Layout const layout{viewport()->width(), kSwitchWidth, kSwitches};
+    int const start = layout.nameStart();
+    return QRect(start, kRulerHeight + rowTop(row) - verticalScrollBar()->value(), parameterStart() - start, kRowHeight);
 }
 
 QRect Timeline::syncMarkRect(int layer) const
@@ -376,7 +377,8 @@ QRect Timeline::headerButtonRect(HeaderButton which) const
 {
     constexpr int buttons = 56;
     // The buttons share the top row with, not over, the parameter column when names contract.
-    int const right = std::max(kSwitches + buttons, std::min(viewport()->width(),
+    timeline_header_layout::Layout const layout{viewport()->width(), kSwitchWidth, kSwitches};
+    int const right = std::max(layout.nameStart() + buttons, std::min(viewport()->width(),
         std::max(parameterStart(), std::min(headerWidth(), 222))));
     return QRect(right - buttons + int(which) * 18, 3, 16, 16);
 }
@@ -610,7 +612,8 @@ void Timeline::setReduceIndentation(bool on)
 int Timeline::indentOf(int layer) const
 {
     // Nested layers still show their hierarchy without spending the entire compact name on indent.
-    int const room = parameterStart() - kSwitches - 28 - 22 - 24;
+    timeline_header_layout::Layout const layout{viewport()->width(), kSwitchWidth, kSwitches};
+    int const room = parameterStart() - layout.nameStart() - 28 - 22 - 24;
     int const step = std::min(m_reduceIndent ? 4 : 10, std::max(1, room / 6));
     return std::min(m_document->scene().depth(layer), 6) * step;
 }

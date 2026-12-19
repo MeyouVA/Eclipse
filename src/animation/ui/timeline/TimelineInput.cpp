@@ -1,5 +1,6 @@
 // Eclipse - the Timeline: the mouse - switches, picking, dragging cells and markers, dropping templates.
 #include "animation/ui/timeline/Timeline.h"
+#include "animation/ui/timeline/TimelineHeaderLayout.h"
 #include "animation/ui/timeline/TimelinePlaybackRange.h"
 
 #include <QContextMenuEvent>
@@ -165,8 +166,9 @@ bool Timeline::viewportEvent(QEvent* event)
         return true;
     }
     // These four switches affect the whole scene, not the layer below them.
-    if (pos.y() >= 0 && pos.y() < kRulerHeight && pos.x() >= 3 && pos.x() < 3 + int(Colour) * kSwitchWidth) {
-        int const column = (pos.x() - 3) / kSwitchWidth;
+    timeline_header_layout::Layout const layout{viewport()->width(), kSwitchWidth, kSwitches};
+    if (pos.y() >= 0 && pos.y() < kRulerHeight) {
+        int const column = layout.switchAt(pos.x());
         QString label;
         if (column == Enable)
             label = tr("Enable All Layers");
@@ -177,7 +179,7 @@ bool Timeline::viewportEvent(QEvent* event)
         else if (column == Onion)
             label = tr("Turn Off Onion Skin on All Layers");
         if (!label.isEmpty()) {
-            QRect const target(3 + column * kSwitchWidth, 0, kSwitchWidth, kRulerHeight);
+            QRect const target = layout.switchRect(column, 0, kRulerHeight);
             QToolTip::showText(help->globalPos(), label, viewport(), target);
             return true;
         }
@@ -206,7 +208,7 @@ bool Timeline::viewportEvent(QEvent* event)
                 label = tr("%1: %2").arg(rowName(layer, param), value);
             } else if (parameterToggleRect(layer).contains(pos)) {
                 label = parametersShown(layer) ? tr("Hide Parameters") : tr("Show Parameters");
-            } else if (pos.x() >= kSwitches) {
+            } else if (pos.x() >= layout.nameStart()) {
                 label = item.name;
                 if (pos.x() >= parameterStart() && item.holdsDrawings()) {
                     int const drawing = item.drawingAt(m_frame);
@@ -238,7 +240,8 @@ bool Timeline::pressSwitch(QPoint pos)
     Scene const& scene = m_document->scene();
     if (pos.x() >= headerWidth())
         return false;
-    int const column = pos.x() < 3 + 5 * kSwitchWidth ? (pos.x() - 3) / kSwitchWidth : -1;
+    timeline_header_layout::Layout const layout{viewport()->width(), kSwitchWidth, kSwitches};
+    int const column = pos.x() >= 0 && pos.x() < layout.switchInset ? Enable : layout.switchAt(pos.x());
     if (pos.y() < kRulerHeight) {
         // The row over the layers: every layer at once.
         if (column == Enable) {
@@ -425,6 +428,7 @@ void Timeline::dropLayer(int layer, int target, bool below)
 void Timeline::mousePressEvent(QMouseEvent* event)
 {
     int const header = headerWidth();
+    timeline_header_layout::Layout const layout{viewport()->width(), kSwitchWidth, kSwitches};
     QPoint const pos = event->pos();
     if (event->button() == Qt::LeftButton) {
         if (pos.x() >= header && sceneEndRect().contains(pos) && !m_rulerLocked) {
@@ -474,7 +478,7 @@ void Timeline::mousePressEvent(QMouseEvent* event)
         if ((event->modifiers() & Qt::AltModifier) && !inBlock && beginExposureDrag(pos))
             return;
         bool const shift = event->modifiers() & Qt::ShiftModifier;
-        if (pos.x() >= kSwitches && pos.x() < header && row >= 0) {
+        if (pos.x() >= layout.nameStart() && pos.x() < header && row >= 0) {
             if (event->modifiers() & Qt::ControlModifier) {
                 toggleLayer(m_rows[row]);
                 return;
@@ -516,7 +520,7 @@ void Timeline::mousePressEvent(QMouseEvent* event)
         pick(pos, true);
     } else if (event->button() == Qt::RightButton && pos.x() >= header && pos.y() < kRulerHeight) {
         setCurrentCell(m_layer, frameAt(pos.x()));     // the ruler: its menu is for the frame clicked
-    } else if (event->button() == Qt::RightButton && pos.x() >= kSwitches) {
+    } else if (event->button() == Qt::RightButton && pos.x() >= layout.nameStart()) {
         // The menu acts on the block when the pointer is in it; else on the cell under the pointer.
         int const row = rowAt(pos.y());
         int const frame = frameAt(pos.x());
