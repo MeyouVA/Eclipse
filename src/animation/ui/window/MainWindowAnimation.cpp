@@ -6,6 +6,7 @@
 #include <QFormLayout>
 #include <QComboBox>
 #include <QLabel>
+#include <QMessageBox>
 #include <QPushButton>
 #include "animation/ui/window/MainWindow.h"
 
@@ -141,14 +142,45 @@ void MainWindow::onActionTopLight()
         m_canvas->setOnionOpacity(percent);
 }
 
+namespace {
+void stepSubstitutionKeepingText(MainWindow& window, Canvas const& camera, int layer, int frame, int direction)
+{
+    Document& document = *camera.document();
+    auto const editingCell = [&](Canvas const* view) {
+        return view && view->document() == &document && view->textEntryActive()
+               && view->currentLayer() == layer && view->currentFrame() == frame;
+    };
+    // Substitution can give this cell a different drawing without moving the playhead.
+    if (editingCell(&camera) || editingCell(window.drawingWindowView())) {
+        Scene const& scene = document.scene();
+        if (layer >= 0 && layer < scene.layers.size() && frame >= 0 && frame < scene.frameCount()) {
+            Layer const& track = scene.layers[layer];
+            int const count = int(track.drawings.size());
+            int const shown = track.drawingAt(frame);
+            int const step = shown + direction;
+            // A non-cycling endpoint, or one already-exposed drawing, is a no-op.
+            bool const wouldChange = count > 0 && (shown == Layer::kNoDrawing
+                || (count > 1 && (document.substitutionCycles() || (step >= 0 && step < count))));
+            if (wouldChange) {
+                QMessageBox::information(&window, MainWindow::tr("Unfinished Text"),
+                                         MainWindow::tr("The drawing was not changed. Finish or cancel the active text in Camera or Drawing, "
+                                                        "then substitute the drawing again. Return finishes editing; Escape cancels it."));
+                return;
+            }
+        }
+    }
+    document.stepSubstitution(layer, frame, direction);
+}
+}
+
 void MainWindow::onActionSubstitutePrevious()
 {
-    m_document->stepSubstitution(layer(), frame(), -1);
+    stepSubstitutionKeepingText(*this, *m_canvas, layer(), frame(), -1);
 }
 
 void MainWindow::onActionSubstituteNext()
 {
-    m_document->stepSubstitution(layer(), frame(), +1);
+    stepSubstitutionKeepingText(*this, *m_canvas, layer(), frame(), +1);
 }
 
 void MainWindow::onActionSubstituteSameSet(QString const& direction)
