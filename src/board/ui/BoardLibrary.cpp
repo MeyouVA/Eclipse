@@ -4,6 +4,7 @@
 #include "actions/manager/ActionManager.h"
 #include "actions/theme/Theme.h"
 
+#include <QAbstractButton>
 #include <QApplication>
 #include <QCursor>
 #include <QInputDialog>
@@ -65,8 +66,16 @@ BoardLibrary::BoardLibrary(BoardDocument* document, QWidget* parent)
     m_list->setTextElideMode(Qt::ElideMiddle);
     m_filter->setObjectName(QStringLiteral("BoardLibraryFilter"));
     m_filter->setAccessibleName(tr("Filter library items by name"));
+    m_filter->setAccessibleDescription(tr("Clear the text to remove the filter."));
     m_filter->setPlaceholderText(tr("Filter by name"));
     m_filter->setClearButtonEnabled(true);
+    // Qt leaves its built-in clear button unnamed. This field has no other inline buttons.
+    auto const inlineButtons = m_filter->findChildren<QAbstractButton*>(QString(), Qt::FindDirectChildrenOnly);
+    if (inlineButtons.size() == 1) {
+        QString const clearName = tr("Clear Library filter");
+        inlineButtons.constFirst()->setAccessibleName(clearName);
+        inlineButtons.constFirst()->setToolTip(clearName);
+    }
     m_preview->setAlignment(Qt::AlignCenter);
     m_preview->setMinimumHeight(114);
     m_preview->setWordWrap(true);
