@@ -125,7 +125,7 @@
    <item id="BoardCameraPrevious" text="Previous Camera Key" shortcut="shortcut.BoardCameraPrevious" responder="window" slot="editCamera(QString)" itemParameter="previous"/>
    <item id="BoardCameraNext" text="Next Camera Key" shortcut="shortcut.BoardCameraNext" responder="window" slot="editCamera(QString)" itemParameter="next"/>
   </menu>
-  <menu id="Sound" text="&amp;Sound">
+  <menu id="Sound" text="S&amp;ound">
    <item id="BoardSoundImport" icon="timeline/addsound" text="Import Sound..." shortcut="shortcut.BoardSoundImport" responder="window" slot="editSound(QString)" itemParameter="import"/>
    <item id="BoardSoundRelink" text="Relink Sound..." shortcut="shortcut.BoardSoundRelink" responder="window" slot="editSound(QString)" itemParameter="relink"/>
    <item id="BoardSoundPosition" text="Sound Start Frame..." shortcut="shortcut.BoardSoundPosition" responder="window" slot="editSound(QString)" itemParameter="position"/>
