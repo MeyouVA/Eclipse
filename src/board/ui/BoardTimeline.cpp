@@ -3,6 +3,7 @@
 #include "board/model/BoardProject.h"
 
 #include <QCursor>
+#include <QGuiApplication>
 #include <QHelpEvent>
 #include <QKeyEvent>
 #include <QMouseEvent>
@@ -32,7 +33,7 @@ BoardTimeline::BoardTimeline(QWidget* parent) : QAbstractScrollArea(parent)
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
     setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     connect(horizontalScrollBar(), &QScrollBar::valueChanged, this, [this] {
-        hidePanelToolTip();
+        hideTrackToolTip();
         updateResizeCursor(m_resizeHover);
         viewport()->update();
     });
@@ -49,7 +50,7 @@ void BoardTimeline::setOverviewRail(bool compact)
 
 void BoardTimeline::setProject(BoardProject const& project)
 {
-    hidePanelToolTip();
+    hideTrackToolTip();
     if (m_resizing.first >= 0) {
         m_resizing = {-1, -1};
         m_resizeHover = {-1, -1};
@@ -118,7 +119,7 @@ void BoardTimeline::revealCurrentFrame()
 
 void BoardTimeline::zoom(int direction)
 {
-    hidePanelToolTip();
+    hideTrackToolTip();
     m_scale = std::clamp(m_scale * (direction > 0 ? 1.5 : 1.0 / 1.5), 0.1, 30.0);
     updateScrollBar();
     setFrame(m_frame, true);
@@ -163,7 +164,7 @@ void BoardTimeline::updateScrollBar()
 
 void BoardTimeline::resizeEvent(QResizeEvent* event)
 {
-    hidePanelToolTip();
+    hideTrackToolTip();
     int const oldWidth = event->oldSize().width();
     int const newWidth = event->size().width();
     int const gutter = rulerGutter();
@@ -179,11 +180,44 @@ void BoardTimeline::resizeEvent(QResizeEvent* event)
     updateResizeCursor(m_resizeHover);
 }
 
-void BoardTimeline::hidePanelToolTip()
+std::optional<QRectF> BoardTimeline::soundClipRect(int gutter) const
 {
-    if (!m_panelToolTip.isEmpty() && QToolTip::text() == m_panelToolTip)
+    if (m_sound.asset.isEmpty())
+        return std::nullopt;
+    double const left = std::max(double(gutter), xAt(m_sound.start, gutter));
+    qint64 const end = std::min(qint64(m_length), qint64(m_sound.start) + m_sound.length);
+    double const right = std::min(double(viewport()->width()), xAt(end, gutter));
+    if (right <= left)
+        return std::nullopt;
+    return QRectF(left, rulerHeight + panelHeight + 3, right - left - 1, audioHeight - 6);
+}
+
+QString BoardTimeline::soundClipToolTip() const
+{
+    qint64 const end = std::min(qint64(m_length), qint64(m_sound.start) + m_sound.length);
+    qint64 const displayedStart = BoardFrameNumbers::display(m_startFrame, m_sound.start);
+    qint64 const visibleLength = end - m_sound.start;
+    QStringList lines{
+        m_sound.muted ? tr("Project soundtrack: %1 (muted)").arg(m_sound.name) : tr("Project soundtrack: %1").arg(m_sound.name),
+        visibleLength == 1 ? tr("Project frame %1 (1 frame)").arg(displayedStart)
+            : tr("Project frames %1\u2013%2 (%3 frames)").arg(displayedStart)
+                .arg(BoardFrameNumbers::display(m_startFrame, end - 1)).arg(visibleLength)
+    };
+    if (visibleLength < m_sound.length)
+        lines.append(tr("Soundtrack duration: %1 frames (extends beyond the project)").arg(m_sound.length));
+    if (m_sound.sourceOffset > 0)
+        lines.append(m_sound.sourceOffset == 1 ? tr("Source offset: 1 frame") : tr("Source offset: %1 frames").arg(m_sound.sourceOffset));
+    lines.append(tr("Click or drag to scrub."));
+    for (auto& line : lines)
+        line = line.toHtmlEscaped();
+    return QStringLiteral("<qt>%1</qt>").arg(lines.join(QStringLiteral("<br>")));
+}
+
+void BoardTimeline::hideTrackToolTip()
+{
+    if (!m_trackToolTip.isEmpty() && QToolTip::text() == m_trackToolTip)
         QToolTip::hideText();
-    m_panelToolTip.clear();
+    m_trackToolTip.clear();
 }
 
 bool BoardTimeline::viewportEvent(QEvent* event)
@@ -204,17 +238,30 @@ bool BoardTimeline::viewportEvent(QEvent* event)
                     QString const frames = span->length == 1 ? frameLabel(span->start)
                         : tr("Frames %1\u2013%2 (%3 frames)").arg(BoardFrameNumbers::display(m_startFrame, span->start))
                             .arg(BoardFrameNumbers::display(m_startFrame, qint64(span->start) + span->length - 1)).arg(span->length);
-                    m_panelToolTip = QStringLiteral("<qt>%1<br>%2</qt>")
+                    m_trackToolTip = QStringLiteral("<qt>%1<br>%2</qt>")
                         .arg(m_panelLabels[span - m_spans.constData()].toHtmlEscaped(), frames.toHtmlEscaped());
-                    QToolTip::showText(help->globalPos(), m_panelToolTip, viewport(), panel);
+                    QToolTip::showText(help->globalPos(), m_trackToolTip, viewport(), panel);
                     return true;
                 }
             }
         }
-        hidePanelToolTip();
+        if (m_resizing.first < 0 && QGuiApplication::mouseButtons() == Qt::NoButton) {
+            if (auto const clip = soundClipRect(gutter)) {
+                QRectF const fill = clip->normalized();
+                // Round both fill edges, rather than the width, so a one-pixel stripe has exactly one hit pixel.
+                QRect const painted = QRect(fill.topLeft().toPoint(), fill.bottomRight().toPoint() - QPoint(1, 1))
+                    .intersected(viewport()->rect().adjusted(gutter, 0, 0, 0));
+                if (painted.contains(pos)) {
+                    m_trackToolTip = soundClipToolTip();
+                    QToolTip::showText(help->globalPos(), m_trackToolTip, viewport(), painted);
+                    return true;
+                }
+            }
+        }
+        hideTrackToolTip();
     } else if (event->type() == QEvent::Leave || event->type() == QEvent::Hide || event->type() == QEvent::Move
         || event->type() == QEvent::StyleChange || event->type() == QEvent::FontChange) {
-        hidePanelToolTip();
+        hideTrackToolTip();
         updateResizeCursor({-1, -1});
     }
     return QAbstractScrollArea::viewportEvent(event);
@@ -264,16 +311,11 @@ void BoardTimeline::paintEvent(QPaintEvent*)
                 painter.fontMetrics().elidedText(tr("%1   %2f").arg(m_panelLabels[span - m_spans.constData()])
                     .arg(length), Qt::ElideRight, std::max(0, int(rect.width()) - 8)));
         }
-    if (!m_sound.asset.isEmpty()) {
-        double const left = std::max(double(gutter), xAt(m_sound.start, gutter));
-        double const right = std::min(double(area.width()), xAt(std::min(m_length, m_sound.start + m_sound.length), gutter));
-        if (right > left) {
-            QRectF const clip(left, rulerHeight + panelHeight + 3, right - left - 1, audioHeight - 6);
-            painter.fillRect(clip, m_sound.muted ? inactive : QColor(37, 117, 99));
-            painter.setPen(m_sound.muted ? colors.text().color() : QColor(Qt::white));
-            painter.drawText(clip.adjusted(5, 0, -3, 0), Qt::AlignVCenter,
-                painter.fontMetrics().elidedText(m_sound.name, Qt::ElideRight, std::max(0, int(clip.width()) - 8)));
-        }
+    if (auto const clip = soundClipRect(gutter)) {
+        painter.fillRect(*clip, m_sound.muted ? inactive : QColor(37, 117, 99));
+        painter.setPen(m_sound.muted ? colors.text().color() : QColor(Qt::white));
+        painter.drawText(clip->adjusted(5, 0, -3, 0), Qt::AlignVCenter,
+            painter.fontMetrics().elidedText(m_sound.name, Qt::ElideRight, std::max(0, int(clip->width()) - 8)));
     }
     painter.setPen(Qt::NoPen);
     painter.setBrush(QColor(95, 192, 245));

@@ -3,6 +3,7 @@
 #include "board/model/BoardContent.h"
 
 #include <QAbstractScrollArea>
+#include <optional>
 
 struct BoardProject;
 
@@ -41,7 +42,9 @@ private:
     int frameAt(double x, int gutter) const;
     int visibleFrames() const;
     void updateScrollBar();
-    void hidePanelToolTip();
+    std::optional<QRectF> soundClipRect(int gutter) const;
+    QString soundClipToolTip() const;
+    void hideTrackToolTip();
     BoardSpan const* resizeEdgeAt(QPointF pos, int gutter) const;
     void updateResizeCursor(QPointF pos);
     QVector<BoardSpan> m_spans;
@@ -56,6 +59,6 @@ private:
     int m_resizeStart = 0;
     int m_resizeLength = 0;
     QPair<int, int> m_resizing{-1, -1};
-    QString m_panelToolTip;
+    QString m_trackToolTip;
     QPointF m_resizeHover{-1, -1};
 };
