@@ -8,6 +8,7 @@
 #include "canvas/NumberScrub.h"
 #include "canvas/SnapControls.h"
 
+#include <QAction>
 #include <QApplication>
 #include <QScopedValueRollback>
 #include <QDoubleSpinBox>
@@ -125,7 +126,12 @@ BoardStage::BoardStage(BoardDocument* document, QWidget* parent)
         m_editPosition->setVisible(!previewing);
         m_previewPosition->setVisible(previewing);
         title->setText(previewing ? tr("Stage Preview") : tr("Stage View"));
-        title->setToolTip(previewing ? tr("Preview only. Choose a drawing tool to return to editing.") : QString());
+        QString const help = previewing
+            ? tr("Preview is fitted to the Stage. Choose a drawing tool to return to editing.") : QString();
+        title->setToolTip(help);
+        title->setAccessibleDescription(help);
+        updateViewLabels();
+        emit editViewAvailableChanged(editingViewShown());
     });
     connect(qApp, &QApplication::focusChanged, this, [this] { update(); });
     connect(m_scratch->undoStack(), &QUndoStack::indexChanged, this, &BoardStage::captureArtwork);
@@ -133,14 +139,24 @@ BoardStage::BoardStage(BoardDocument* document, QWidget* parent)
         m_textSource = TextSource{m_panel, m_layer, m_scratchScene};
     });
     connect(m_canvas, &Canvas::message, this, &BoardStage::message);
-    connect(m_canvas, &Canvas::zoomChanged, this, [this] {
-        m_zoomLabel->setText(tr("%1%").arg(qRound(m_canvas->zoomPercent())));
-        updateViewLabel();
-    });
+    connect(m_canvas, &Canvas::zoomChanged, this, &BoardStage::updateViewLabels);
     connect(m_canvas, &BoardCameraCanvas::cameraEdited, this, [this](BoardCameraPose const& pose) {
         m_board->setCameraKey(m_panel.first, m_panel.second, m_frame, pose);
     });
     showPanel(-1, -1, -1, false);
+}
+
+bool BoardStage::event(QEvent* event)
+{
+    bool const handled = QWidget::event(event);
+    if (event->type() == QEvent::Show || event->type() == QEvent::Hide)
+        emit editViewAvailableChanged(editingViewShown());
+    return handled;
+}
+
+bool BoardStage::editingViewShown() const
+{
+    return isVisible() && m_stack->currentWidget() == m_canvas;
 }
 
 bool BoardStage::eventFilter(QObject* watched, QEvent* event)
@@ -165,7 +181,6 @@ void BoardStage::setViewActions(QList<QAction*> const& actions)
         if (action)
             m_viewBar->addAction(action);
     m_zoomLabel->setContentsMargins(8, 0, 8, 0);
-    m_zoomLabel->setText(tr("%1%").arg(qRound(m_canvas->zoomPercent())));
     m_viewBar->addWidget(m_zoomLabel);
     m_viewLabel->setObjectName(QStringLiteral("BoardStageViewLabel"));
     m_viewLabel->setContentsMargins(4, 0, 8, 0);
@@ -177,6 +192,7 @@ void BoardStage::setViewActions(QList<QAction*> const& actions)
     m_viewBar->addWidget(space);
     m_toolLabel->setContentsMargins(8, 0, 12, 0);
     m_viewBar->addWidget(m_toolLabel);
+    updateViewLabels();
 }
 
 void BoardStage::showPanel(int shot, int panel, int layer, bool resetView)
@@ -285,15 +301,27 @@ void BoardStage::chooseTool(QString const& tool)
     }
 }
 
-void BoardStage::setViewMenuActions(QList<QAction*> const& actions)
+void BoardStage::setViewMenuActions(QList<QAction*> const& editActions, QList<QAction*> const& otherActions)
 {
     auto* menu = new QMenu(m_viewMenu);
-    for (auto* action : actions) {
+    auto add = [menu](QAction* action) {
         if (action)
             menu->addAction(action);
         else
             menu->addSeparator();
+    };
+    // These same commands also appear in View and in the toolbars. They
+    // control the edit canvas, not the independently fitted preview.
+    for (auto* action : editActions) {
+        add(action);
+        if (action) {
+            action->setEnabled(editingViewShown());
+            connect(this, &BoardStage::editViewAvailableChanged, action, &QAction::setEnabled);
+        }
     }
+    menu->addSeparator();
+    for (auto* action : otherActions)
+        add(action);
     m_viewMenu->setMenu(menu);
 }
 
@@ -316,7 +344,7 @@ bool BoardStage::viewCommand(QString const& command)
         m_canvas->onActionFrameSelection();
     else
         return false;
-    updateViewLabel();
+    updateViewLabels();
     emit viewChanged();
     return true;
 }
@@ -326,7 +354,7 @@ void BoardStage::setMirrored(bool mirrored)
     if (m_canvas->viewMirrored() == mirrored)
         return;
     m_canvas->onActionMirrorView(mirrored);
-    updateViewLabel();
+    updateViewLabels();
     emit viewChanged();
 }
 
@@ -359,7 +387,7 @@ void BoardStage::applyView(BoardView const& view)
     } else {
         m_canvas->showView(view.zoom, view.rotation, view.mirror, view.centre);
     }
-    updateViewLabel();
+    updateViewLabels();
     emit viewChanged();
 }
 
@@ -369,8 +397,17 @@ void BoardStage::focusCanvas()
     m_canvas->setFocus(Qt::OtherFocusReason);
 }
 
-void BoardStage::updateViewLabel()
+void BoardStage::updateViewLabels()
 {
+    if (m_stack->currentWidget() == m_preview) {
+        m_zoomLabel->setText(tr("Fitted"));
+        m_zoomLabel->setAccessibleName(tr("Stage Preview fitted to view"));
+        m_viewLabel->clear();
+        return;
+    }
+
+    m_zoomLabel->setText(tr("%1%").arg(qRound(m_canvas->zoomPercent())));
+    m_zoomLabel->setAccessibleName({});
     QStringList parts;
     double const turn = m_canvas->viewRotation();
     if (std::abs(turn) > 1e-6)
@@ -383,7 +420,7 @@ void BoardStage::updateViewLabel()
 void BoardStage::fit()
 {
     m_canvas->fitToWindow();
-    updateViewLabel();
+    updateViewLabels();
     emit viewChanged();
 }
 void BoardStage::zoom(bool in) { m_canvas->zoomBy(in ? 1.25 : 0.8); }

@@ -478,8 +478,8 @@ void BoardWindow::buildViewMenus()
     m_stage->setViewMenuActions({action("BoardFitStage"), action("BoardStageZoomIn"), action("BoardStageZoomOut"),
         action("BoardStageResetZoom"), action("BoardStageFrameSelection"), nullptr, action("BoardStageRotateCW"),
         action("BoardStageRotateCCW"), action("BoardStageResetRotation"), action("BoardStageMirror"), action("BoardStageResetPan"),
-        action("BoardStageResetView"), nullptr, action("BoardCollapseSide"), action("BoardCollapseBottom"), nullptr,
-        action("BoardCameraGuide"), action("BoardCameraPreview")});
+        action("BoardStageResetView")}, {action("BoardCollapseSide"), action("BoardCollapseBottom"),
+        nullptr, action("BoardCameraGuide"), action("BoardCameraPreview")});
     connect(m_stage, &BoardStage::viewChanged, this, [this] { m_actions->setChecked(QStringLiteral("BoardStageMirror"), m_stage->mirrored()); });
 }
 

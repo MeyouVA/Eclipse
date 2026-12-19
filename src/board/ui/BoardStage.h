@@ -35,7 +35,7 @@ public:
     void setToolLabel(QString const& text);
     QWidget* createToolProperties(QWidget* parent);
     void setViewActions(QList<QAction*> const& actions);
-    void setViewMenuActions(QList<QAction*> const& actions);
+    void setViewMenuActions(QList<QAction*> const& editActions, QList<QAction*> const& otherActions);
     // Display-only view changes: they never touch the artwork, the camera or exports.
     bool viewCommand(QString const& command);
     void setMirrored(bool mirrored);
@@ -54,14 +54,17 @@ public:
 signals:
     void message(QString const& text);
     void viewChanged();
+    void editViewAvailableChanged(bool available);
 
 protected:
+    bool event(QEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
 
 private:
     void captureArtwork();
-    void updateViewLabel();
+    bool editingViewShown() const;
+    void updateViewLabels();
     void updateEditPosition();
     BoardDocument* m_board;
     Document* m_scratch;
