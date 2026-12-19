@@ -167,9 +167,10 @@ void MainWindow::updateStatus()
                             : current.drawings[drawing].set.isEmpty() ? tr("%1-%2").arg(current.name, current.drawingLabel(drawing))
                                                                       : tr("%1-%2 (%3)").arg(current.name, current.drawingLabel(drawing), current.drawings[drawing].set));
     // The frame, and where the pointer is.
-    QString const frameText = tr("Fr %1").arg(frame() + 1);
-    m_statusLabel->setFullText(m_pointerKnown ? tr("Fr %1      %2:%3").arg(frame() + 1).arg(m_pointer.x(), 0, 'f', 2).arg(m_pointer.y(), 0, 'f', 2)
-                                               : frameText, QString(), frameText);
+    int const frameNumber = frame() + 1;
+    QString const frameText = tr("Fr %1").arg(frameNumber);
+    m_statusLabel->setFrameReadout(m_pointerKnown ? tr("Fr %1      %2:%3").arg(frameNumber).arg(m_pointer.x(), 0, 'f', 2).arg(m_pointer.y(), 0, 'f', 2)
+                                                 : frameText, frameText, frameNumber, scene.frameCount());
     // The colour in hand.
     Swatch const* const swatch = m_palette ? scene.findSwatch(m_palette->currentSwatch()) : nullptr;
     m_colourLabel->setFullText(swatch ? swatch->name : QString());

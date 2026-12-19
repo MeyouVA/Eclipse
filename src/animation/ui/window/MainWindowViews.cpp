@@ -833,6 +833,7 @@ void MainWindow::createCameraView()
         return label;
     };
     m_statusLabel = readout("StatusLabel");
+    m_statusLabel->setWidthMode(ElidedLabel::WidthMode::FrameReadout, tr("Fr %1").arg(1));
     m_drawingLabel = readout("DrawingLabel");
     m_colourLabel = readout("ColourLabel");
     m_colourPatch = new QLabel(status);
