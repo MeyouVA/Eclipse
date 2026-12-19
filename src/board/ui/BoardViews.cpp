@@ -447,7 +447,7 @@ void BoardWindow::buildViewMenus()
         addActions(menu, {"BoardTimelineZoomIn", "BoardTimelineZoomOut"});
         if (m_timelineDock->isFloating()) {
             syncLocate();
-            addActions(menu, {"BoardLocateTimelinePlayhead"});
+            addActions(menu, {"BoardLocateTimelinePlayhead", "BoardGoToScene"});
         }
         addActions(menu, {nullptr, "BoardPanelDuration", "BoardSoundImport"});
     }));
