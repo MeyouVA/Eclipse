@@ -1,5 +1,7 @@
 #include "board/ui/BoardWindow.h"
+#include "board/ui/BoardCameraCanvas.h"
 #include "board/ui/BoardPlayback.h"
+#include "board/ui/BoardStage.h"
 #include "board/ui/BoardTimeline.h"
 #include "board/ui/export/BoardExport.h"
 #include "canvas/export/StoryboardPdf.h"
@@ -18,6 +20,14 @@ void BoardWindow::exportBoard(QString const& operation)
 {
     if (m_document.path().isEmpty() || m_exporting)
         return;
+    bool const animation = operation == QLatin1String("animation");
+    if (animation) {
+        auto const* canvas = m_stage->canvas();
+        if (canvas->hasTextEntryDraft() || canvas->textEntryComposing()) {
+            statusBar()->showMessage(tr("Animation scene not exported. Use Go to Stage to finish or cancel the text."), 4500);
+            return;
+        }
+    }
     QScopedValueRollback<bool> const exporting(m_exporting, true);
     m_playback->stop();
     BoardProject const project = m_document.project();
@@ -63,7 +73,7 @@ void BoardWindow::exportBoard(QString const& operation)
         ok = file.open(QIODevice::WriteOnly) && file.write(csv) == csv.size() && file.commit();
         if (!ok)
             error = file.errorString();
-    } else if (operation == QLatin1String("animation")) {
+    } else if (animation) {
         QString const parent = QFileDialog::getExistingDirectory(this, tr("Choose a Folder for Animation Export"), directory.absolutePath());
         if (parent.isEmpty())
             return;
