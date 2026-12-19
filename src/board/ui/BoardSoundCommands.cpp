@@ -1,4 +1,5 @@
 #include "board/ui/BoardWindow.h"
+#include "board/ui/BoardFrameNumbers.h"
 #include "board/ui/BoardPlayback.h"
 #include "board/ui/BoardTimeline.h"
 #include "audio/sound/Sound.h"
@@ -33,9 +34,28 @@ void BoardWindow::editSound(QString const& operation)
         m_document.setSound(sound);
     } else {
         int const maximum = std::min(m_timeline->length(), std::numeric_limits<int>::max() - sound.length + 1);
+        int const initial = std::clamp(sound.start + 1, 1, maximum);
+        int frame = initial;
         bool accepted = false;
-        int const frame = QInputDialog::getInt(this, tr("Sound Start Frame"), tr("Start frame"),
-            std::clamp(sound.start + 1, 1, maximum), 1, maximum, 1, &accepted);
+        if (int const offset = m_document.project().startFrame; offset == 0) {
+            frame = QInputDialog::getInt(this, tr("Sound Start Frame"), tr("Start frame"),
+                initial, 1, maximum, 1, &accepted);
+        } else {
+            // Keep the one-based board position as input. Show where that value lands on the numbered Timeline.
+            QInputDialog dialog(this);
+            dialog.setWindowTitle(tr("Sound Start Frame"));
+            dialog.setInputMode(QInputDialog::IntInput);
+            dialog.setIntRange(1, maximum);
+            dialog.setIntValue(initial);
+            auto const describe = [offset, &dialog](int withinBoard) {
+                dialog.setLabelText(tr("Start frame within the storyboard (first frame = 1):\nTimeline frame: %1")
+                    .arg(BoardFrameNumbers::display(offset, qint64(withinBoard) - 1)));
+            };
+            describe(initial);
+            connect(&dialog, &QInputDialog::intValueChanged, &dialog, describe);
+            accepted = dialog.exec() == QDialog::Accepted;
+            frame = dialog.intValue();
+        }
         if (accepted) {
             sound.start = frame - 1;
             m_document.setSound(sound);
