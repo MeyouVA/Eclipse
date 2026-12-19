@@ -224,7 +224,8 @@ void BoardWindow::buildWorkspace()
     // Objects: the things of the chosen layer's drawing, one row each; a tab beside Panel Layers.
     m_objectsDock = new QDockWidget(tr("Objects"), this);
     m_objectsDock->setObjectName(QStringLiteral("BoardObjectsDock"));
-    m_objects = new ObjectsPanel(m_objectsDock);
+    // An inactive Objects tab must not force the Stage aside for a long layer name.
+    m_objects = new ObjectsPanel(m_objectsDock, ObjectsPanel::HeadingWidth::FitPanel);
     m_objects->setCanvas(m_stage->canvas());
     m_objectsDock->setWidget(m_objects);
     tabifyDockWidget(m_layerDock, m_objectsDock);

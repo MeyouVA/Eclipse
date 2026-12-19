@@ -1,5 +1,6 @@
 // Eclipse - the Objects view: the list, kept in step with the drawing and with the selection of the view.
 #include "canvas/ObjectsPanel.h"
+#include "animation/ui/window/ElidedLabel.h"
 #include "canvas/Canvas.h"
 #include "model/document/Commands.h"
 #include "actions/manager/ActionManager.h"
@@ -19,6 +20,7 @@
 #include <QStyledItemDelegate>
 #include <QTimer>
 #include <QToolBar>
+#include <QToolTip>
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
 #include <QVBoxLayout>
@@ -31,6 +33,15 @@ namespace {
 constexpr int kThumbnailLimit = 400;
 constexpr int kThumbnail = 28;
 constexpr int kLayerLockedFlagRole = Qt::UserRole + 32;
+
+QLabel* createObjectsHeading(QWidget* panel, ObjectsPanel::HeadingWidth width)
+{
+    if (width == ObjectsPanel::HeadingWidth::Natural)
+        return new QLabel(panel);
+    auto* const heading = new ElidedLabel(panel);
+    heading->setWidthMode(ElidedLabel::WidthMode::Readout);
+    return heading;
+}
 
 QString drawingLayerLockHelp()
 {
@@ -187,7 +198,13 @@ Qt::CheckState stateOf(int on, int all)
 
 }  // namespace
 
-ObjectsPanel::ObjectsPanel(QWidget* parent) : QWidget(parent), m_list(new ObjectList(this)), m_heading(new QLabel(this))
+ObjectsPanel::ObjectsPanel(QWidget* parent)
+    : ObjectsPanel(parent, HeadingWidth::Natural)
+{
+}
+
+ObjectsPanel::ObjectsPanel(QWidget* parent, HeadingWidth width)
+    : QWidget(parent), m_list(new ObjectList(this)), m_heading(createObjectsHeading(this, width))
 {
     setObjectName(QStringLiteral("ObjectsPanel"));
     auto* list = static_cast<ObjectList*>(m_list);
@@ -399,6 +416,20 @@ bool ObjectsPanel::rowsMatchDrawing() const
     return d && d->editIdentity && static_cast<ObjectList const*>(m_list)->owner == ownerOf(*m_canvas, *d);
 }
 
+void ObjectsPanel::setDrawingHeading(QString const& text)
+{
+    auto* const readout = dynamic_cast<ElidedLabel*>(m_heading);
+    if (!readout) {
+        m_heading->setText(text);
+        return;
+    }
+    if (readout->fullText() == text)
+        return;
+    if (!readout->toolTip().isEmpty() && QToolTip::text() == readout->toolTip())
+        QToolTip::hideText();
+    readout->setFullText(text, QStringLiteral("<qt>%1</qt>").arg(text.toHtmlEscaped()));
+}
+
 void ObjectsPanel::rebuild()
 {
     m_dirty = false;
@@ -422,19 +453,20 @@ void ObjectsPanel::rebuild()
     Ref const refAtFocus = active && active->data(0, RowRole).toInt() == ObjectRow
         ? Ref{active->data(0, SheetRole).toInt(), active->data(0, KindRole).toInt(), active->data(0, IndexRole).toInt()} : Ref{};
     m_list->clear();
+    QString heading;
     if (!m_canvas) {
-        m_heading->setText(tr("No view"));
+        heading = tr("No view");
     } else if (!d) {
         Scene const& scene = m_canvas->document()->scene();
         int const layer = m_canvas->currentLayer();
         bool const named = layer >= 0 && layer < scene.layers.size();
-        m_heading->setText(named ? tr("%1: no drawing on this frame").arg(scene.layers[layer].name) : tr("No layer chosen"));
+        heading = named ? tr("%1: no drawing on this frame").arg(scene.layers[layer].name) : tr("No layer chosen");
     } else {
         Scene const& scene = m_canvas->document()->scene();
         Layer const& layer = scene.layers[m_canvas->currentLayer()];
         int const index = layer.drawingAt(m_canvas->currentFrame());
         QString const drawingName = d->name.isEmpty() ? QString::number(index + 1) : d->name;
-        m_heading->setText(tr("%1  ·  Drawing %2").arg(layer.name, drawingName));
+        heading = tr("%1  ·  Drawing %2").arg(layer.name, drawingName);
         Qt::ItemFlags const base = Qt::ItemIsEnabled | Qt::ItemIsSelectable;
         Qt::ItemFlags const flags = editable ? base | Qt::ItemIsUserCheckable : base;
         QString const icons = ActionManager::defaultDirectory();
@@ -508,8 +540,9 @@ void ObjectsPanel::rebuild()
             sheetItem->setExpanded(!m_collapsed.contains(sheetItem->data(0, KeyRole).toString()));
         }
         if (m_list->topLevelItemCount() == 0)
-            m_heading->setText(m_heading->text() + tr("  (empty)"));
+            heading += tr("  (empty)");
     }
+    setDrawingHeading(heading);
     list->owner = owner;
     m_list->doItemsLayout();    // lay the rows out now, so the scroll range is right before it is put back
     syncFromCanvas(before, false);

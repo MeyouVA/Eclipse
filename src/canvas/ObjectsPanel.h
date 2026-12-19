@@ -22,7 +22,9 @@ class ECLIPSE_CANVAS_API ObjectsPanel : public QWidget {
     Q_OBJECT
 
 public:
+    enum class HeadingWidth { Natural, FitPanel };
     explicit ObjectsPanel(QWidget* parent = nullptr);
+    ObjectsPanel(QWidget* parent, HeadingWidth width);
     // The view whose current drawing is listed and whose selection follows the list.
     void setCanvas(Canvas* canvas);
     Canvas* canvas() const;
@@ -58,6 +60,7 @@ private:
 
     void scheduleRefresh();
     void rebuild();
+    void setDrawingHeading(QString const& text);
     // The rows of what the view has selected; rows of `kept` that cannot be picked there stay chosen.
     void syncFromCanvas(QVector<DrawingObjects::Ref> const& kept, bool reveal = true);
     void pushSelection();
