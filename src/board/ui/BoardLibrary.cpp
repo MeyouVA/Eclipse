@@ -10,6 +10,7 @@
 #include <QCursor>
 #include <QInputDialog>
 #include <QItemSelectionModel>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -63,6 +64,7 @@ BoardLibrary::BoardLibrary(BoardDocument* document, QWidget* parent)
     m_list->setObjectName(QStringLiteral("BoardLibraryItems"));
     m_list->setAccessibleName(tr("Project library items"));
     m_list->setUniformItemSizes(true);
+    m_list->installEventFilter(this);
     m_list->viewport()->installEventFilter(this);
     m_list->setTextElideMode(Qt::ElideMiddle);
     m_filter->setObjectName(QStringLiteral("BoardLibraryFilter"));
@@ -176,6 +178,16 @@ void BoardLibrary::dismissItemMenu()
 
 bool BoardLibrary::eventFilter(QObject* watched, QEvent* event)
 {
+    if (watched == m_list && event->type() == QEvent::ShortcutOverride
+        && QApplication::focusWidget() == m_list && !QApplication::activePopupWidget() && m_list->count() > 0) {
+        auto const& key = *static_cast<QKeyEvent const*>(event);
+        if ((key.modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier
+            && (key.key() == Qt::Key_Home || key.key() == Qt::Key_End)) {
+            // Let the list move to its visible result instead of seeking the project.
+            event->accept();
+            return true;
+        }
+    }
     if (watched != m_list->viewport())
         return QWidget::eventFilter(watched, event);
     if (event->type() == QEvent::ContextMenu) {
