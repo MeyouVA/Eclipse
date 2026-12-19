@@ -257,6 +257,11 @@ void MainWindow::onActionFindToolsAndViews()
                                && content->isAncestorOf(m_timeline) && m_timeline->isVisible() && m_timeline->isEnabled()
                                && m_timeline->focusPolicy() != Qt::NoFocus && !m_timeline->viewport()->visibleRegion().isEmpty()) {
                         focus = m_timeline;
+                    } else if (dock->objectName() == QLatin1String("NodeLibraryDock")) {
+                        if (auto* const search = content->findChild<QLineEdit*>(QStringLiteral("NodeLibrarySearch"));
+                            search && search->isVisible() && search->isEnabled() && search->focusPolicy() != Qt::NoFocus
+                            && !search->visibleRegion().isEmpty())
+                            focus = search;
                     }
                     focus->setFocus(Qt::OtherFocusReason);
                 }
