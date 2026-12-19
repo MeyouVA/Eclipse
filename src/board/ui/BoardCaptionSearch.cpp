@@ -19,6 +19,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QStatusBar>
+#include <QToolTip>
 
 namespace {
 constexpr int maxMatches = 2000;
@@ -80,9 +81,22 @@ void BoardWindow::findInCaptions()
             status->setText(**summaryBeforeDraft);
         summaryBeforeDraft->reset();
     };
-    auto clear = [this, results, status, query, find, replace, captionsOnly, clearDraftHint] {
-        clearDraftHint();
+    auto clearResults = [results] {
+        // The finder is modeless; dismiss only a tooltip for a caption row we are removing.
+        if (QToolTip::isVisible() && results->count() && results->item(0)->data(Qt::UserRole).toList().size() == 5) {
+            QString const shown = QToolTip::text();
+            for (int row = 0; row < results->count(); ++row) {
+                if (results->item(row)->toolTip() == shown) {
+                    QToolTip::hideText();
+                    break;
+                }
+            }
+        }
         results->clear();
+    };
+    auto clear = [this, status, query, find, replace, captionsOnly, clearDraftHint, clearResults] {
+        clearDraftHint();
+        clearResults();
         m_captions->clearMatchHighlight();
         status->clear();
         bool const enabled = !m_document.path().isEmpty() && !query->text().isEmpty();
@@ -107,9 +121,9 @@ void BoardWindow::findInCaptions()
     };
     connect(scope, &QComboBox::currentIndexChanged, dialog, updateScope);
     updateScope();
-    auto search = [this, query, results, status, sensitivity, scopeKind, clearDraftHint] {
+    auto search = [this, query, results, status, sensitivity, scopeKind, clearDraftHint, clearResults] {
         clearDraftHint();
-        results->clear();
+        clearResults();
         m_captions->clearMatchHighlight();
         QString const needle = query->text();
         if (needle.isEmpty())
@@ -171,6 +185,10 @@ void BoardWindow::findInCaptions()
                         QString const excerpt = text.mid(from, 78).simplified();
                         auto* item = new QListWidgetItem(tr("%1 · %2 · %3 — %4").arg(shot.name, name, caption.field, excerpt), results);
                         item->setData(Qt::UserRole, QVariantList{s, p, caption.field, int(at), int(needle.size())});
+                        QString const position = tr("Scene %1, Panel %2").arg(s + 1).arg(p + 1);
+                        item->setData(Qt::AccessibleDescriptionRole, position);
+                        item->setToolTip(QStringLiteral("<qt>%1<br><span style=\"white-space: pre-wrap;\">%2</span></qt>")
+                                             .arg(position.toHtmlEscaped(), item->text().toHtmlEscaped()));
                     }
                 }
             }
