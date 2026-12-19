@@ -1221,6 +1221,9 @@ private:     // while a template is being edited: the scene put aside
     bool saveTo(QString const& path);
     // True when it is fine to throw the current scene away (saved, or the user said so).
     bool confirmDiscard();
+    bool hasSceneTextEditor() const;
+    bool confirmDiscardForSceneOpen();
+    bool checkSceneOpenText(QString* error = nullptr);
     void addRecent(QString const& path);
 
     void stop();

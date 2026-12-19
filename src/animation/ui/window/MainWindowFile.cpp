@@ -57,6 +57,31 @@ bool MainWindow::confirmDiscard()
     return answer == QMessageBox::Discard;
 }
 
+bool MainWindow::hasSceneTextEditor() const
+{
+    Canvas const* const drawing = drawingWindowView();
+    return (m_canvas && m_canvas->textEntryActive()) || (drawing && drawing->textEntryActive());
+}
+
+bool MainWindow::confirmDiscardForSceneOpen()
+{
+    // A live editor is handled at replacement, without first saving only part of the old scene.
+    return hasSceneTextEditor() || confirmDiscard();
+}
+
+bool MainWindow::checkSceneOpenText(QString* error)
+{
+    if (!hasSceneTextEditor())
+        return true;
+    QString const message = tr("Finish or cancel the active text in Camera or Drawing, then open the scene again. "
+                               "Return finishes editing; Escape cancels it.");
+    if (error)
+        *error = message;
+    else
+        QMessageBox::information(this, tr("Unfinished Text"), message);
+    return false;
+}
+
 void MainWindow::onActionNewScene()
 {
     // The form of the welcome window, without the scenes to open.
@@ -124,7 +149,7 @@ void MainWindow::onActionShowWelcome()
         showHelp(welcome.helpTopic() == QLatin1String("index.html") ? QString() : welcome.helpTopic());
         return;
     }
-    if (!accepted || !confirmDiscard())
+    if (!accepted || !(welcome.choice() == WelcomeDialog::OpenScene ? confirmDiscardForSceneOpen() : confirmDiscard()))
         return;
     if (welcome.choice() == WelcomeDialog::OpenScene) {
         openFile(welcome.path());
@@ -137,7 +162,7 @@ void MainWindow::onActionShowWelcome()
 bool MainWindow::openFile(QString const& path)
 {
     // (A template being edited is closed first; then the scene put aside is the one asked about.)
-    if (editingTemplate() && (!onActionLeaveTemplateEdit() || !confirmDiscard()))
+    if (editingTemplate() && (!checkSceneOpenText() || !onActionLeaveTemplateEdit() || !confirmDiscard()))
         return false;
     Scene scene;
     QString error;
@@ -145,7 +170,7 @@ bool MainWindow::openFile(QString const& path)
         QMessageBox::critical(this, tr("Eclipse"), tr("Could not open %1:\n%2").arg(QDir::toNativeSeparators(path), error));
         return false;
     }
-    if (!restoreWorkspacePreview())
+    if (!checkSceneOpenText() || !restoreWorkspacePreview())
         return false;
     bool const oldFile = !Scene::lastLoadUsedFolder();
     QStringList const missing = Scene::lastMissingFiles();
@@ -221,11 +246,13 @@ void MainWindow::offerSceneFolder()
 
 void MainWindow::onActionOpenScene()
 {
-    if (!confirmDiscard())
+    bool const deferDiscard = hasSceneTextEditor();
+    if (!deferDiscard && !confirmDiscard())
         return;
     QString const path = QFileDialog::getOpenFileName(this, tr("Open Scene"), QFileInfo(m_path).path(), kFilter);
-    if (!path.isEmpty())
-        openFile(path);
+    if (path.isEmpty() || (deferDiscard && !confirmDiscardForSceneOpen()))
+        return;
+    openFile(path);
 }
 
 void MainWindow::addRecent(QString const& path)
@@ -247,7 +274,7 @@ void MainWindow::onShowRecent(QMenu* menu)
     for (QString const& path : recent) {
         QAction* const a = menu->addAction(QDir::toNativeSeparators(path).replace(QLatin1String("&"), QLatin1String("&&")));
         connect(a, &QAction::triggered, this, [this, path] {
-            if (confirmDiscard())
+            if (confirmDiscardForSceneOpen())
                 openFile(path);
         });
     }

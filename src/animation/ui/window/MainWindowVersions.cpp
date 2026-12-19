@@ -133,7 +133,7 @@ void MainWindow::onActionManageVersions()
     remove->setObjectName(QStringLiteral("VersionDelete"));
     connect(open, &QPushButton::clicked, &dialog, [&, this] {
         QString const path = current();
-        if (path.isEmpty() || !confirmDiscard())
+        if (path.isEmpty() || !confirmDiscardForSceneOpen())
             return;
         dialog.accept();
         openFile(path);

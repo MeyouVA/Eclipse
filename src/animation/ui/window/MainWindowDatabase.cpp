@@ -18,6 +18,8 @@
 
 bool MainWindow::openFromDatabase(QString const& environment, QString const& job, QString const& scene, int version, QString* error)
 {
+    if (!checkSceneOpenText(error))
+        return false;
     SceneDatabase db;
     QString const file = db.versionFile(environment, job, scene, version);
     if (file.isEmpty()) {
@@ -177,7 +179,7 @@ void MainWindow::onActionDatabaseManager()
     if (!m_dbScene.isEmpty())
         manager.select(m_dbEnvironment, m_dbJob, m_dbScene);
     connect(&manager, &DatabaseManager::openRequested, this, [this](QString const& e, QString const& j, QString const& s, int v) {
-        if (!confirmDiscard())
+        if (!confirmDiscardForSceneOpen())
             return;
         QString error;
         if (!openFromDatabase(e, j, s, v, &error))
