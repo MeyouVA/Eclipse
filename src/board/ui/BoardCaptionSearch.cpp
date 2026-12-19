@@ -13,6 +13,7 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -24,6 +25,24 @@
 namespace {
 constexpr int maxMatches = 2000;
 enum class FindScope { Captions, PanelNames, SceneNames };
+
+class FindResults final : public QListWidget {
+public:
+    using QListWidget::QListWidget;
+
+protected:
+    void keyPressEvent(QKeyEvent* event) override
+    {
+        auto const* current = currentItem();
+        bool const activate = hasFocus() && current && current->isSelected()
+            && (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)
+            && (event->modifiers() == Qt::NoModifier || event->modifiers() == Qt::KeypadModifier);
+        QListWidget::keyPressEvent(event);
+        // Native result activation must not also submit the dialog's default Find button.
+        if (activate)
+            event->accept();
+    }
+};
 }
 
 void BoardWindow::findInCaptions()
@@ -53,7 +72,7 @@ void BoardWindow::findInCaptions()
     replacement->setObjectName(QStringLiteral("BoardCaptionReplacement"));
     auto* sensitive = new QCheckBox(tr("Match case"), dialog);
     sensitive->setObjectName(QStringLiteral("BoardCaptionMatchCase"));
-    auto* results = new QListWidget(dialog);
+    auto* results = new FindResults(dialog);
     results->setObjectName(QStringLiteral("BoardCaptionMatches"));
     auto* status = new QLabel(dialog);
     status->setWordWrap(true);
@@ -197,7 +216,7 @@ void BoardWindow::findInCaptions()
     };
     connect(find, &QPushButton::clicked, dialog, search);
     connect(query, &QLineEdit::returnPressed, dialog, search);
-    auto showMatch = [this, status, draftHint, summaryBeforeDraft, clearDraftHint](QListWidgetItem* item) {
+    auto showMatch = [this, status, draftHint, summaryBeforeDraft, clearDraftHint](QListWidgetItem* item, bool revisit) {
         if (!item)
             return;
         auto const values = item->data(Qt::UserRole).toList();
@@ -207,8 +226,11 @@ void BoardWindow::findInCaptions()
         int const scene = values[0].toInt(), panel = values[1].toInt();
         if (!m_document.panel(scene, panel))
             return;
+        bool const alreadyCurrent = m_selected == qMakePair(scene, panel);
+        if (revisit && alreadyCurrent && !*summaryBeforeDraft)
+            return;
         // Browsing Find results must not accept or detach live Stage text.
-        if (m_selected != qMakePair(scene, panel) && m_stage->canvas()->textEntryActive()) {
+        if (!alreadyCurrent && m_stage->canvas()->textEntryActive()) {
             if (!*summaryBeforeDraft)
                 *summaryBeforeDraft = status->text();
             status->setText(draftHint);
@@ -225,15 +247,20 @@ void BoardWindow::findInCaptions()
         if (captionMatch)
             m_captions->highlightMatch(values[2].toString(), values[3].toInt(), values[4].toInt());
     };
-    connect(results, &QListWidget::currentItemChanged, dialog, showMatch);
-    auto retryMatch = [this, results, summaryBeforeDraft, showMatch](QListWidgetItem* item) {
-        // A rejected row stays selected. Clicking it again or pressing Enter
-        // after resolving the Stage draft should not require another search.
+    connect(results, &QListWidget::currentItemChanged, dialog, [showMatch](QListWidgetItem* item) {
+        showMatch(item, false);
+    });
+    connect(results, &QListWidget::itemClicked, dialog, [this, results, summaryBeforeDraft, showMatch](QListWidgetItem* item) {
+        // A rejected row stays selected and can be clicked again after resolving the draft.
         if (item == results->currentItem() && *summaryBeforeDraft && !m_stage->canvas()->textEntryActive())
-            showMatch(item);
-    };
-    connect(results, &QListWidget::itemClicked, dialog, retryMatch);
-    connect(results, &QListWidget::itemActivated, dialog, retryMatch);
+            showMatch(item, false);
+    });
+    connect(results, &QListWidget::itemActivated, dialog, [this, results, summaryBeforeDraft, showMatch](QListWidgetItem* item) {
+        // The modeless finder can still have this match selected after the board has moved elsewhere.
+        if (item && item == results->currentItem() && item->isSelected()
+            && (!*summaryBeforeDraft || !m_stage->canvas()->textEntryActive()))
+            showMatch(item, true);
+    });
     connect(replace, &QPushButton::clicked, dialog, [this, dialog, query, replacement, status, sensitivity, captionsOnly] {
         if (!captionsOnly())
             return;
