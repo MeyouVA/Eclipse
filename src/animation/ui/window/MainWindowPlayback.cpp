@@ -38,6 +38,21 @@
 #include "animation/ui/window/MainWindowPrivate.h"
 #include <QSpinBox>
 
+namespace {
+
+QPlainTextEdit const* sceneTextEditor(Canvas const* view, Document const* owner)
+{
+    return view && view->document() == owner ? view->textEntryEditor() : nullptr;
+}
+
+bool hasTextComposition(QPlainTextEdit const* editor)
+{
+    auto const* layout = editor ? editor->textCursor().block().layout() : nullptr;
+    return layout && !layout->preeditAreaText().isEmpty();
+}
+
+}
+
 void MainWindow::startPlayingFrom(int from)
 {
     m_playFrom = from;
@@ -71,18 +86,9 @@ void MainWindow::playDirection(int direction)
 {
     // Mini and Xsheet preview set up their temporary range before reaching this start.
     if (!m_playTimer.isActive() && !m_mini) {
-        auto const hasUnfinishedText = [this](Canvas const* view, bool guardLiteralText) {
-            if (!view || view->document() != m_document)
-                return false;
-            auto const* editor = view->textEntryEditor();
-            if (!editor)
-                return false;
-            if (guardLiteralText && !editor->toPlainText().isEmpty())
-                return true;
-            auto const* layout = editor->textCursor().block().layout();
-            return layout && !layout->preeditAreaText().isEmpty();
-        };
-        if (hasUnfinishedText(m_canvas, true) || hasUnfinishedText(drawingWindowView(), false)) {
+        auto const* camera = sceneTextEditor(m_canvas, m_document);
+        if ((camera && !camera->toPlainText().isEmpty()) || hasTextComposition(camera)
+            || hasTextComposition(sceneTextEditor(drawingWindowView(), m_document))) {
             m_actions->setChecked(QStringLiteral("PlayToggle"), false);
             QMessageBox::information(this, tr("Unfinished Text"),
                                      tr("Playback was not started. Finish or cancel the active text in Camera or Drawing, then try again."));
@@ -225,11 +231,21 @@ void MainWindow::onActionMiniPlayback()
     }
     int const reach = std::clamp(settings().value(QStringLiteral("play/miniReach"), 5).toInt(), 1, 100);
     int const last = m_document->scene().frameCount() - 1;
+    int const first = std::max(0, frame() - reach);
+    auto const* camera = sceneTextEditor(m_canvas, m_document);
+    // When the first frame is already current, even an empty Camera editor would stay open into playback.
+    if ((camera && first == frame()) || hasTextComposition(camera)
+        || hasTextComposition(sceneTextEditor(drawingWindowView(), m_document))) {
+        QMessageBox::information(this, tr("Unfinished Text"),
+                                 tr("Playback was not started. Finish or cancel the active text in Camera or Drawing, "
+                                    "then try Mini Playback again."));
+        return;
+    }
     m_miniFrame = frame();
     m_miniStart = m_playStart;
     m_miniStop = m_playStop;
     m_miniLoop = m_loop;
-    setPlayRange(std::max(0, m_miniFrame - reach), std::min(last, m_miniFrame + reach));
+    setPlayRange(first, std::min(last, m_miniFrame + reach));
     m_loop = true;
     m_timeline->setCurrentFrame(m_playStart);
     m_mini = true;
