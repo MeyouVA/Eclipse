@@ -2,6 +2,7 @@
 #include "animation/ui/window/MainWindow.h"
 #include "actions/manager/ActionManager.h"
 #include "canvas/Canvas.h"
+#include "canvas/ObjectsPanel.h"
 
 #include <QAction>
 #include <QActionGroup>
@@ -221,8 +222,16 @@ void MainWindow::onActionFindToolsAndViews()
                 if (dock->isFloating())
                     dock->activateWindow();
                 setActiveView(dock->findChild<QWidget*>(QStringLiteral("ViewFrame")));
-                if (QWidget* const content = dock->widget())
-                    content->setFocus(Qt::OtherFocusReason);
+                if (QWidget* const content = dock->widget()) {
+                    QWidget* focus = content;
+                    if (auto* const objects = content->findChild<ObjectsPanel*>()) {
+                        QTreeWidget* const list = objects->list();
+                        if (list->isVisible() && list->isEnabled() && list->focusPolicy() != Qt::NoFocus
+                            && !list->viewport()->visibleRegion().isEmpty())
+                            focus = list;
+                    }
+                    focus->setFocus(Qt::OtherFocusReason);
+                }
             }, dock->property("defaultPanelTitle").toString());
 
         std::stable_sort(all.begin(), all.end(), [](Match const& a, Match const& b) { return a.name.localeAwareCompare(b.name) < 0; });
