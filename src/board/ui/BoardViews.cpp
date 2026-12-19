@@ -601,6 +601,44 @@ void BoardWindow::showBoardView(QString const& view)
     revealView(view, true);
 }
 
+bool BoardWindow::canHideOverviewStage() const
+{
+    return m_workspace == QLatin1String("overview") && !m_workspacePreview && m_stage->isVisible();
+}
+
+void BoardWindow::hideOverviewStage()
+{
+    if (!canHideOverviewStage())
+        return;
+    auto const* const previous = QApplication::focusWidget();
+    bool const wasInStage = previous == m_stage || m_stage->isAncestorOf(previous);
+    m_stage->hide();
+
+    // Hiding the focused Stage can give native focus to a parked tab.
+    // Reuse the exposed sibling's focus without showing or raising anything.
+    auto const* const current = QApplication::focusWidget();
+    if (!wasInStage || !current || current->window() != this || QApplication::activeWindow() != this
+        || QApplication::activePopupWidget() || QApplication::activeModalWidget())
+        return;
+    for (auto const& entry : viewDocks) {
+        auto* const dock = dockFor(QLatin1String(entry.view));
+        if (dock->isFloating() || dock->isHidden() || !dock->visibleRegion().isEmpty()
+            || (current != dock && !dock->isAncestorOf(current)))
+            continue;
+        for (auto* const peer : tabifiedDockWidgets(dock)) {
+            if (peer->isFloating() || !peer->isVisible() || peer->visibleRegion().isEmpty())
+                continue;
+            auto* target = peer->widget();
+            if (auto* const pages = qobject_cast<QTabWidget*>(target))
+                target = pages->currentWidget();
+            if (target && target->isEnabled() && !target->visibleRegion().isEmpty())
+                focusInside(target);
+            break;
+        }
+        break;
+    }
+}
+
 void BoardWindow::revealView(QString const& view, bool focus)
 {
     auto reveal = [focus](QDockWidget* dock, QWidget* target) {

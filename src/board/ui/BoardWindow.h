@@ -124,6 +124,8 @@ private:
     void buildWorkspace();
     void buildViewMenus();
     void revealView(QString const& view, bool focus);
+    bool canHideOverviewStage() const;
+    void hideOverviewStage();
     QDockWidget* dockFor(QString const& view) const;
     bool dockInRegion(QDockWidget* dock, bool side) const;
     BoardView viewForSave() const;

@@ -15,6 +15,7 @@
 #include <QLayout>
 #include <QLocale>
 #include <QMenu>
+#include <QMenuBar>
 #include <QPlainTextEdit>
 #include <QScopeGuard>
 #include <QScreen>
@@ -123,7 +124,29 @@ void BoardWindow::buildWorkspaceToolbar(QToolBar* toolbar)
             tr("No open side panels to collapse"), true);
     addFold("BoardCollapseBottom", "BoardWorkspaceRestoreBottomPanels", tr("Restore Bottom Panels"),
             tr("No open bottom panels to collapse"), false);
-    add(panels, {"BoardStageFocus", nullptr, "BoardCaptionsShow", "BoardStoryboardShow", "BoardLibraryShow", "BoardToolPropertiesShow"});
+    add(panels, {"BoardStageFocus"});
+    if (auto* const goToStage = m_actions->action(QStringLiteral("BoardStageFocus"))) {
+        auto* const hideStage = new QAction(tr("Hide Stage"), this);
+        hideStage->setObjectName(QStringLiteral("BoardHideOverviewStage"));
+        hideStage->setVisible(false);
+        connect(hideStage, &QAction::triggered, this, &BoardWindow::hideOverviewStage);
+        auto const updateHideStage = [this, hideStage] { hideStage->setVisible(canHideOverviewStage()); };
+        panels->addAction(hideStage);
+        connect(panels, &QMenu::aboutToShow, hideStage, updateHideStage);
+        for (auto* heading : menuBar()->actions()) {
+            auto* const menu = heading->menu();
+            if (!menu)
+                continue;
+            auto const items = menu->actions();
+            auto const index = items.indexOf(goToStage);
+            if (index < 0)
+                continue;
+            menu->insertAction(items.value(index + 1), hideStage);
+            connect(menu, &QMenu::aboutToShow, hideStage, updateHideStage);
+            break;
+        }
+    }
+    add(panels, {nullptr, "BoardCaptionsShow", "BoardStoryboardShow", "BoardLibraryShow", "BoardToolPropertiesShow"});
 
     // Bringing a panel forward is separate from toggling its visibility.
     auto* const focus = workspace->addMenu(tr("Focus Panel"));
