@@ -55,9 +55,9 @@ bool temporaryPlaybackNeedsTextResolution(Canvas const* cameraView, Canvas const
                                            bool startsOnCurrentFrame)
 {
     auto const* camera = sceneTextEditor(cameraView, owner);
-    // Even an empty Camera editor would remain live when the start does not change the current frame.
-    return (camera && startsOnCurrentFrame) || hasTextComposition(camera)
-           || hasTextComposition(sceneTextEditor(drawingView, owner));
+    auto const* drawing = sceneTextEditor(drawingView, owner);
+    // A same-frame start leaves an existing editor live, even if it is still empty.
+    return (startsOnCurrentFrame && (camera || drawing)) || hasTextComposition(camera) || hasTextComposition(drawing);
 }
 
 }
