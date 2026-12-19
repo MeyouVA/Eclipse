@@ -25,6 +25,7 @@
 #include "canvas/Canvas.h"
 #include "animation/ui/panels/LayerPanel.h"
 #include "animation/ui/timeline/Timeline.h"
+#include "animation/ui/window/ElidedLabel.h"
 #include "animation/ui/window/ViewTitleBar.h"
 #include "animation/ui/window/WelcomeDialog.h"
 #include "animation/ui/timeline/FunctionView.h"
@@ -372,7 +373,15 @@ void MainWindow::onActionWorkspaceManager()
     QPushButton* const use = new QPushButton(tr("Use"), &dialog);
     use->setObjectName(QStringLiteral("WorkspaceUse"));
     use->setToolTip(tr("Switch to the selected workspace"));
+    auto* const workspaceStatus = new ElidedLabel(&dialog);
+    workspaceStatus->setObjectName(QStringLiteral("WorkspaceCurrentLayout"));
+    workspaceStatus->setTextFormat(Qt::PlainText);
+    workspaceStatus->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    workspaceStatus->setWidthMode(ElidedLabel::WidthMode::Readout);
     auto enable = [&, this] {
+        QString const summary = m_workspacePreview ? tr("Preset preview: %1").arg(m_workspace) : tr("In use: %1").arg(m_workspace);
+        if (workspaceStatus->fullText() != summary)
+            workspaceStatus->setFullText(summary, QStringLiteral("<qt>%1</qt>").arg(summary.toHtmlEscaped()));
         QString const name = current();
         bool const builtin = builtinWorkspaces().contains(name);
         rename->setEnabled(!name.isEmpty() && !builtin);
@@ -445,7 +454,10 @@ void MainWindow::onActionWorkspaceManager()
     QVBoxLayout* const layout = new QVBoxLayout(&dialog);
     layout->addWidget(new QLabel(tr("Your Workspaces (ticked: in the toolbar's list):"), &dialog));
     layout->addLayout(middle, 1);
-    layout->addWidget(close);
+    QHBoxLayout* const footer = new QHBoxLayout;
+    footer->addWidget(workspaceStatus, 1);
+    footer->addWidget(close);
+    layout->addLayout(footer);
     enable();
     use->setDefault(true);
     dialog.resize(420, 320);
