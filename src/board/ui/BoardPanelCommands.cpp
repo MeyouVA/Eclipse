@@ -233,10 +233,12 @@ bool BoardWindow::panelSceneMoveEditPending() const
 void BoardWindow::populateMovePanelSceneMenu(QMenu* menu)
 {
     menu->clear();
+    menu->setAccessibleDescription(QString{});
     menu->setToolTipsVisible(true);
     auto const source = m_selected;
     QPersistentModelIndex const sourceRow(m_thumbnails->currentIndex());
     bool const editing = panelSceneMoveEditPending();
+    bool anyEnabled = false;
     for (int const direction : {-1, 1}) {
         auto const destination = adjacentSceneDestination(direction);
         bool const previous = direction < 0;
@@ -246,6 +248,7 @@ void BoardWindow::populateMovePanelSceneMenu(QMenu* menu)
         auto* const action = menu->addAction(title);
         action->setObjectName(previous ? QStringLiteral("BoardMovePanelToPreviousScene") : QStringLiteral("BoardMovePanelToNextScene"));
         action->setEnabled(destination && sourceRow.isValid() && m_thumbnails->panelAddress(sourceRow) == source && !editing);
+        anyEnabled |= action->isEnabled();
         if (!destination)
             continue;
         QString const scene = m_document.project().shots[destination->first].name;
@@ -259,6 +262,52 @@ void BoardWindow::populateMovePanelSceneMenu(QMenu* menu)
                     return;
                 movePanelToAdjacentScene(source, *destination);
             });
+        });
+    }
+
+    if (anyEnabled)
+        return;
+
+    auto const blockedReason = [this, source, sourceRow] {
+        if (m_document.path().isEmpty())
+            return tr("Open a storyboard to move panels.");
+        if (m_playback->playing())
+            return tr("Stop playback to move the panel.");
+        if (!m_document.panel(source.first, source.second))
+            return tr("Select a panel to move.");
+        if (m_document.project().shots[source.first].panels.size() <= 1)
+            return tr("This scene must keep at least one panel.");
+        if (!adjacentSceneDestination(-1) && !adjacentSceneDestination(1))
+            return tr("No adjacent scene is available.");
+        if (!sourceRow.isValid() || m_thumbnails->panelAddress(sourceRow) != source)
+            return tr("Select a panel to move.");
+        if (!panelSceneMoveEditPending())
+            return QString();
+        auto const* canvas = m_stage->canvas();
+        if (canvas->textEntryActive())
+            return canvas->isVisible() ? tr("Finish or cancel the Stage text first.")
+                                       : tr("Use Go to Stage to finish or cancel the text.");
+        return tr("Finish the current edit before moving the panel.");
+    };
+
+    QString const reason = blockedReason();
+    if (reason.isEmpty())
+        return;
+    auto* const notice = new QAction(reason, menu);
+    notice->setObjectName(QStringLiteral("BoardMovePanelUnavailableReason"));
+    notice->setEnabled(false);
+    menu->insertAction(menu->actions().front(), notice);
+    menu->setAccessibleDescription(reason);
+
+    if (m_playback->playing()) {
+        connect(m_playback, &BoardPlayback::playingChanged, notice, [menu, notice, blockedReason](bool playing) {
+            if (playing || !menu->isVisible())
+                return;
+            // The destinations remain the original menu snapshot until it reopens.
+            QString const next = blockedReason();
+            QString const help = next.isEmpty() ? tr("Reopen this menu to refresh the choices.") : next;
+            notice->setText(help);
+            menu->setAccessibleDescription(help);
         });
     }
 }
