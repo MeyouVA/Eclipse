@@ -321,7 +321,7 @@ void ToolProperties::addPresetRows()
             QMetaObject::invokeMethod(m_actions->parent(), "onActionPresetDetails", Q_ARG(QString, item->data(Qt::UserRole + 8).toString()),
                                       Q_ARG(QString, item->data(Qt::UserRole + 7).toString()));
         if (chosen == recover)
-            QMetaObject::invokeMethod(window(), "onActionRecoverLostColours");
+            QMetaObject::invokeMethod(m_actions->parent(), "onActionRecoverLostColours");
         for (int v = 0; v < 5; ++v)
             if (chosen == views[v])
                 setPresetView(v);
