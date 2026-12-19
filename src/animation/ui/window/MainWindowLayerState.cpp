@@ -43,7 +43,7 @@
 
 void MainWindow::onActionLockAll()
 {
-    m_document->setAllLocked(true);
+    m_timeline->setAllLayersLocked(true, this);
 }
 
 void MainWindow::onActionUnlockAll()

@@ -1086,15 +1086,21 @@ void MainWindow::createCameraView()
 void MainWindow::createTimelineView()
 {
     m_timeline = new Timeline(m_document, this);
-    m_timeline->setRowLockGuard([this](int layer) {
-        auto const editingLayer = [this, layer](Canvas const* view) {
-            return view && view->document() == m_document && view->currentLayer() == layer && view->textEntryActive();
+    m_timeline->setLayerLockGuard([this](std::optional<int> layer, QWidget* dialogParent) {
+        auto const editingUnlockedLayer = [this, layer](Canvas const* view) {
+            if (!view || view->document() != m_document || !view->textEntryActive())
+                return false;
+            auto const& layers = m_document->scene().layers;
+            int const edited = view->currentLayer();
+            return edited >= 0 && edited < layers.size() && (!layer || *layer == edited) && !layers[edited].locked;
         };
-        if (!editingLayer(m_canvas) && !editingLayer(drawingWindowView()))
+        if (!editingUnlockedLayer(m_canvas) && !editingUnlockedLayer(drawingWindowView()))
             return true;
-        QMessageBox::information(m_timeline->window(), tr("Unfinished Text"),
-                                 tr("The layer was not locked. Finish or cancel the active text in Camera or Drawing, "
-                                    "then lock the layer again. Return finishes editing; Escape cancels it."));
+        QMessageBox::information(dialogParent, tr("Unfinished Text"),
+                                 layer ? tr("The layer was not locked. Finish or cancel the active text in Camera or Drawing, "
+                                            "then lock the layer again. Return finishes editing; Escape cancels it.")
+                                       : tr("No layer locks were changed. Finish or cancel the active text in Camera or Drawing, "
+                                            "then lock the layers again. Return finishes editing; Escape cancels it."));
         return false;
     });
     // The symbol frame shown over the Camera view follows the current frame.  (Guarded: the Timeline can still say so while

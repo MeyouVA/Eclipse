@@ -235,6 +235,12 @@ bool Timeline::viewportEvent(QEvent* event)
     return true;
 }
 
+void Timeline::setAllLayersLocked(bool locked, QWidget* dialogParent)
+{
+    if (!locked || !m_canLockLayers || m_canLockLayers(std::nullopt, dialogParent))
+        m_document->setAllLocked(locked);
+}
+
 bool Timeline::pressSwitch(QPoint pos)
 {
     Scene const& scene = m_document->scene();
@@ -249,7 +255,7 @@ bool Timeline::pressSwitch(QPoint pos)
         } else if (column == Solo) {
             m_document->clearSolo();
         } else if (column == Lock) {
-            m_document->setAllLocked(!allLayersLocked(scene));
+            setAllLayersLocked(!allLayersLocked(scene), window());
         } else if (column == Onion) {
             // Off for every layer.
             QVector<int> on;
@@ -287,7 +293,7 @@ bool Timeline::pressSwitch(QPoint pos)
         m_document->setLayerSolo(layer, !scene.layers[layer].solo);
     } else if (column == Lock) {
         bool const locked = scene.layers[layer].locked;
-        if (locked || !m_canLockRow || m_canLockRow(layer))
+        if (locked || !m_canLockLayers || m_canLockLayers(layer, window()))
             m_document->setLayerLocked(layer, !locked);
     } else if (column == Onion) {
         if (scene.layers[layer].holdsDrawings())
