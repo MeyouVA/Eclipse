@@ -644,7 +644,20 @@ void Timeline::wheelEvent(QWheelEvent* event)
 {
     // Ctrl and the wheel: wider or narrower frames.
     if (event->modifiers() & Qt::ControlModifier) {
-        setCellWidth(m_cellWidth + (event->angleDelta().y() > 0 ? 1 : -1));
+        int const delta = event->angleDelta().y();
+        int const width = m_cellWidth + (delta > 0 ? 1 : -1);
+        int pointerInGrid = -1;
+        if (delta != 0 && event->modifiers() == Qt::ControlModifier && event->buttons() == Qt::NoButton) {
+            QPoint const pos = viewport()->mapFromGlobal(event->globalPosition().toPoint());
+            int const grid = pos.x() - headerWidth();
+            if (grid >= 0 && viewport()->rect().contains(pos) && (pos.y() < kRulerHeight || rowAt(pos.y()) >= 0)
+                && frameAt(pos.x()) < m_document->scene().frameCount())
+                pointerInGrid = grid;
+        }
+        if (pointerInGrid >= 0)
+            applyCellWidth(width, true, pointerInGrid);
+        else
+            setCellWidth(width);
         event->accept();
         return;
     }

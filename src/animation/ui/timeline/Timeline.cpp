@@ -404,7 +404,7 @@ void Timeline::setCellWidth(int width)
     applyCellWidth(width, false);
 }
 
-void Timeline::applyCellWidth(int width, bool preserveViewedRegion)
+void Timeline::applyCellWidth(int width, bool preserveViewedRegion, int pointerInGrid)
 {
     width = std::clamp(width, 4, 30);
     if (width == m_cellWidth)
@@ -415,12 +415,20 @@ void Timeline::applyCellWidth(int width, bool preserveViewedRegion)
     qint64 const before = qint64(m_frame) * m_cellWidth - first;
     qint64 const playhead = before + m_cellWidth / 2;
     int const room = viewport()->width() - headerWidth();
-    // Explicit zoom controls keep the viewed centre if the playhead was scrolled out of sight.
-    bool const useCentre = preserveViewedRegion && room > 0 && (playhead < 0 || playhead >= room)
+    // An offscreen playhead leaves either the viewed centre or the hit time under the pointer in place.
+    bool const useViewAnchor = preserveViewedRegion && room > 0 && (playhead < 0 || playhead >= room)
         && viewport()->isVisible() && !viewport()->visibleRegion().isEmpty();
-    int const centre = room / 2;
-    qint64 const scroll = useCentre ? qRound64(double(qint64(first) + centre) * width / m_cellWidth) - centre
-                                   : qint64(m_frame) * width - before;
+    qint64 scroll = qint64(m_frame) * width - before;
+    if (useViewAnchor) {
+        int const anchor = pointerInGrid >= 0 ? pointerInGrid : room / 2;
+        qint64 const content = qint64(first) + anchor;
+        qint64 scaled = qRound64(double(content) * width / m_cellWidth);
+        if (pointerInGrid >= 0) {
+            qint64 const cellStart = (content / m_cellWidth) * width;
+            scaled = std::clamp(scaled, cellStart, cellStart + width - 1);
+        }
+        scroll = scaled - anchor;
+    }
     m_cellWidth = width;
     updateScrollBars();
     rail->setValue(int(std::clamp(scroll, qint64(rail->minimum()), qint64(rail->maximum()))));

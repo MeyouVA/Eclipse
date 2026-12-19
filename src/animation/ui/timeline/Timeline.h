@@ -248,7 +248,7 @@ private:
     void onDocumentChanged();
     void updateScrollBars();
     void setCellWidthFromControls(int width) { applyCellWidth(width, true); }
-    void applyCellWidth(int width, bool preserveViewedRegion);
+    void applyCellWidth(int width, bool preserveViewedRegion, int pointerInGrid = -1);
     void revealCurrentFrame();
     void rebuildRows();
     // Row 0 is the front layer, i.e. the last one of the scene.  -1 for a layer folded away.
