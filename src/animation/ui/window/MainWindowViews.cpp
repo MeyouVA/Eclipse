@@ -501,10 +501,19 @@ void MainWindow::createViews()
                             : id == QLatin1String("DeskDock") ? QStringLiteral("menu.deskView")
                             : id == QLatin1String("FunctionDock") ? QStringLiteral("menu.functionView") : QString();
         if (!own.isEmpty())
-            bar->setViewMenu([this, own] {
-                if (own == QLatin1String("menu.nodeView"))
+            bar->setViewMenu([this, d, own] {
+                bool const nodeView = own == QLatin1String("menu.nodeView");
+                if (nodeView)
                     syncNodeViewChecks();
-                return m_actions->createMenu(own, this);
+                QMenu* const menu = m_actions->createMenu(own, this);
+                if (menu && nodeView && d->isFloating()) {
+                    QAction* const find = m_actions->action(QStringLiteral("FindToolsAndViews"));
+                    if (find && !menu->actions().contains(find)) {
+                        menu->addSeparator();
+                        menu->addAction(find);
+                    }
+                }
+                return menu;
             });
     }
     qApp->installEventFilter(this);
