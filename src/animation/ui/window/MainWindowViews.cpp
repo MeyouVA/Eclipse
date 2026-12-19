@@ -91,7 +91,7 @@ protected:
 
 class PlaybackFrameFields final : public QWidgetAction {
 public:
-    PlaybackFrameFields(QToolBar* bar, QWidget* fields, QList<QAction*> commands)
+    PlaybackFrameFields(QToolBar* bar, QWidget* fields, QSpinBox const* start, QSpinBox const* stop, QList<QAction*> commands)
         : QWidgetAction(bar), m_fields(fields)
     {
         QString const title = MainWindow::tr("Frame and Playback Range");
@@ -99,8 +99,12 @@ public:
         setText(title);
         auto* const menu = new QMenu(title, bar);
         setMenu(menu);
-        auto const populate = [bar, menu, commands] {
+        auto const populate = [bar, menu, start, stop, commands] {
             menu->clear();
+            // The inline fields are hidden here and either endpoint may be outside the ruler.
+            auto* const readout = menu->addAction(MainWindow::tr("Playback range: %1\u2013%2").arg(start->value()).arg(stop->value()));
+            readout->setObjectName(QStringLiteral("PlaybackRangeReadout"));
+            readout->setEnabled(false);
             for (QAction* command : commands) {
                 // A command explicitly placed in this toolbar already has its own entry.
                 if (command && !bar->actions().contains(command))
@@ -1170,7 +1174,7 @@ void MainWindow::createTimelineView()
         field(tr("  Frame "), m_frameBox);
         field(tr("  Start "), m_startBox);
         field(tr("  Stop "), m_stopBox);
-        playback->addAction(new PlaybackFrameFields(playback, fields, {
+        playback->addAction(new PlaybackFrameFields(playback, fields, m_startBox, m_stopBox, {
             m_actions->action(QStringLiteral("PlayGotoFrame")),
             m_actions->action(QStringLiteral("PlaybackStartFrame")),
             m_actions->action(QStringLiteral("PlaybackStopFrame"))
