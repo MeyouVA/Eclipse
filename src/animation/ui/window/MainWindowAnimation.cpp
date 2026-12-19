@@ -8,6 +8,7 @@
 #include <QLabel>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QSet>
 #include "animation/ui/window/MainWindow.h"
 
 #include <QDockWidget>
@@ -337,13 +338,28 @@ void MainWindow::onActionHideSelection()
 
 void MainWindow::onActionShowSelectionHideOthers()
 {
-    QVector<int> layers = m_timeline->selectedLayers();
-    if (layers.isEmpty())
-        layers = {layer()};
+    QVector<int> selected = m_timeline->selectedLayers();
+    if (selected.isEmpty())
+        selected = {layer()};
+    Scene const& scene = m_document->scene();
+    QSet<int> shown;
+    for (int l : std::as_const(selected)) {
+        if (l < 0 || l >= scene.layers.size())
+            continue;
+        shown.insert(l);
+        // Only Group ancestors can block a descendant in Scene::enabled().
+        for (int up = scene.parentIndex(l), depth = 0; up >= 0 && depth < 256; up = scene.parentIndex(up), ++depth)
+            if (scene.layers[up].kind == Layer::Group)
+                shown.insert(up);
+    }
+    if (shown.isEmpty())
+        return;
     m_document->beginMacro(tr("Show Selection And Hide All Others"));
-    for (int l = 0; l < m_document->scene().layers.size(); ++l)
-        if (m_document->scene().layers[l].visible != layers.contains(l))
-            m_document->setLayerVisible(l, layers.contains(l));
+    for (int l = 0; l < scene.layers.size(); ++l) {
+        bool const visible = shown.contains(l);
+        if (scene.layers[l].visible != visible)
+            m_document->setLayerVisible(l, visible);
+    }
     m_document->endMacro();
 }
 
