@@ -1,4 +1,5 @@
 #include "board/ui/BoardWindow.h"
+#include "animation/ui/window/ElidedLabel.h"
 #include "board/model/BoardArchive.h"
 #include "board/ui/BoardFrameNumbers.h"
 #include "board/ui/BoardPlayback.h"
@@ -15,6 +16,7 @@
 #include <QSignalBlocker>
 #include <QSlider>
 #include <QTemporaryDir>
+#include <QTextDocument>
 #include <QVBoxLayout>
 #include <algorithm>
 
@@ -66,8 +68,17 @@ std::optional<bool> BoardWindow::viewUnwritableProject(QString const& path)
     viewer.setWindowFlag(Qt::WindowMaximizeButtonHint);
     viewer.resize(960, 640);
     auto* layout = new QVBoxLayout(&viewer);
-    auto* notice = new QLabel(tr("View only: Eclipse cannot write to the project folder."), &viewer);
-    notice->setWordWrap(true);
+    auto* notice = new ElidedLabel(&viewer);
+    notice->setTextFormat(Qt::PlainText);
+    notice->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    notice->setWidthMode(ElidedLabel::WidthMode::Readout);
+    QString const permission = tr("View only: Eclipse cannot write to the project folder.");
+    auto const showNotice = [notice, permission](QString const& warning) {
+        QString const text = warning.isEmpty() ? permission : tr("%1  \u00b7  Audio: %2").arg(permission, warning);
+        notice->setFullText(text.simplified(), warning.isEmpty() ? QString() : Qt::convertFromPlainText(text));
+        notice->setAccessibleName(text);
+    };
+    showNotice({});
     layout->addWidget(notice);
     auto* preview = new BoardPreview(&viewer);
     preview->setMinimumSize(320, 180);
@@ -119,11 +130,12 @@ std::optional<bool> BoardWindow::viewUnwritableProject(QString const& path)
         slider->setAccessibleDescription(tr("Frame %1").arg(number));
         position->setText(tr("%1 · Panel %2 · Frame %3").arg(shot.name).arg(span->panel + 1).arg(number));
     });
-    connect(&playback, &BoardPlayback::playingChanged, play, [play](bool playing) { play->setText(playing ? tr("Pause") : tr("Play")); });
-    connect(&playback, &BoardPlayback::message, notice, [notice](QString const& message) {
-        notice->setTextFormat(Qt::PlainText);
-        notice->setText(tr("View only: %1").arg(message));
+    connect(&playback, &BoardPlayback::playingChanged, play, [play, showNotice](bool playing) {
+        play->setText(playing ? tr("Pause") : tr("Play"));
+        if (!playing)
+            showNotice({});
     });
+    connect(&playback, &BoardPlayback::message, notice, showNotice);
     connect(slider, &QSlider::valueChanged, &viewer, [&](int frame) { playback.seek(frame); });
     connect(play, &QPushButton::clicked, &playback, &BoardPlayback::toggle);
     connect(previous, &QPushButton::clicked, &viewer, [&] {
