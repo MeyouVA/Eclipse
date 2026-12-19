@@ -2,6 +2,7 @@
 #include "canvas/Canvas.h"
 #include "canvas/CanvasShiftTraceShared.h"
 
+#include <algorithm>
 #include <cmath>
 #include <numeric>
 
@@ -175,13 +176,25 @@ void Canvas::penDownTool(QPointF widgetPos, float pressure, bool panning, Qt::Ke
         return;
     }
     if (!scene.layers[m_layer].holdsDrawings()) {
-        QString const reason = scene.layers[m_layer].kind == Layer::Sound
-            ? tr("A sound layer holds no drawings. Select a drawing layer to draw.")
-            : scene.layers[m_layer].kind == Layer::Camera
-            ? tr("The camera holds no drawings. Select a drawing layer to draw, or use the Transform tool to move the camera.")
-            : scene.layers[m_layer].kind == Layer::Peg
-            ? tr("A peg holds no drawings. Select a drawing layer to draw, or use the Transform tool to move the peg.")
-            : tr("This layer holds no drawings. Select a drawing layer to draw.");
+        Layer::Kind const kind = scene.layers[m_layer].kind;
+        bool const noDrawing = std::none_of(scene.layers.cbegin(), scene.layers.cend(),
+            [](Layer const& layer) { return layer.holdsDrawings(); });
+        QString reason;
+        if (noDrawing) {
+            reason = kind == Layer::Camera
+                ? tr("No drawing layer here. Add one with Insert > Drawing, or use Transform to move the camera.")
+                : kind == Layer::Peg
+                ? tr("No drawing layer here. Add one with Insert > Drawing, or use Transform to move the peg.")
+                : tr("No drawing layer here. Add one with Insert > Drawing.");
+        } else {
+            reason = kind == Layer::Sound
+                ? tr("A sound layer holds no drawings. Select a drawing layer to draw.")
+                : kind == Layer::Camera
+                ? tr("The camera holds no drawings. Select a drawing layer to draw, or use the Transform tool to move the camera.")
+                : kind == Layer::Peg
+                ? tr("A peg holds no drawings. Select a drawing layer to draw, or use the Transform tool to move the peg.")
+                : tr("This layer holds no drawings. Select a drawing layer to draw.");
+        }
         emit message(reason);
         emit drawingInputRejected(reason);
         return;
