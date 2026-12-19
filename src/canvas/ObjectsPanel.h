@@ -63,6 +63,7 @@ private:
     void pushSelection();
     void updateActions();
     Drawing const* drawing() const;
+    bool rowsMatchDrawing() const;
     QVector<DrawingObjects::Ref> refsOf(QTreeWidgetItem const* item) const;
     QTreeWidgetItem* rowOf(DrawingObjects::Ref const& ref) const;
     QIcon thumbnail(Drawing const& drawing, DrawingObjects::Ref const& ref) const;

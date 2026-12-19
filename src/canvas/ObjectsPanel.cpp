@@ -31,6 +31,19 @@ namespace {
 constexpr int kThumbnailLimit = 400;
 constexpr int kThumbnail = 28;
 
+struct DrawingOwner {
+    quint64 drawing = 0;
+    int layer = 0;
+    int symbol = 0;
+    bool operator==(DrawingOwner const&) const = default;
+};
+
+DrawingOwner ownerOf(Canvas const& canvas, Drawing const& drawing)
+{
+    auto const& document = *canvas.document();
+    return {drawing.editIdentity, document.scene().layers[canvas.currentLayer()].id, document.currentSymbolId()};
+}
+
 // An eye or a lock in its column: pressed to change it; dim when off, half when some of a group are.
 class FlagDelegate : public QStyledItemDelegate {
 public:
@@ -91,6 +104,7 @@ public:
     std::function<void(QList<QTreeWidgetItem*> const&, QTreeWidgetItem*, int)> onDrop;
     std::function<void()> onDelete;
     std::function<void()> onRename;
+    DrawingOwner owner;
 
     void setCurrentFromCanvas(QTreeWidgetItem* item, int column)
     {
@@ -264,16 +278,35 @@ void ObjectsPanel::setCanvas(Canvas* canvas)
     for (auto const& connection : std::as_const(m_connections))
         disconnect(connection);
     m_connections.clear();
+    auto* const list = static_cast<ObjectList*>(m_list);
+    bool const changedCanvas = m_canvas != canvas;
     m_canvas = canvas;
+    auto stale = [this] {
+        scheduleRefresh();
+        if (!rowsMatchDrawing())
+            updateActions();
+    };
+    // Project and symbol changes can reuse the same layer and drawing keys.
+    auto replaceScene = [list, stale] {
+        list->owner = {};
+        stale();
+    };
+    if (changedCanvas)
+        replaceScene();
+    else
+        scheduleRefresh();
     if (canvas) {
-        auto stale = [this] { scheduleRefresh(); };
         m_connections << connect(canvas, &Canvas::currentCellChanged, this, stale);
         m_connections << connect(canvas, &Canvas::artChanged, this, stale);
         m_connections << connect(canvas, &Canvas::selectionChanged, this, [this] { syncFromCanvas(chosen()); });
         m_connections << connect(canvas->document(), &Document::changed, this, stale);
-        m_connections << connect(canvas, &QObject::destroyed, this, stale);
+        m_connections << connect(canvas->document(), &Document::resetDone, this, replaceScene);
+        m_connections << connect(canvas->document(), &Document::levelChanged, this, replaceScene);
+        m_connections << connect(canvas, &QObject::destroyed, this, [this, list] {
+            list->owner = {};
+            scheduleRefresh();
+        });
     }
-    scheduleRefresh();
 }
 
 Canvas* ObjectsPanel::canvas() const
@@ -342,19 +375,28 @@ void ObjectsPanel::describeFlags(QTreeWidgetItem* item) const
     item->setData(LockColumn, Qt::AccessibleDescriptionRole, lockTip);
 }
 
+bool ObjectsPanel::rowsMatchDrawing() const
+{
+    auto const* const d = drawing();
+    return d && d->editIdentity && static_cast<ObjectList const*>(m_list)->owner == ownerOf(*m_canvas, *d);
+}
+
 void ObjectsPanel::rebuild()
 {
     m_dirty = false;
     QScopedValueRollback<bool> const syncing(m_syncing, true);
+    auto* const list = static_cast<ObjectList*>(m_list);
+    Drawing const* const d = drawing();
+    DrawingOwner const owner = d ? ownerOf(*m_canvas, *d) : DrawingOwner{};
+    bool const sameOwner = owner.drawing && list->owner == owner;
     int const scrolled = m_list->verticalScrollBar()->value();
-    QVector<Ref> const before = chosen();
+    QVector<Ref> const before = sameOwner ? chosen() : QVector<Ref>{};
     int const column = m_list->currentColumn();
-    QTreeWidgetItem const* active = m_list->currentItem();
+    QTreeWidgetItem const* const active = sameOwner ? m_list->currentItem() : nullptr;
     QString const key = active ? active->data(0, KeyRole).toString() : QString();
     Ref const refAtFocus = active && active->data(0, RowRole).toInt() == ObjectRow
         ? Ref{active->data(0, SheetRole).toInt(), active->data(0, KindRole).toInt(), active->data(0, IndexRole).toInt()} : Ref{};
     m_list->clear();
-    Drawing const* const d = drawing();
     if (!m_canvas) {
         m_heading->setText(tr("No view"));
     } else if (!d) {
@@ -444,6 +486,7 @@ void ObjectsPanel::rebuild()
         if (m_list->topLevelItemCount() == 0)
             m_heading->setText(m_heading->text() + tr("  (empty)"));
     }
+    list->owner = owner;
     m_list->doItemsLayout();    // lay the rows out now, so the scroll range is right before it is put back
     syncFromCanvas(before, false);
     QTreeWidgetItem* focus = refAtFocus.index >= 0 ? rowOf(refAtFocus) : nullptr;
@@ -453,8 +496,14 @@ void ObjectsPanel::rebuild()
                 focus = *it;
                 break;
             }
-    if (focus && column >= 0)
+    if (focus && column >= 0) {
         m_list->setCurrentItem(focus, column, QItemSelectionModel::NoUpdate);
+    } else if (d && !sameOwner) {
+        QVector<Ref> const selected = m_canvas->selectedObjects();
+        if (selected.size() == 1)
+            if (auto* const picked = rowOf(selected.first()))
+                list->setCurrentFromCanvas(picked, NameColumn);
+    }
     m_list->verticalScrollBar()->setValue(scrolled);
     updateActions();
 }
@@ -518,6 +567,8 @@ QVector<Ref> ObjectsPanel::refsOf(QTreeWidgetItem const* item) const
 
 QVector<Ref> ObjectsPanel::chosen() const
 {
+    if (!rowsMatchDrawing())
+        return {};
     QVector<Ref> refs;
     for (QTreeWidgetItem const* item : m_list->selectedItems())
         for (Ref const& ref : refsOf(item))
@@ -537,7 +588,7 @@ QTreeWidgetItem* ObjectsPanel::rowOf(Ref const& ref) const
 
 void ObjectsPanel::syncFromCanvas(QVector<Ref> const& kept, bool reveal)
 {
-    if (!m_canvas || m_dirty)
+    if (m_dirty || !rowsMatchDrawing())
         return;
     bool const followCurrent = reveal && !m_syncing;
     QScopedValueRollback<bool> const syncing(m_syncing, true);
@@ -573,7 +624,7 @@ void ObjectsPanel::syncFromCanvas(QVector<Ref> const& kept, bool reveal)
 
 void ObjectsPanel::pushSelection()
 {
-    if (!m_canvas)
+    if (!rowsMatchDrawing())
         return;
     Drawing const* const d = drawing();
     QVector<Ref> refs = chosen();
@@ -607,7 +658,7 @@ void ObjectsPanel::populateMenu(QMenu* menu)
 {
     QVector<Ref> const refs = chosen();
     Drawing const* const d = drawing();
-    bool const editable = d && m_canvas && m_canvas->canEditCurrentDrawing();
+    bool const editable = d && rowsMatchDrawing() && m_canvas->canEditCurrentDrawing();
     bool const any = editable && !refs.isEmpty();
     auto add = [this, menu](QString const& text, bool enabled, std::function<void()> run) {
         QAction* action = menu->addAction(text);

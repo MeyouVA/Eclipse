@@ -30,7 +30,7 @@ bool ObjectsPanel::edit(QString const& text, std::function<bool(Drawing&)> const
         return false;
     }
     Drawing const* const current = drawing();
-    if (!current)
+    if (!current || !rowsMatchDrawing())
         return false;
     Drawing changed = *current;
     if (!change(changed))
@@ -149,6 +149,8 @@ void ObjectsPanel::showAll()
 
 void ObjectsPanel::renameChosen()
 {
+    if (!rowsMatchDrawing())
+        return;
     QList<QTreeWidgetItem*> const rows = m_list->selectedItems();
     if (rows.size() != 1 || rows.first()->data(0, RowRole).toInt() != ObjectRow || !(rows.first()->flags() & Qt::ItemIsEditable))
         return;
