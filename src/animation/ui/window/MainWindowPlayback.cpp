@@ -18,6 +18,9 @@
 #include <QTemporaryDir>
 #include <QStatusBar>
 #include <QSlider>
+#include <QPlainTextEdit>
+#include <QTextBlock>
+#include <QTextLayout>
 
 #include "actions/manager/ActionManager.h"
 #include "audio/sound/Sound.h"
@@ -66,6 +69,26 @@ void MainWindow::onActionTogglePlayback()
 
 void MainWindow::playDirection(int direction)
 {
+    // Mini and Xsheet preview set up their temporary range before reaching this start.
+    if (!m_playTimer.isActive() && !m_mini) {
+        auto const hasUnfinishedText = [this](Canvas const* view, bool guardLiteralText) {
+            if (!view || view->document() != m_document)
+                return false;
+            auto const* editor = view->textEntryEditor();
+            if (!editor)
+                return false;
+            if (guardLiteralText && !editor->toPlainText().isEmpty())
+                return true;
+            auto const* layout = editor->textCursor().block().layout();
+            return layout && !layout->preeditAreaText().isEmpty();
+        };
+        if (hasUnfinishedText(m_canvas, true) || hasUnfinishedText(drawingWindowView(), false)) {
+            m_actions->setChecked(QStringLiteral("PlayToggle"), false);
+            QMessageBox::information(this, tr("Unfinished Text"),
+                                     tr("Playback was not started. Finish or cancel the active text in Camera or Drawing, then try again."));
+            return;
+        }
+    }
     if(m_playTimer.isActive()) stop();
     onActionShuttleReset();
     m_playDirection=direction<0?-1:1;
