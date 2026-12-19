@@ -235,6 +235,16 @@ bool Timeline::viewportEvent(QEvent* event)
     return true;
 }
 
+bool Timeline::allowExplicitCellNavigation(int layer, int frame, QWidget* dialogParent) const
+{
+    if (!m_canNavigateExplicitly)
+        return true;
+    Scene const& scene = m_document->scene();
+    layer = std::clamp(layer, 0, int(scene.layers.size()) - 1);
+    frame = std::clamp(frame, 0, scene.frameCount() - 1);
+    return (layer == m_layer && frame == m_frame) || m_canNavigateExplicitly(layer, frame, dialogParent);
+}
+
 void Timeline::setAllLayersLocked(bool locked, QWidget* dialogParent)
 {
     if (!locked || !m_canLockLayers || m_canLockLayers(std::nullopt, dialogParent))
@@ -520,6 +530,8 @@ void Timeline::mousePressEvent(QMouseEvent* event)
                 m_moveRows = m_moveFrames = 0;
                 return;
             }
+            if (event->modifiers() == Qt::NoModifier && !allowExplicitCellNavigation(m_rows[row], frame, window()))
+                return;
             m_selecting = true;   // dragging on selects a block
         } else if (pos.x() >= header) {
             m_scrubbing = true;   // on the ruler: dragging on goes through the frames

@@ -468,8 +468,8 @@ public slots:
     bool playsIn(QString const& which) const { return m_playViews.contains(which); }
     void onActionToggleSound(bool on) { m_soundOn = on; }
     void onActionFirstFrame();
-    void onActionPreviousFrame() { stepFrame(-1); }
-    void onActionNextFrame() { stepFrame(+1); }
+    void onActionPreviousFrame() { stepFrameFromAction(-1); }
+    void onActionNextFrame() { stepFrameFromAction(+1); }
     void onActionLastFrame();
     void onActionGotoFrame();
     void onActionPlaybackStartFrame();
@@ -1230,6 +1230,7 @@ private:     // while a template is being edited: the scene put aside
     void showFrameInStillViews();
     void advanceFrame();
     void stepFrame(int delta);
+    void stepFrameFromAction(int delta);
     void stepDrawing(int direction);
     void stepKeyframe(int direction);
     void renameLayer(int layer);

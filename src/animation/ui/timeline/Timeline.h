@@ -192,6 +192,9 @@ public:
     void setPlayRange(int start, int stop);
     // An explicit frame jump reveals the playhead even when the frame is already current.
     void goToFrame(int frame);
+    // Only deliberate grid picks and Previous/Next Frame commands ask before navigating.
+    void setExplicitCellNavigationGuard(std::function<bool(int, int, QWidget*)> guard) { m_canNavigateExplicitly = std::move(guard); }
+    bool allowExplicitCellNavigation(int layer, int frame, QWidget* dialogParent) const;
 
 public slots:
     // Clamps to the scene and emits currentCellChanged when something changed.
@@ -369,4 +372,5 @@ private:
     bool m_scrubbing = false;  // the ruler is being dragged through
     int m_endFrames = 0;       // and the scene would be this long
     std::function<bool(std::optional<int>, QWidget*)> m_canLockLayers;
+    std::function<bool(int, int, QWidget*)> m_canNavigateExplicitly;
 };

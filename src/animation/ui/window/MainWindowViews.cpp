@@ -24,6 +24,9 @@
 #include <QToolButton>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPlainTextEdit>
+#include <QTextBlock>
+#include <QTextLayout>
 #include <QMenu>
 #include <QPainter>
 #include <QSlider>
@@ -1101,6 +1104,22 @@ void MainWindow::createTimelineView()
                                             "then lock the layer again. Return finishes editing; Escape cancels it.")
                                        : tr("No layer locks were changed. Finish or cancel the active text in Camera or Drawing, "
                                             "then lock the layers again. Return finishes editing; Escape cancels it."));
+        return false;
+    });
+    m_timeline->setExplicitCellNavigationGuard([this](int layer, int frame, QWidget* dialogParent) {
+        if (m_playTimer.isActive())
+            return true;
+        auto const leavingComposition = [this, layer, frame](Canvas const* view) {
+            if (!view || view->document() != m_document || (view->currentLayer() == layer && view->currentFrame() == frame))
+                return false;
+            auto const* editor = view->textEntryEditor();
+            auto const* layout = editor ? editor->textCursor().block().layout() : nullptr;
+            return layout && !layout->preeditAreaText().isEmpty();
+        };
+        if (!leavingComposition(m_canvas) && !leavingComposition(drawingWindowView()))
+            return true;
+        QMessageBox::information(dialogParent, tr("Unfinished Text"),
+                                 tr("The current cell was not changed. Finish or cancel the text you are composing in Camera or Drawing, then try again."));
         return false;
     });
     // The symbol frame shown over the Camera view follows the current frame.  (Guarded: the Timeline can still say so while

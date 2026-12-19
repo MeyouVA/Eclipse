@@ -312,6 +312,12 @@ void MainWindow::stepFrame(int delta)
     m_timeline->setCurrentFrame(frame() + delta);
 }
 
+void MainWindow::stepFrameFromAction(int delta)
+{
+    if (m_timeline->allowExplicitCellNavigation(layer(), frame() + delta, this))
+        stepFrame(delta);
+}
+
 void MainWindow::stepDrawing(int direction)
 {
     Layer const& l = m_document->scene().layers[layer()];
