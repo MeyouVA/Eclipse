@@ -17,6 +17,7 @@ public:
     explicit BoardDockTitle(QDockWidget* dock, std::function<void(QMenu*)> fillMenu = {});
     QToolButton* menuButton() const { return m_menuButton; }
     QMenu* menu() const { return m_menu; }
+    bool confirmingWithKeyboard() const;
 
     struct DockActions {
         QAction* floating;

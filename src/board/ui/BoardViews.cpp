@@ -422,11 +422,30 @@ void BoardWindow::buildViewMenus()
     m_layerDock->setTitleBarWidget(new BoardDockTitle(m_layerDock, [this](QMenu* menu) { m_layers->populateMenu(menu); }));
     m_objectsDock->setTitleBarWidget(new BoardDockTitle(m_objectsDock, [this](QMenu* menu) { m_objects->populateMenu(menu); }));
     m_captionDock->setTitleBarWidget(new BoardDockTitle(m_captionDock, [this, addActions](QMenu* menu) {
+        QPointer<BoardDockTitle> const title = qobject_cast<BoardDockTitle*>(m_captionDock->titleBarWidget());
         for (int i = 0; i < m_inspectorTabs->count(); ++i) {
             QAction* tab = menu->addAction(m_inspectorTabs->tabText(i));
             tab->setCheckable(true);
             tab->setChecked(i == m_inspectorTabs->currentIndex());
-            connect(tab, &QAction::triggered, m_inspectorTabs, [tabs = m_inspectorTabs, i] { tabs->setCurrentIndex(i); });
+            connect(tab, &QAction::triggered, m_inspectorTabs, [tabs = m_inspectorTabs, title, i] {
+                if (tabs->currentIndex() == i)
+                    return;
+                tabs->setCurrentIndex(i);
+                if (!title || !title->confirmingWithKeyboard())
+                    return;
+                QPointer<QWidget> const page = tabs->currentWidget();
+                QPointer<QWidget> const host = tabs->window();
+                QPointer<QToolButton> const button = title->menuButton();
+                // Focus the chosen page only after the native popup releases its focus.
+                QTimer::singleShot(0, tabs, [tabs, page, host, button] {
+                    if (!page || tabs->currentWidget() != page || page->visibleRegion().isEmpty()
+                        || !host || tabs->window() != host || QApplication::activeWindow() != host
+                        || !button || QApplication::focusWidget() != button
+                        || QApplication::activePopupWidget() || QApplication::activeModalWidget())
+                        return;
+                    focusInside(page);
+                });
+            });
         }
         menu->addSeparator();
         addActions(menu, {"BoardCaptionAdd", "BoardCaptionRemove", "BoardFindCaption"});

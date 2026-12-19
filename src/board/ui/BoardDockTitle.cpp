@@ -75,6 +75,11 @@ BoardDockTitle::DockActions BoardDockTitle::addDockActions(QMenu& menu, QDockWid
     return {floating, close};
 }
 
+bool BoardDockTitle::confirmingWithKeyboard() const
+{
+    return static_cast<BoardDockOptionsMenu const*>(m_menu)->confirmingWithKeyboard();
+}
+
 void BoardDockTitle::rebuildMenu()
 {
     m_menu->clear();
@@ -88,7 +93,7 @@ void BoardDockTitle::rebuildMenu()
     connect(floating, &QAction::triggered, this, [this, dockAction] {
         bool const wasFloating = m_dock->isFloating();
         bool const keyboardDock = dockAction && wasFloating
-            && static_cast<BoardDockOptionsMenu*>(m_menu)->confirmingWithKeyboard();
+            && confirmingWithKeyboard();
         m_dock->setFloating(!wasFloating);
         if (keyboardDock && !m_dock->isFloating())
             emit keyboardDocked();
