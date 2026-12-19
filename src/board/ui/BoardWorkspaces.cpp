@@ -13,6 +13,7 @@
 #include <QDockWidget>
 #include <QFontMetrics>
 #include <QLayout>
+#include <QLocale>
 #include <QMenu>
 #include <QPlainTextEdit>
 #include <QScopeGuard>
@@ -80,7 +81,7 @@ void BoardWindow::buildWorkspaceToolbar(QToolBar* toolbar)
 
         auto const* region = side ? &m_collapsedSide : &m_collapsedBottom;
         auto folded = [collapse, region] { return collapse->isChecked() && !region->docks.isEmpty(); };
-        connect(panels, &QMenu::aboutToShow, restore, [this, panels, collapse, restore, unavailable, folded, side] {
+        connect(panels, &QMenu::aboutToShow, restore, [this, panels, collapse, restore, unavailable, folded, region, side, text] {
             bool const showRestore = folded();
             bool hasOpenDock = false;
             if (!showRestore) {
@@ -97,6 +98,18 @@ void BoardWindow::buildWorkspaceToolbar(QToolBar* toolbar)
                 panels->removeAction(collapse);
             else if (!panels->actions().contains(collapse))
                 panels->insertAction(restore, collapse);
+            QStringList names;
+            if (showRestore)
+                for (auto* dock : region->docks)
+                    if (dockInRegion(dock, side))
+                        names << dock->windowTitle();
+            QString label = text;
+            if (!names.isEmpty()) {
+                QString const members = QLocale().createSeparatedList(names).replace(u'&', QStringLiteral("&&"));
+                label = tr("%1: %2").arg(text, members);
+            }
+            if (restore->text() != label)
+                restore->setText(label);
             restore->setVisible(showRestore);
             restore->setEnabled(collapse->isEnabled());
             unavailable->setVisible(!showRestore && !hasOpenDock);
