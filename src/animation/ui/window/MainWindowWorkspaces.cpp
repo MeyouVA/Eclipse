@@ -447,6 +447,7 @@ void MainWindow::onActionWorkspaceManager()
     layout->addLayout(middle, 1);
     layout->addWidget(close);
     enable();
+    use->setDefault(true);
     dialog.resize(420, 320);
     dialog.exec();
 }
