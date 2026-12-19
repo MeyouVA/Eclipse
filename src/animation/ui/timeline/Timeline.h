@@ -199,9 +199,9 @@ public slots:
     void selectAll();
     void deselectAll() { clearRange(); }
     // View > Zoom In and the rest, with this view in use: how wide the frames are.
-    void onActionZoomIn() { setCellWidth(m_cellWidth + 2); }
-    void onActionZoomOut() { setCellWidth(m_cellWidth - 2); }
-    void onActionResetZoom() { setCellWidth(8); }
+    void onActionZoomIn() { setCellWidthFromControls(m_cellWidth + 2); }
+    void onActionZoomOut() { setCellWidthFromControls(m_cellWidth - 2); }
+    void onActionResetZoom() { setCellWidthFromControls(8); }
 
 signals:
     // Paste, with artwork copied last: it goes into the current drawing.
@@ -247,6 +247,8 @@ private:
     void paintThumbnails(QPainter& p, TimelinePaintSpace const& space, int layer, int y, int rowHeight);
     void onDocumentChanged();
     void updateScrollBars();
+    void setCellWidthFromControls(int width) { applyCellWidth(width, true); }
+    void applyCellWidth(int width, bool preserveViewedRegion);
     void revealCurrentFrame();
     void rebuildRows();
     // Row 0 is the front layer, i.e. the last one of the scene.  -1 for a layer folded away.

@@ -110,7 +110,7 @@ Timeline::Timeline(Document* document, QWidget* parent) : QAbstractScrollArea(pa
     m_zoom->setFixedWidth(90);
     m_zoom->setToolTip(tr("Zoom: how wide the frames are"));
     addScrollBarWidget(m_zoom, Qt::AlignLeft);
-    connect(m_zoom, &QSlider::valueChanged, this, &Timeline::setCellWidth);
+    connect(m_zoom, &QSlider::valueChanged, this, &Timeline::setCellWidthFromControls);
     connect(horizontalScrollBar(), &QScrollBar::valueChanged, this, &Timeline::hideMarkerToolTip);
     connect(m_document, &Document::changed, this, &Timeline::onDocumentChanged);
     auto* const span = new SelectionSpan(this, m_zoom);
@@ -401,15 +401,29 @@ QRect Timeline::markerRect(int marker) const
 
 void Timeline::setCellWidth(int width)
 {
+    applyCellWidth(width, false);
+}
+
+void Timeline::applyCellWidth(int width, bool preserveViewedRegion)
+{
     width = std::clamp(width, 4, 30);
     if (width == m_cellWidth)
         return;
     hideMarkerToolTip();
-    // The current frame stays where it is on the screen.
-    int const before = m_frame * m_cellWidth - horizontalScrollBar()->value();
+    auto* const rail = horizontalScrollBar();
+    int const first = rail->value();
+    qint64 const before = qint64(m_frame) * m_cellWidth - first;
+    qint64 const playhead = before + m_cellWidth / 2;
+    int const room = viewport()->width() - headerWidth();
+    // Explicit zoom controls keep the viewed centre if the playhead was scrolled out of sight.
+    bool const useCentre = preserveViewedRegion && room > 0 && (playhead < 0 || playhead >= room)
+        && viewport()->isVisible() && !viewport()->visibleRegion().isEmpty();
+    int const centre = room / 2;
+    qint64 const scroll = useCentre ? qRound64(double(qint64(first) + centre) * width / m_cellWidth) - centre
+                                   : qint64(m_frame) * width - before;
     m_cellWidth = width;
     updateScrollBars();
-    horizontalScrollBar()->setValue(m_frame * m_cellWidth - before);
+    rail->setValue(int(std::clamp(scroll, qint64(rail->minimum()), qint64(rail->maximum()))));
     if (m_zoom->value() != width) {
         QSignalBlocker const block(m_zoom);
         m_zoom->setValue(width);
