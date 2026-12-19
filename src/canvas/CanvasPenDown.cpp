@@ -12,6 +12,10 @@ void Canvas::penDown(QPointF widgetPos, float pressure, bool panning, Qt::Keyboa
 {
     static QVector<Tool> const looking = {Hand, Zoom, RotateView, Transform, IK, Rigging, Dropper, Morphing, SplineOffset, Turn3D, Reposition, StaticCamera};
     Scene const& scene = m_document->scene();
+    if (m_textEntryGuard && !panning && !m_spaceDown && !m_bending
+        && (m_leader && m_tabletTool < 0 ? m_leader->m_tool : m_tool) == Text
+        && canEditDrawing() && scene.layers[m_layer].visible && !m_textEntryGuard())
+        return;
     if (!panning && !m_spaceDown && !m_playing && !m_morphMacro && !looking.contains(m_tool)
         && m_layer >= 0 && m_layer < scene.layers.size() && !scene.layers[m_layer].locked
         && scene.layers[m_layer].holdsDrawings() && scene.layers[m_layer].morphing(m_frame)

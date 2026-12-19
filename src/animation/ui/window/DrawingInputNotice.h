@@ -29,12 +29,22 @@ public:
         m_timer.setSingleShot(true);
         m_timer.setInterval(3400);
         connect(&m_timer, &QTimer::timeout, this, &DrawingInputNotice::dismiss);
-        connect(&canvas, &Canvas::drawingInputRejected, this, &DrawingInputNotice::showReason);
-        connect(&canvas, &Canvas::currentCellChanged, this, &DrawingInputNotice::dismiss);
+        connect(&canvas, &Canvas::drawingInputRejected, this, [this](QString const& reason) { showReason(reason); });
+        connect(&canvas, &Canvas::currentCellChanged, this, [this] {
+            if (!m_playbackReason)
+                dismiss();
+        });
         connect(&canvas, &Canvas::toolChanged, this, &DrawingInputNotice::dismiss);
         connect(&canvas, &Canvas::drawingViewChanged, this, &DrawingInputNotice::dismiss);
         connect(canvas.document(), &Document::changed, this, &DrawingInputNotice::dismiss);
         canvas.installEventFilter(this);
+    }
+
+    void showPlaybackReason(QString const& reason) { showReason(reason, true); }
+    void clearPlaybackReason()
+    {
+        if (m_playbackReason)
+            dismiss();
     }
 
 protected:
@@ -70,12 +80,13 @@ private:
         move(layoutDirection() == Qt::RightToLeft ? m_canvas.width() - width - kInset : kInset, kInset);
     }
 
-    void showReason(QString const& reason)
+    void showReason(QString const& reason, bool playback = false)
     {
         QSize const room = availableRoom();
         if (!m_canvas.isVisible() || room.isEmpty())
             return;
         bool const announce = isHidden() || text() != reason;
+        m_playbackReason = playback;
         setText(reason);
         setAccessibleName(reason);
         placeNotice(room);
@@ -90,6 +101,7 @@ private:
 
     void dismiss()
     {
+        m_playbackReason = false;
         if (isHidden())
             return;
         m_timer.stop();
@@ -100,4 +112,5 @@ private:
 
     Canvas& m_canvas;
     QTimer m_timer;
+    bool m_playbackReason = false;
 };

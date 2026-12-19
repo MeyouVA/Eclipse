@@ -419,6 +419,7 @@ protected:
     int m_warpPickedLayer = 0;
     bool m_controlBoxAdds = false;  // (Shift) the points in the box are picked as well as those picked already
     QVector<QPointF> m_dragQuad;    // and where its corners are meanwhile
+    std::function<bool()> m_textEntryGuard;
     class TextEntry* m_textEntry = nullptr;   // where the Text tool is being typed into
     QPointF m_textAt;                         // and where the words will stand (layer coordinates)
     int m_textEdit = -1;                      // the painted area whose words are being changed; -1: new words

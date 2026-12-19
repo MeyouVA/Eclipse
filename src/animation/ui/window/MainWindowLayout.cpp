@@ -825,7 +825,18 @@ void MainWindow::setDrawingWindowShown(bool on)
         window->setObjectName(QStringLiteral("DrawingWindow"));
         Canvas* const view = new Canvas(m_document, window);
         view->setObjectName(QStringLiteral("DrawingWindowView"));
-        new DrawingInputNotice(*view);
+        auto* const notice = new DrawingInputNotice(*view);
+        view->setTextEntryGuard([this, notice] {
+            if (!m_playTimer.isActive())
+                return true;
+            notice->showPlaybackReason(tr("Pause playback before adding or editing text in Drawing."));
+            return false;
+        });
+        if (QAction* const play = m_actions->action(QStringLiteral("PlayToggle")))
+            connect(play, &QAction::toggled, notice, [notice](bool playing) {
+                if (!playing)
+                    notice->clearPlaybackReason();
+            });
         view->setDrawingView(true);
         view->setLeader(m_canvas);
         view->setCurrentCell(layer(), frame());
