@@ -1,4 +1,5 @@
 #include "board/ui/BoardWindow.h"
+#include "board/ui/BoardCameraCanvas.h"
 #include "board/ui/BoardFrameNumbers.h"
 #include "board/ui/BoardPlayback.h"
 #include "board/ui/BoardStage.h"
@@ -45,7 +46,15 @@ void BoardWindow::buildTimeline()
     m_thumbnailDock->raise();
     m_playback = new BoardPlayback(&m_document, this);
     connect(m_timeline, &BoardTimeline::seek, m_playback, [this](int frame) { m_playback->seek(frame); });
-    connect(m_timeline, &BoardTimeline::durationChanged, &m_document, &BoardDocument::setPanelLength);
+    connect(m_timeline, &BoardTimeline::durationChanged, this, [this](int shot, int panel, int frames) {
+        // A duration edit reloads Stage artwork and would detach a live text draft.
+        if (m_stage->canvas()->textEntryActive()) {
+            if (m_document.canSetPanelLength(shot, panel, frames))
+                statusBar()->showMessage(tr("Use Go to Stage to finish or cancel the text before resizing a panel."), 4000);
+            return;
+        }
+        m_document.setPanelLength(shot, panel, frames);
+    });
     connect(m_playback, &BoardPlayback::frameChanged, this, &BoardWindow::showPlaybackFrame);
     connect(m_playback, &BoardPlayback::playingChanged, this, [this](bool playing) {
         if (!playing) {
