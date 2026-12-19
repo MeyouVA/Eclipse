@@ -175,6 +175,14 @@ void BoardWindow::buildWorkspace()
     m_inspectorTabs = new QTabWidget(m_captionDock);
     m_inspectorTabs->setObjectName(QStringLiteral("BoardInspectorTabs"));
     m_captions = new BoardCaptions(&m_document, m_inspectorTabs);
+    m_captions->setStandaloneDurationBlock([this] {
+        if (!m_stage->canvas()->textEntryActive())
+            return false;
+        QString const hint = tr("Use Go to Stage to finish or cancel the text, then confirm the duration again.");
+        if (statusBar()->currentMessage() != hint)
+            statusBar()->showMessage(hint, 4000);
+        return true;
+    });
     m_inspectorTabs->addTab(m_captions, tr("Panel"));
     m_outline = new BoardPanelOutline(m_inspectorTabs, [this](QModelIndex const& index, QPoint const& anchor) {
         showOutlineContext(index, anchor);

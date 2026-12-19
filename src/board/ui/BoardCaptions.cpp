@@ -31,6 +31,8 @@
 #include <QToolTip>
 #include <QVBoxLayout>
 
+#include <utility>
+
 namespace {
 void setIdentityHelp(QLineEdit& field, QString const& identity)
 {
@@ -54,6 +56,80 @@ public:
     using QSpinBox::QSpinBox;
     int inputValue() const { return valueFromText(text()); }
     QLineEdit* editor() const { return lineEdit(); }
+
+    void setPanelDuration(int value)
+    {
+        if (m_accepting)
+            m_accepting->rejected.reset();
+        setValue(value);
+    }
+
+    void retainDurationDraft(int committed)
+    {
+        if (m_accepting)
+            m_accepting->rejected = committed;
+        else
+            restoreDraft(captureDraft(), committed);
+    }
+
+protected:
+    void keyPressEvent(QKeyEvent* event) override
+    {
+        if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)
+            acceptNative([&] { QSpinBox::keyPressEvent(event); });
+        else
+            QSpinBox::keyPressEvent(event);
+    }
+
+    void focusOutEvent(QFocusEvent* event) override
+    {
+        acceptNative([&] { QSpinBox::focusOutEvent(event); });
+    }
+
+private:
+    struct Draft {
+        QString text;
+        int cursor;
+        int anchor;
+        std::optional<int> rejected;
+    };
+
+    Draft captureDraft() const
+    {
+        auto const* input = editor();
+        int const cursor = input->cursorPosition();
+        int const start = input->selectionStart();
+        int const anchor = start < 0 ? cursor : cursor == start ? input->selectionEnd() : start;
+        return {input->text(), cursor, anchor, {}};
+    }
+
+    void restoreDraft(Draft const& draft, int committed)
+    {
+        QSignalBlocker const pause(this);
+        setValue(committed);
+        editor()->setText(draft.text);
+        editor()->setModified(true);
+        if (draft.anchor == draft.cursor)
+            editor()->setCursorPosition(draft.cursor);
+        else
+            editor()->setSelection(draft.anchor, draft.cursor - draft.anchor);
+    }
+
+    template <class Deliver> void acceptNative(Deliver deliver)
+    {
+        // Qt normalizes the field on Return and focus-out before emitting editingFinished.
+        if (signalsBlocked()) {
+            deliver();
+            return;
+        }
+        auto draft = captureDraft();
+        QScopedValueRollback<Draft*> const accepting(m_accepting, &draft);
+        deliver();
+        if (draft.rejected)
+            restoreDraft(draft, *draft.rejected);
+    }
+
+    Draft* m_accepting = nullptr;
 };
 
 class BoardPanelNameEdit final : public QLineEdit {
@@ -194,7 +270,7 @@ BoardCaptions::BoardCaptions(BoardDocument* document, QWidget* parent)
         m_soundtrack->setVisible(open);
     });
     layout->addWidget(m_scroll, 1);
-    connect(m_duration, &QSpinBox::editingFinished, this, &BoardCaptions::commitDuration);
+    connect(m_duration, &QSpinBox::editingFinished, this, &BoardCaptions::finishDurationEdit);
     connect(m_panelField, &QLineEdit::editingFinished, this, &BoardCaptions::commitPanelName);
     showPanel(-1, -1);
 }
@@ -296,6 +372,23 @@ void BoardCaptions::discardPanelEdit(PendingPanelEdit const& edit)
     }
 }
 
+void BoardCaptions::setStandaloneDurationBlock(std::function<bool()> blocked)
+{
+    m_blockStandaloneDuration = std::move(blocked);
+}
+
+void BoardCaptions::finishDurationEdit()
+{
+    if (m_blockStandaloneDuration && m_document->canSetPanelLength(m_shot, m_panel, m_duration->value())) {
+        int const committed = m_document->panel(m_shot, m_panel)->length;
+        if (m_blockStandaloneDuration()) {
+            m_duration->retainDurationDraft(committed);
+            return;
+        }
+    }
+    commitDuration();
+}
+
 void BoardCaptions::commitDuration()
 {
     if (!m_document->setPanelLength(m_shot, m_panel, m_duration->value()))
@@ -326,7 +419,7 @@ void BoardCaptions::showPanel(int shot, int panel)
     m_sceneField->setText(current ? project.shots[shot].name : QString());
     updatePanelLabel();
     m_duration->setEnabled(current != nullptr);
-    m_duration->setValue(current ? current->length : 1);
+    m_duration->setPanelDuration(current ? current->length : 1);
     m_durationHint->setText(current ? Storyboard::duration(current->length, project.fps, true) : QString());
     m_duration->setToolTip(tr("Duration in frames"));
     if (current) {

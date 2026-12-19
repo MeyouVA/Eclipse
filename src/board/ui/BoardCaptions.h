@@ -3,7 +3,7 @@
 #include <QWidget>
 #include <QStringList>
 #include <QVector>
-#include <optional>
+#include <functional>
 
 class BoardDocument;
 class BoardPanelDurationSpinBox;
@@ -24,6 +24,7 @@ public:
     explicit BoardCaptions(BoardDocument* document, QWidget* parent = nullptr);
     void showPanel(int shot, int panel);
     void commitFocusedPanelEdit();
+    void setStandaloneDurationBlock(std::function<bool()> blocked);
     bool hasUncommittedPanelEdit() const;
 
     struct PendingPanelEdit {
@@ -56,6 +57,7 @@ protected:
 private:
     void rebuildFields(QStringList const& fields);
     void updatePanelLabel();
+    void finishDurationEdit();
     void commitDuration();
     void commitPanelName();
     void storeText(QPlainTextEdit* editor, QString const& field);
@@ -63,6 +65,7 @@ private:
     QLineEdit* m_sceneField;
     BoardPanelNameEdit* m_panelField;
     BoardPanelDurationSpinBox* m_duration;
+    std::function<bool()> m_blockStandaloneDuration;
     QScrollArea* m_scroll;
     QLabel* m_durationHint;
     QLabel* m_selectionInfo;
