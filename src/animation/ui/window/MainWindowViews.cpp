@@ -1086,6 +1086,17 @@ void MainWindow::createCameraView()
 void MainWindow::createTimelineView()
 {
     m_timeline = new Timeline(m_document, this);
+    m_timeline->setRowLockGuard([this](int layer) {
+        auto const editingLayer = [this, layer](Canvas const* view) {
+            return view && view->document() == m_document && view->currentLayer() == layer && view->textEntryActive();
+        };
+        if (!editingLayer(m_canvas) && !editingLayer(drawingWindowView()))
+            return true;
+        QMessageBox::information(m_timeline->window(), tr("Unfinished Text"),
+                                 tr("The layer was not locked. Finish or cancel the active text in Camera or Drawing, "
+                                    "then lock the layer again. Return finishes editing; Escape cancels it."));
+        return false;
+    });
     // The symbol frame shown over the Camera view follows the current frame.  (Guarded: the Timeline can still say so while
     // the window is being taken apart.)
     connect(m_timeline, &Timeline::currentCellChanged, m_symbolTrail, [this, trail = QPointer<QWidget>(m_symbolTrail), doc = QPointer<Document>(m_document)] {

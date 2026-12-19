@@ -286,7 +286,9 @@ bool Timeline::pressSwitch(QPoint pos)
     } else if (column == Solo) {
         m_document->setLayerSolo(layer, !scene.layers[layer].solo);
     } else if (column == Lock) {
-        m_document->setLayerLocked(layer, !scene.layers[layer].locked);
+        bool const locked = scene.layers[layer].locked;
+        if (locked || !m_canLockRow || m_canLockRow(layer))
+            m_document->setLayerLocked(layer, !locked);
     } else if (column == Onion) {
         if (scene.layers[layer].holdsDrawings())
             m_document->setLayerOnion(layer, !scene.layers[layer].onion);

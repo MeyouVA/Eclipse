@@ -15,7 +15,9 @@ struct TimelinePaintSpace;
 #include <QHash>
 #include <QPixmap>
 
+#include <functional>
 #include <memory>
+#include <utility>
 
 class Document;
 class Scene;
@@ -36,6 +38,8 @@ public:
 
     // The switches at the left of a row.
     enum Switch { Enable, Solo, Lock, Onion, Colour };
+    // An owning editor may refuse locking a single layer before it would interrupt an edit.
+    void setRowLockGuard(std::function<bool(int)> guard) { m_canLockRow = std::move(guard); }
 
     // Where things are, in the coordinates of viewport(): for the views that point at them.
     QRect cellRect(int layer, int frame) const;
@@ -362,4 +366,5 @@ private:
     void clampMove(int& rows, int& frames) const;
     bool m_scrubbing = false;  // the ruler is being dragged through
     int m_endFrames = 0;       // and the scene would be this long
+    std::function<bool(int)> m_canLockRow;
 };
