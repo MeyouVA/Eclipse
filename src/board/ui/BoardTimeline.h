@@ -6,6 +6,7 @@
 #include <optional>
 
 struct BoardProject;
+class QFontMetrics;
 class QWheelEvent;
 
 class BoardTimeline : public QAbstractScrollArea {
@@ -27,6 +28,7 @@ signals:
     void durationChanged(int shot, int panel, int frames);
 
 protected:
+    bool event(QEvent* event) override;
     bool viewportEvent(QEvent* event) override;
     void paintEvent(QPaintEvent*) override;
     void resizeEvent(QResizeEvent* event) override;
@@ -38,6 +40,9 @@ protected:
 private:
     QString frameLabel(int frame) const;
     void updateFrameDescription();
+    qint64 resizePreviewEnd() const;
+    void hideResizePreview();
+    QPair<QRect, QString> resizePreviewBadge(QFontMetrics const& metrics, QRect const& area, int gutter) const;
     int rulerGutter() const;
     double xAt(qint64 frame, int gutter) const;
     int frameAt(double x, int gutter) const;
@@ -63,6 +68,7 @@ private:
     bool m_pixelWheelGesture = false;
     int m_resizeStart = 0;
     int m_resizeLength = 0;
+    bool m_resizePreview = false;
     QPair<int, int> m_resizing{-1, -1};
     QString m_trackToolTip;
     QPointF m_resizeHover{-1, -1};

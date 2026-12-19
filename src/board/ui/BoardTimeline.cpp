@@ -21,6 +21,7 @@ constexpr int panelHeight = 44;
 constexpr int audioHeight = 29;
 constexpr int minimumGutter = 65;
 constexpr int rulerInset = 6;
+constexpr int resizePreviewPadding = 5;
 }
 
 BoardTimeline::BoardTimeline(QWidget* parent) : QAbstractScrollArea(parent)
@@ -55,6 +56,7 @@ void BoardTimeline::setProject(BoardProject const& project)
 {
     clearPixelWheel();
     hideTrackToolTip();
+    m_resizePreview = false;
     if (m_resizing.first >= 0) {
         m_resizing = {-1, -1};
         m_resizeHover = {-1, -1};
@@ -125,6 +127,7 @@ void BoardTimeline::zoom(int direction)
 {
     clearPixelWheel();
     hideTrackToolTip();
+    hideResizePreview();
     int const gutter = rulerGutter();
     double const priorX = xAt(m_frame, gutter);
     // Keep an explicitly panned visible region instead of jumping back to an offscreen playhead.
@@ -140,9 +143,27 @@ QString BoardTimeline::frameLabel(int frame) const { return tr("Frame %1").arg(B
 
 void BoardTimeline::updateFrameDescription()
 {
-    QString const label = m_length > 0 ? frameLabel(m_frame) : QString();
+    QString label = m_length > 0 ? frameLabel(m_frame) : QString();
+    if (m_resizePreview) {
+        QString const duration = m_resizeLength == 1 ? tr("1 frame") : tr("%1 frames").arg(m_resizeLength);
+        label = tr("%1. Resize preview: %2, ending at project frame %3.").arg(label, duration).arg(resizePreviewEnd());
+    }
     if (accessibleDescription() != label)
         setAccessibleDescription(label);
+}
+
+qint64 BoardTimeline::resizePreviewEnd() const
+{
+    return BoardFrameNumbers::display(m_startFrame, qint64(m_resizeStart) + m_resizeLength - 1);
+}
+
+void BoardTimeline::hideResizePreview()
+{
+    if (!m_resizePreview)
+        return;
+    m_resizePreview = false;
+    updateFrameDescription();
+    viewport()->update();
 }
 
 int BoardTimeline::rulerGutter() const
@@ -175,6 +196,7 @@ void BoardTimeline::updateScrollBar()
 void BoardTimeline::resizeEvent(QResizeEvent* event)
 {
     hideTrackToolTip();
+    hideResizePreview();
     int const oldWidth = event->oldSize().width();
     int const newWidth = event->size().width();
     int const gutter = rulerGutter();
@@ -276,8 +298,20 @@ bool BoardTimeline::panPixelWheel(QWheelEvent* wheel)
     return pan;
 }
 
+bool BoardTimeline::event(QEvent* event)
+{
+    auto const type = event->type();
+    if (type == QEvent::Hide || type == QEvent::ParentAboutToChange || type == QEvent::WindowDeactivate)
+        hideResizePreview();
+    return QAbstractScrollArea::event(event);
+}
+
 bool BoardTimeline::viewportEvent(QEvent* event)
 {
+    auto const type = event->type();
+    if (type == QEvent::UngrabMouse || type == QEvent::Hide || type == QEvent::Move
+        || type == QEvent::StyleChange || type == QEvent::FontChange)
+        hideResizePreview();
     if (event->type() == QEvent::Wheel && panPixelWheel(static_cast<QWheelEvent*>(event)))
         return true;
     if (event->type() == QEvent::ToolTip) {
@@ -345,12 +379,18 @@ void BoardTimeline::paintEvent(QPaintEvent*)
     painter.setClipRect(QRect(gutter, 0, std::max(0, area.width() - gutter), area.height()));
     int const first = horizontalScrollBar()->value();
     QString const lastNumber = QString::number(BoardFrameNumbers::display(m_startFrame, m_length - 1));
-    int const tickSpacing = std::max(68, painter.fontMetrics().horizontalAdvance(lastNumber) + 10);
+    auto const rulerFont = painter.fontMetrics();
+    auto const [previewRect, previewLabel] = m_resizePreview
+        ? resizePreviewBadge(rulerFont, area, gutter) : QPair<QRect, QString>{};
+    int const tickSpacing = std::max(68, rulerFont.horizontalAdvance(lastNumber) + 10);
     int const step = std::max(1, int(std::ceil(tickSpacing / m_scale)));
     for (qint64 at = (first / step) * qint64(step); at < m_length && xAt(at, gutter) < area.width(); at += step) {
         double const x = xAt(at, gutter);
         painter.drawLine(QLineF(x, rulerHeight - 5, x, rulerHeight));
-        painter.drawText(QPointF(x + 3, 15), QString::number(BoardFrameNumbers::display(m_startFrame, at)));
+        QString const number = QString::number(BoardFrameNumbers::display(m_startFrame, at));
+        QPointF const labelPosition(x + 3, 15);
+        if (previewRect.isEmpty() || !QRectF(rulerFont.boundingRect(number)).translated(labelPosition).intersects(previewRect))
+            painter.drawText(labelPosition, number);
     }
     if (auto const* start = spanAt(first))
         for (auto const* span = start; span != m_spans.constData() + m_spans.size() && xAt(span->start, gutter) < area.width(); ++span) {
@@ -394,6 +434,39 @@ void BoardTimeline::paintEvent(QPaintEvent*)
         painter.setPen(colors.highlight().color());
         painter.drawLine(QLineF(edge, rulerHeight, edge, rulerHeight + panelHeight));
     }
+    if (!previewRect.isEmpty()) {
+        painter.fillRect(previewRect, colors.highlight());
+        painter.setPen(colors.highlightedText().color());
+        painter.drawText(previewRect.adjusted(resizePreviewPadding, 0, -resizePreviewPadding, 0),
+                         Qt::AlignVCenter | Qt::TextSingleLine, previewLabel);
+    }
+}
+
+QPair<QRect, QString> BoardTimeline::resizePreviewBadge(QFontMetrics const& metrics, QRect const& area, int gutter) const
+{
+    // Keep the existing frame readout, playhead and tick marks outside the badge.
+    QRect room(gutter + rulerInset, 1, area.width() - gutter - 2 * rulerInset, rulerHeight - 6);
+    double const playhead = xAt(m_frame, gutter);
+    if (playhead >= room.left() && playhead <= room.right()) {
+        int const x = int(playhead);
+        auto const before = room.adjusted(0, 0, x - room.right() - 3, 0);
+        auto const after = room.adjusted(x - room.left() + 3, 0, 0, 0);
+        room = before.width() > after.width() ? before : after;
+    }
+    if (room.isEmpty() || metrics.height() > room.height())
+        return {};
+
+    qint64 const end = resizePreviewEnd();
+    for (auto const& label : {tr("Preview: %1f \u00b7 End %2").arg(m_resizeLength).arg(end),
+            tr("%1f \u00b7 End %2").arg(m_resizeLength).arg(end), tr("Preview: %1f").arg(m_resizeLength)}) {
+        int const width = metrics.horizontalAdvance(label) + 2 * resizePreviewPadding;
+        if (width > room.width())
+            continue;
+        double const edge = xAt(qint64(m_resizeStart) + m_resizeLength, gutter);
+        int const x = int(std::clamp(edge + resizePreviewPadding, double(room.left()), double(room.right() - width + 1)));
+        return {QRect(x, room.top(), width, room.height()), label};
+    }
+    return {};
 }
 
 BoardSpan const* BoardTimeline::resizeEdgeAt(QPointF pos, int gutter) const
@@ -428,21 +501,32 @@ void BoardTimeline::mousePressEvent(QMouseEvent* event)
         m_resizing = {span->shot, span->panel};
         m_resizeStart = span->start;
         m_resizeLength = span->length;
+        m_resizePreview = true;
     }
     updateResizeCursor({-1, -1});
     emit seek(frame);
+    if (m_resizePreview) {
+        updateFrameDescription();
+        viewport()->update();
+    }
 }
 
 void BoardTimeline::mouseMoveEvent(QMouseEvent* event)
 {
     if (!(event->buttons() & Qt::LeftButton)) {
+        hideResizePreview();
         updateResizeCursor(event->buttons() == Qt::NoButton ? event->position() : QPointF(-1, -1));
         return;
     }
     int const gutter = rulerGutter();
     if (m_resizing.first >= 0) {
         double const edge = horizontalScrollBar()->value() + (event->position().x() - gutter) / m_scale;
-        m_resizeLength = int(std::clamp(std::round(edge - m_resizeStart), 1.0, 1000000.0));
+        int const length = int(std::clamp(std::round(edge - m_resizeStart), 1.0, 1000000.0));
+        if (length != m_resizeLength) {
+            m_resizeLength = length;
+            if (m_resizePreview)
+                updateFrameDescription();
+        }
         viewport()->update();
     } else {
         emit seek(frameAt(event->position().x(), gutter));
@@ -454,6 +538,7 @@ void BoardTimeline::mouseReleaseEvent(QMouseEvent* event)
     if (event->button() == Qt::LeftButton && m_resizing.first >= 0) {
         auto const [shot, panel] = m_resizing;
         m_resizing = {-1, -1};
+        hideResizePreview();
         emit durationChanged(shot, panel, m_resizeLength);
         viewport()->update();
     }
