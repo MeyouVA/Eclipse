@@ -344,9 +344,9 @@ void ToolProperties::addPresetRows()
         QVariant const smoothing = item->data(Qt::UserRole + 1);
         if (QSpinBox* const box = findChild<QSpinBox*>(tr("Smoothing")); box && smoothing.isValid())
             box->setValue(smoothing.toInt());
-        // And what its details say: its tool, colour, texture, script.
+        // The action owner stays the same when the properties dock floats.
         if (item->data(Qt::UserRole + 7).isValid())
-            QMetaObject::invokeMethod(window(), "applyPresetDetails", Qt::QueuedConnection, Q_ARG(QString, item->data(Qt::UserRole + 8).toString()),
+            QMetaObject::invokeMethod(m_actions->parent(), "applyPresetDetails", Qt::QueuedConnection, Q_ARG(QString, item->data(Qt::UserRole + 8).toString()),
                                       Q_ARG(QString, item->data(Qt::UserRole + 7).toString()));
     });
     connect(m_presets, &QListWidget::currentItemChanged, this, [this](QListWidgetItem* item) {
