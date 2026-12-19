@@ -8,6 +8,7 @@
 #include "EclipseExport.h"
 
 #include <QObject>
+#include <QSet>
 #include <QUndoStack>
 
 #include <functional>
@@ -511,6 +512,7 @@ public:
     void setLayerColor(int layer, QColor const& color);
     void setAllLocked(bool locked, int except = -1);
     void setAllVisible(bool visible, int except = -1);
+    void disableOtherLayers(int current);
     void setAllCollapsed(bool collapsed);
     void clearSolo();
     // A copy of the layer in front of it.  Returns its index.
@@ -596,6 +598,7 @@ private:
     // Camera angles an edit changed (keyed, or through a column only camera angles follow) kept within the preference limits.
     void limitFov(Scene& after) const;
     void setScene(Scene const& scene);
+    void setAllVisibleExcept(bool visible, QSet<int> const& keep);
     void replaceDrawing(int layer, int frame, Drawing const& drawing, QString const& text, bool posed);
 
     Scene m_scene;

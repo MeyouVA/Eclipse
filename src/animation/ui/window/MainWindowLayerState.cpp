@@ -70,7 +70,7 @@ void MainWindow::onActionEnableAll()
 
 void MainWindow::onActionDisableAllOthers()
 {
-    m_document->setAllVisible(false, layer());
+    m_document->disableOtherLayers(layer());
 }
 
 void MainWindow::onActionToggleSolo()

@@ -138,14 +138,32 @@ void Document::setAllLocked(bool locked, int except)
 
 void Document::setAllVisible(bool visible, int except)
 {
+    setAllVisibleExcept(visible, except >= 0 ? QSet<int>{except} : QSet<int>{});
+}
+
+void Document::disableOtherLayers(int current)
+{
+    if (current < 0 || current >= m_scene.layers.size())
+        return;
+    QSet<int> keep{current};
+    // Keep the ancestors only when they are already allowing this layer through.
+    if (m_scene.enabled(current))
+        for (int up = m_scene.parentIndex(current), depth = 0; up >= 0 && depth < 256; up = m_scene.parentIndex(up), ++depth)
+            if (m_scene.layers[up].kind == Layer::Group)
+                keep.insert(up);
+    setAllVisibleExcept(false, keep);
+}
+
+void Document::setAllVisibleExcept(bool visible, QSet<int> const& keep)
+{
     bool any = false;
     for (int l = 0; l < m_scene.layers.size(); ++l)
-        any = any || (l != except && m_scene.layers[l].visible != visible);
+        any = any || (!keep.contains(l) && m_scene.layers[l].visible != visible);
     if (!any)
         return;
     Scene after = m_scene;
     for (int l = 0; l < after.layers.size(); ++l)
-        if (l != except)
+        if (!keep.contains(l))
             after.layers[l].visible = visible;
     pushUndo(new SceneStateCommand(this, m_scene, std::move(after), visible ? tr("Enable Layers") : tr("Disable Layers")));
 }
