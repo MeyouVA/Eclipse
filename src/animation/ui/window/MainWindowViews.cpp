@@ -507,6 +507,12 @@ void MainWindow::createViews()
                     syncNodeViewChecks();
                 QMenu* const menu = m_actions->createMenu(own, this);
                 bool const timeline = own == QLatin1String("menu.timeline");
+                if (menu && timeline) {
+                    // Bring the current track back without searching the view modes or clicking a different row.
+                    if (QAction* const centre = m_actions->action(QStringLiteral("CentreOnSelection"));
+                        centre && !menu->actions().contains(centre))
+                        menu->insertAction(menu->actions().value(0), centre);
+                }
                 if (menu && (nodeView || timeline) && d->isFloating()) {
                     QAction* const find = m_actions->action(QStringLiteral("FindToolsAndViews"));
                     if (find && !menu->actions().contains(find)) {
