@@ -1083,6 +1083,23 @@ void MainWindow::createTimelineView()
             toggle->setToolTip(key.isEmpty() ? tip : QStringLiteral("%1  (%2)").arg(tip, key));
         });
     }
+    if (auto* const sound = m_actions->action(QStringLiteral("PlaySound"))) {
+        QIcon const enabledIcon = sound->icon();
+        QIcon const mutedIcon = Theme::icon(ActionManager::defaultDirectory(), QStringLiteral("play/sound-off"));
+        QPointer<QAction> const playing = m_actions->action(QStringLiteral("PlayToggle"));
+        auto const describeSound = [sound, enabledIcon, mutedIcon, playing] {
+            bool const enabled = sound->isChecked();
+            sound->setIcon(enabled || mutedIcon.isNull() ? enabledIcon : mutedIcon);
+            QString tip = enabled ? tr("Playback sound setting: On") : tr("Playback sound setting: Off");
+            if (playing && playing->isChecked())
+                tip += QLatin1Char('\n') + tr("Restart playback to apply sound changes.");
+            sound->setToolTip(tip);
+        };
+        connect(sound, &QAction::toggled, sound, describeSound);
+        if (playing)
+            connect(playing.data(), &QAction::toggled, sound, describeSound);
+        describeSound();
+    }
     m_jog = new QSlider(Qt::Horizontal, this);
     m_jog->setObjectName(QStringLiteral("Jog"));
     m_jog->setFixedWidth(70);
