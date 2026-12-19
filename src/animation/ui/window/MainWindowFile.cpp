@@ -45,6 +45,15 @@
 #include "animation/ui/window/MainWindowPrivate.h"
 #include <QStatusBar>
 
+namespace {
+void warnAboutClosingWithText(MainWindow& window)
+{
+    QMessageBox::information(&window, MainWindow::tr("Unfinished Text"),
+                             MainWindow::tr("Finish or cancel the active text in Camera or Drawing before closing. "
+                                            "Return finishes editing; Escape cancels it."));
+}
+}
+
 bool MainWindow::confirmDiscard()
 {
     if (!m_document->unsaved())
@@ -99,6 +108,10 @@ void MainWindow::onActionCloseScene()
     // The scene goes and the welcome window comes back, as when the program starts.  (Not while a template is edited.)
     if (editingTemplate()) {
         statusBar()->showMessage(tr("A template is being edited: use File > Close Template Edition."), 5000);
+        return;
+    }
+    if (hasSceneTextEditor()) {
+        warnAboutClosingWithText(*this);
         return;
     }
     if (!confirmDiscard() || !restoreWorkspacePreview())
@@ -569,6 +582,11 @@ void MainWindow::exportMovieTo(QString const& path, MovieChoices const* choices)
 
 void MainWindow::closeEvent(QCloseEvent* event)
 {
+    if (hasSceneTextEditor()) {
+        event->ignore();
+        warnAboutClosingWithText(*this);
+        return;
+    }
     if (!onActionLeaveTemplateEdit() || !confirmDiscard()) {
         event->ignore();
         return;
