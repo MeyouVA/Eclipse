@@ -311,7 +311,17 @@ void MainWindow::placeBetweenArrows()
         Fold const& fold = m_folds[i];
         if (fold.anchor->isHidden())
             continue;
-        QRect const r = fold.anchor->geometry();
+        auto* visibleAnchor = fold.anchor;
+        if (!fronts.contains(visibleAnchor)) {
+            // A background tab is parked outside the window. Use the front
+            // of its exact dock group for placement, not as the restore target.
+            auto const peers = tabifiedDockWidgets(fold.anchor);
+            auto const active = std::find_if(peers.cbegin(), peers.cend(), [&fronts](QDockWidget* dock) { return fronts.contains(dock); });
+            if (active == peers.cend())
+                continue;
+            visibleAnchor = *active;
+        }
+        QRect const r = visibleAnchor->geometry();
         QPoint const centre = fold.stacked ? QPoint(r.center().x(), fold.before ? r.top() + 4 : r.bottom() - 4)
                                            : QPoint(fold.before ? r.left() + 4 : r.right() - 4, r.center().y());
         placed.push_back({{fold.anchor, nullptr, i}, centre, fold.stacked});
