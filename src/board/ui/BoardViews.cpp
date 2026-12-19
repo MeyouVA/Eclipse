@@ -484,24 +484,27 @@ void BoardWindow::buildViewMenus()
     connect(m_stage, &BoardStage::viewChanged, this, [this] { m_actions->setChecked(QStringLiteral("BoardStageMirror"), m_stage->mirrored()); });
 }
 
+bool BoardWindow::dockInRegion(QDockWidget* dock, bool side) const
+{
+    if (dock->isFloating())
+        return false;
+    Qt::DockWidgetArea const area = dockWidgetArea(dock);
+    return side ? (area == Qt::LeftDockWidgetArea || area == Qt::RightDockWidgetArea)
+                : (area == Qt::TopDockWidgetArea || area == Qt::BottomDockWidgetArea);
+}
+
 void BoardWindow::collapseViews(QString const& region)
 {
     bool const side = region == QLatin1String("side");
     QString const id = side ? QStringLiteral("BoardCollapseSide") : QStringLiteral("BoardCollapseBottom");
     CollapsedViews& collapsed = side ? m_collapsedSide : m_collapsedBottom;
-    auto inRegion = [this, side](QDockWidget* dock) {
-        if (dock->isFloating())
-            return false;
-        Qt::DockWidgetArea const area = dockWidgetArea(dock);
-        return side ? (area == Qt::LeftDockWidgetArea || area == Qt::RightDockWidgetArea)
-                    : (area == Qt::TopDockWidgetArea || area == Qt::BottomDockWidgetArea);
-    };
+
     QAction* action = m_actions->action(id);
     if (action && action->isChecked()) {
         collapsed = {};
         CollapsedViews hiding;
         for (auto* dock : {m_thumbnailDock, m_layerDock, m_objectsDock, m_captionDock, m_timelineDock}) {
-            if (!inRegion(dock) || dock->isHidden())
+            if (!dockInRegion(dock, side) || dock->isHidden())
                 continue;
             hiding.docks << dock;
             // Background tabs stay open, but only the front tab has a visible region.
@@ -517,18 +520,18 @@ void BoardWindow::collapseViews(QString const& region)
         CollapsedViews const showing = collapsed;
         collapsed = {};
         for (auto* dock : showing.docks)
-            if (inRegion(dock))
+            if (dockInRegion(dock, side))
                 dock->show();
         auto const thumbnailTabs = tabifiedDockWidgets(m_thumbnailDock);
         bool thumbnailFrontRestored = false;
         for (auto* dock : showing.frontTabs) {
-            if (!inRegion(dock) || dock->isHidden())
+            if (!dockInRegion(dock, side) || dock->isHidden())
                 continue;
             dock->raise();
             if (dock == m_thumbnailDock || thumbnailTabs.contains(dock))
                 thumbnailFrontRestored = true;
         }
-        if (!thumbnailFrontRestored && showing.docks.contains(m_thumbnailDock) && inRegion(m_thumbnailDock) && !m_thumbnailDock->isHidden())
+        if (!thumbnailFrontRestored && showing.docks.contains(m_thumbnailDock) && dockInRegion(m_thumbnailDock, side) && !m_thumbnailDock->isHidden())
             m_thumbnailDock->raise();
     }
 }

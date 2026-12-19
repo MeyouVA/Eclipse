@@ -125,6 +125,7 @@ private:
     void buildViewMenus();
     void revealView(QString const& view, bool focus);
     QDockWidget* dockFor(QString const& view) const;
+    bool dockInRegion(QDockWidget* dock, bool side) const;
     BoardView viewForSave() const;
     void storeView();
     void restoreView();

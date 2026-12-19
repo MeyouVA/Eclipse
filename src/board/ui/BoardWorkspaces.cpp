@@ -66,7 +66,7 @@ void BoardWindow::buildWorkspaceToolbar(QToolBar* toolbar)
     panels->setObjectName(QStringLiteral("BoardWorkspacePanelsMenu"));
     add(panels, {"BoardViewThumbnails", "BoardViewLayers", "BoardViewObjects", "BoardViewInspector",
                  "BoardViewTimeline", nullptr});
-    auto addFold = [this, panels](char const* id, char const* restoreId, QString const& text, CollapsedViews const* region) {
+    auto addFold = [this, panels](char const* id, char const* restoreId, QString const& text, QString const& emptyText, bool side) {
         auto* const collapse = m_actions->action(QLatin1String(id));
         if (!collapse)
             return;
@@ -74,26 +74,42 @@ void BoardWindow::buildWorkspaceToolbar(QToolBar* toolbar)
         auto* const restore = panels->addAction(text);
         restore->setObjectName(QLatin1String(restoreId));
         restore->setVisible(false);
+        auto* const unavailable = panels->addAction(emptyText);
+        unavailable->setEnabled(false);
+        unavailable->setVisible(false);
 
+        auto const* region = side ? &m_collapsedSide : &m_collapsedBottom;
         auto folded = [collapse, region] { return collapse->isChecked() && !region->docks.isEmpty(); };
-        connect(panels, &QMenu::aboutToShow, restore, [panels, collapse, restore, folded] {
+        connect(panels, &QMenu::aboutToShow, restore, [this, panels, collapse, restore, unavailable, folded, side] {
             bool const showRestore = folded();
-            // Swap only this menu's row. The original shortcut and its checked
-            // state still belong to the shared Windows and Stage action.
-            if (showRestore)
+            bool hasOpenDock = false;
+            if (!showRestore) {
+                for (auto* dock : {m_thumbnailDock, m_layerDock, m_objectsDock, m_captionDock, m_timelineDock}) {
+                    if (!dock->isHidden() && dockInRegion(dock, side)) {
+                        hasOpenDock = true;
+                        break;
+                    }
+                }
+            }
+            // Change only this menu's row; the Windows and Stage action
+            // retains its existing enabled, checked, and shortcut behavior.
+            if (!hasOpenDock)
                 panels->removeAction(collapse);
             else if (!panels->actions().contains(collapse))
                 panels->insertAction(restore, collapse);
             restore->setVisible(showRestore);
             restore->setEnabled(collapse->isEnabled());
+            unavailable->setVisible(!showRestore && !hasOpenDock);
         });
         connect(restore, &QAction::triggered, collapse, [collapse, folded] {
             if (folded() && collapse->isEnabled())
                 collapse->trigger();
         });
     };
-    addFold("BoardCollapseSide", "BoardWorkspaceRestoreSidePanels", tr("Restore Side Panels"), &m_collapsedSide);
-    addFold("BoardCollapseBottom", "BoardWorkspaceRestoreBottomPanels", tr("Restore Bottom Panels"), &m_collapsedBottom);
+    addFold("BoardCollapseSide", "BoardWorkspaceRestoreSidePanels", tr("Restore Side Panels"),
+            tr("No open side panels to collapse"), true);
+    addFold("BoardCollapseBottom", "BoardWorkspaceRestoreBottomPanels", tr("Restore Bottom Panels"),
+            tr("No open bottom panels to collapse"), false);
     add(panels, {"BoardStageFocus", nullptr, "BoardCaptionsShow", "BoardStoryboardShow", "BoardLibraryShow", "BoardToolPropertiesShow"});
 
     // Bringing a panel forward is separate from toggling its visibility.
