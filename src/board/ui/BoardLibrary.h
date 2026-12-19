@@ -7,6 +7,7 @@
 class QAction;
 class BoardDocument;
 class QLabel;
+class QLineEdit;
 class QListWidget;
 
 class BoardLibrary : public QWidget {
@@ -20,7 +21,11 @@ signals:
     void importRequested();
 
 private:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+    int selectedRow() const;
+    void dismissItemMenu();
     void refreshItems();
+    void rebuildResults(int fallback = -1, bool refreshPreview = false);
     void refreshSelection();
     void updateActions();
     void captureLayer();
@@ -29,6 +34,7 @@ private:
     void removeItem();
 
     BoardDocument* m_document;
+    QLineEdit* m_filter;
     QListWidget* m_list;
     QLabel* m_preview;
     QAction* m_import;
@@ -38,6 +44,8 @@ private:
     QAction* m_remove;
     QVector<BoardLayer> m_items;
     QSize m_projectSize;
+    QString m_selectionName;
+    bool m_skipStaleContextRelease = false;
     int m_shot = -1;
     int m_panel = -1;
     int m_layer = -1;
