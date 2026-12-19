@@ -12,6 +12,7 @@
 #include <QTextDocument>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QDockWidget>
 #include <QFormLayout>
 #include <QKeyEvent>
 #include <QLabel>
@@ -227,8 +228,13 @@ void BoardWindow::findInCaptions()
         if (!m_document.panel(scene, panel))
             return;
         bool const alreadyCurrent = m_selected == qMakePair(scene, panel);
-        if (revisit && alreadyCurrent && !*summaryBeforeDraft)
-            return;
+        if (revisit && alreadyCurrent && !*summaryBeforeDraft) {
+            // Return from another page of the open Inspector without taking
+            // focus from Find. Reopening a detached dock can activate it.
+            if (!captionMatch || m_playback->playing() || m_captions->isVisible()
+                || !m_captionDock->isVisible() || m_captionDock->visibleRegion().isEmpty())
+                return;
+        }
         // Browsing Find results must not accept or detach live Stage text.
         if (!alreadyCurrent && m_stage->canvas()->textEntryActive()) {
             if (!*summaryBeforeDraft)
