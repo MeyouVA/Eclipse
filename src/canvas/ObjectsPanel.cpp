@@ -364,6 +364,9 @@ void ObjectsPanel::describeFlags(QTreeWidgetItem* item) const
     QString const name = item->text(NameColumn);
     auto const visible = item->checkState(VisibleColumn);
     auto const locked = item->checkState(LockColumn);
+    item->setData(NameColumn, Qt::AccessibleDescriptionRole, tr("Object visibility: %1. Object lock: %2.")
+        .arg(visible == Qt::Checked ? tr("Visible") : visible == Qt::Unchecked ? tr("Hidden") : tr("Partly visible"),
+             locked == Qt::Checked ? tr("Locked") : locked == Qt::Unchecked ? tr("Unlocked") : tr("Partly locked")));
     item->setData(VisibleColumn, Qt::AccessibleTextRole,
                   (visible == Qt::Checked ? tr("%1: Visible") : visible == Qt::Unchecked ? tr("%1: Hidden") : tr("%1: Partly visible")).arg(name));
     item->setData(LockColumn, Qt::AccessibleTextRole,
