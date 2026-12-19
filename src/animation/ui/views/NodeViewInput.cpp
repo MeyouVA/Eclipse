@@ -256,6 +256,9 @@ void NodeView::mousePressEvent(QMouseEvent* event)
     }
     if (event->button() == Qt::LeftButton && !cableCutter() && panFromNavigator(event->position()))
         return;
+    // The painted navigator also owns right clicks, not the graph beneath it.
+    if (event->button() == Qt::RightButton && visibleNavigatorRect().contains(event->position()))
+        return;
     if (commonPress(event))
         return;
     if (graphMode()) {
@@ -387,6 +390,8 @@ void NodeView::mouseReleaseEvent(QMouseEvent* event)
     }
     if ((m_drag == DragWire || m_drag == DragPeg) && event->button() != Qt::LeftButton)
         return;
+    if (event->button() == Qt::RightButton && visibleNavigatorRect().contains(event->position()))
+        return;
     if (commonRelease(event))
         return;
     bool const picking = m_drag != DragPan;
@@ -464,6 +469,13 @@ void NodeView::wheelEvent(QWheelEvent* event)
 void NodeView::contextMenuEvent(QContextMenuEvent* event)
 {
     m_hover = event->pos();
+    if (event->reason() == QContextMenuEvent::Mouse && visibleNavigatorRect().contains(event->pos())) {
+        // Keep the shared Navigator options available without targeting an obscured card or backdrop.
+        if (m_drag == DragNone)
+            emit contextMenuRequested(event->globalPos());
+        event->accept();
+        return;
+    }
     if (backdropMenu(event->globalPos(), event->pos()))
         return;
     if (graphMode()) {
