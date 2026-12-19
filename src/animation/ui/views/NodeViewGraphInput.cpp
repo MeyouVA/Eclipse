@@ -292,7 +292,9 @@ void NodeView::graphContextMenu(QPoint globalPos, QPointF widgetPos)
         if (g.layerNode(layer.id))
             continue;   // (a layer has one node)
         int const id = layer.id;
-        connect(layerMenu->addAction(layer.name), &QAction::triggered, this, [this, id, graphPos] {
+        QString label = layer.name;
+        label.replace(u'&', QStringLiteral("&&"));
+        connect(layerMenu->addAction(label), &QAction::triggered, this, [this, id, graphPos] {
             GraphNode n;
             n.kind = GraphNode::LayerNode;
             n.layer = id;
