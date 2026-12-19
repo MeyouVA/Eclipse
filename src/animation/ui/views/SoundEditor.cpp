@@ -1,5 +1,6 @@
 // Eclipse - the Sound Editor: a sound layer's clips on its waveform, their times, loops, volume and envelope, the layer's effects, lip-sync.
 #include "animation/ui/views/SoundEditor.h"
+#include "animation/ui/window/ElidedLabel.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -247,8 +248,10 @@ SoundEditor::SoundEditor(Document* document, QWidget* parent)
 {
     setObjectName(QStringLiteral("SoundEditor"));
     setWindowTitle(tr("Sound Element Editor"));
-    m_name = new QLabel(this);
+    m_name = new ElidedLabel(this);
     m_name->setObjectName(QStringLiteral("SoundEditorName"));
+    m_name->setTextFormat(Qt::PlainText);
+    m_name->setWidthMode(ElidedLabel::WidthMode::CompactMessage, tr("Editing sound:"));
 
     // The waveform, with its zoom.
     m_wave = new SoundWaveView(document, this);
@@ -306,7 +309,7 @@ SoundEditor::SoundEditor(Document* document, QWidget* parent)
     connect(split, &QPushButton::clicked, this, [this] {
         QString why;
         if (!m_document->splitSoundClip(m_layer, m_frame, &why,currentClip()))
-            m_name->setText(why);
+            setHeading(why);
     });
     m_start = new QSpinBox(clipBox);
     m_start->setObjectName(QStringLiteral("SoundClipStart"));
@@ -514,17 +517,23 @@ void SoundEditor::setZoom(double pixelsPerFrame)
     m_wave->update();
 }
 
+void SoundEditor::setHeading(QString const& text)
+{
+    QString const help = QStringLiteral("<qt><span style=\"white-space:pre-wrap\">%1</span></qt>").arg(text.toHtmlEscaped());
+    m_name->setFullText(text, help);
+}
+
 void SoundEditor::refresh()
 {
     Scene const& scene = m_document->scene();
     bool const sound = m_layer >= 0 && m_layer < scene.layers.size() && scene.layers[m_layer].kind == Layer::Sound;
     setEnabled(sound);
     if (!sound) {
-        m_name->setText(tr("No Sound Available"));
+        setHeading(tr("No Sound Available"));
         return;
     }
     Layer const& layer = scene.layers[m_layer];
-    m_name->setText(tr("Current sound: %1").arg(layer.name));
+    setHeading(tr("Editing sound: %1").arg(layer.name));
     QVector<SoundClip> const clips = layer.clipsOfSound();
     m_filling = true;
     m_clips->clear();

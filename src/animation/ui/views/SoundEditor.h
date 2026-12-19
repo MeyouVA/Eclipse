@@ -11,6 +11,7 @@
 #include "model/scene/Layer.h"
 
 class Document;
+class ElidedLabel;
 class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
@@ -45,6 +46,7 @@ signals:
 private:
     QVector<SoundClip> clipsHere() const;
     void refresh();
+    void setHeading(QString const& text);
     void fillClip();
     void clipEdited();
     void fillEffects();
@@ -55,7 +57,7 @@ private:
     int m_layer = -1;
     int m_frame = 0;
     bool m_filling = false;
-    QLabel* m_name;
+    ElidedLabel* m_name;
     SoundWaveView* m_wave;
     QListWidget* m_clips;
     QSpinBox* m_start;
