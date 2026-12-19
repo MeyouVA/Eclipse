@@ -18,12 +18,29 @@
 #include <QMouseEvent>
 #include <QPointer>
 #include <QStatusBar>
+#include <QStyleOption>
 #include <QTabWidget>
 
 #include <functional>
 #include <utility>
 
 namespace {
+// The right-aligned style can clip the scroll strip twice when its natural
+// width exceeds the Inspector. Bound the native style rect before alignment,
+// without changing the tab/page size hints or the fitting layout.
+class BoardInspectorTabs final : public QTabWidget {
+public:
+    using QTabWidget::QTabWidget;
+
+protected:
+    void initStyleOption(QStyleOptionTabWidgetFrame* option) const override
+    {
+        QTabWidget::initStyleOption(option);
+        if (option->tabBarSize.width() > option->rect.width())
+            option->tabBarSize.setWidth(option->rect.width());
+    }
+};
+
 class BoardPanelListKeys final : public QObject {
 public:
     using QObject::QObject;
@@ -172,7 +189,7 @@ void BoardWindow::buildWorkspace()
 
     m_captionDock = new QDockWidget(tr("Inspector"), this);
     m_captionDock->setObjectName(QStringLiteral("BoardCaptionDock"));
-    m_inspectorTabs = new QTabWidget(m_captionDock);
+    m_inspectorTabs = new BoardInspectorTabs(m_captionDock);
     m_inspectorTabs->setObjectName(QStringLiteral("BoardInspectorTabs"));
     m_captions = new BoardCaptions(&m_document, m_inspectorTabs);
     m_captions->setStandaloneDurationBlock([this] {
