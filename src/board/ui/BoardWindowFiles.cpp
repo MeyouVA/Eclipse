@@ -14,10 +14,13 @@
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QScreen>
 #include <QSignalBlocker>
+#include <QStyleOptionMenuItem>
 #include <QStatusBar>
 #include <QTextDocument>
 #include <QTimer>
+#include <algorithm>
 
 bool BoardWindow::openProject(QString const& path)
 {
@@ -282,17 +285,102 @@ void BoardWindow::chooseProject()
         openProject(path);
 }
 
+namespace {
+QString distinguishingFolder(QString folder, QStringList otherFolders)
+{
+    constexpr QLatin1Char delimiter('/');
+    // A folder name shared by every candidate adds width but no identity.
+    for (qsizetype split = folder.lastIndexOf(delimiter); split > 0; split = folder.lastIndexOf(delimiter)) {
+        QString const common = folder.sliced(split);
+        if (!std::ranges::all_of(otherFolders, [&common](QString const& other) {
+                return other.endsWith(common, Qt::CaseInsensitive);
+            }))
+            break;
+        folder.truncate(split);
+        for (QString& other : otherFolders)
+            other.chop(common.size());
+    }
+    QStringList const parts = folder.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    QString suffix;
+    for (auto it = parts.crbegin(); it != parts.crend(); ++it) {
+        suffix = suffix.isEmpty() ? *it : *it + delimiter + suffix;
+        QString const tail = delimiter + suffix;
+        if (std::ranges::none_of(otherFolders, [&suffix, &tail](QString const& other) {
+                return other.compare(suffix, Qt::CaseInsensitive) == 0 || other.endsWith(tail, Qt::CaseInsensitive);
+            }))
+            return QDir::toNativeSeparators(suffix);
+    }
+    return QDir::toNativeSeparators(folder);
+}
+
+int recentLabelRoom(QMenu const& menu, QMenu const* parent, QScreen const& screen)
+{
+    QRect const work = screen.availableGeometry();
+    QRect const anchor = parent ? parent->frameGeometry() : QRect{};
+    int const space = anchor.isEmpty() ? work.width()
+        : std::max(anchor.left() - work.left(), work.right() - anchor.right());
+    QStyleOptionMenuItem item;
+    item.initFrom(&menu);
+    int const padding = menu.style()->sizeFromContents(QStyle::CT_MenuItem, &item, QSize(0, 0), &menu).width()
+        + 2 * (menu.style()->pixelMetric(QStyle::PM_MenuPanelWidth, &item, &menu)
+               + menu.style()->pixelMetric(QStyle::PM_MenuHMargin, &item, &menu));
+    return std::max(0, space - padding);
+}
+}
+
 void BoardWindow::showRecent(QMenu* menu)
 {
     menu->clear();
     auto const recent = settings().value(QStringLiteral("board/recentProjects")).toStringList();
+    struct RecentProject {
+        QString path;
+        QFileInfo info;
+    };
+    QList<RecentProject> available;
     for (QString const& path : recent) {
         QFileInfo const info(path);
-        if (info.isFile()) {
-            auto* action = menu->addAction(info.completeBaseName().replace(QLatin1String("&"), QLatin1String("&&")));
-            action->setToolTip(QDir::toNativeSeparators(path));
-            connect(action, &QAction::triggered, this, [this, path] { openProject(path); });
+        if (info.isFile())
+            available.push_back({path, info});
+    }
+    auto const* parent = qobject_cast<QMenu const*>(menu->parentWidget());
+    auto const* screen = parent ? parent->screen() : menu->screen();
+    QFontMetrics const metrics = menu->fontMetrics();
+    for (qsizetype row = 0; row < available.size(); ++row) {
+        auto const& entry = available[row];
+        auto const& path = entry.path;
+        auto const& info = entry.info;
+        QString const base = info.completeBaseName();
+        QString const file = info.fileName();
+        bool sameBase = false;
+        QStringList otherFolders;
+        for (auto const& other : available) {
+            if (other.path == path || other.info.completeBaseName().compare(base, Qt::CaseInsensitive) != 0)
+                continue;
+            sameBase = true;
+            if (other.info.fileName().compare(file, Qt::CaseInsensitive) == 0)
+                otherFolders.push_back(other.info.absolutePath());
         }
+        QString label = sameBase ? file : base;
+        if (!otherFolders.isEmpty()) {
+            QString const folder = distinguishingFolder(info.absolutePath(), otherFolders);
+            label = tr("%1 (%2)").arg(file, folder);
+            if (screen) {
+                int const room = recentLabelRoom(*menu, parent, *screen);
+                if (metrics.horizontalAdvance(label) > room) {
+                    QString const ordinal = tr("recent item %1").arg(row + 1);
+                    QString const pattern = tr("%1 (%2; %3)");
+                    int const spare = room - metrics.horizontalAdvance(pattern.arg(file, QString{}, ordinal));
+                    int const context = parent ? std::min(parent->width(), spare) : spare;
+                    QString const brief = metrics.elidedText(folder, Qt::ElideMiddle, std::max(0, context));
+                    label = brief.isEmpty() ? tr("%1 (%2)").arg(file, ordinal) : pattern.arg(file, brief, ordinal);
+                    if (metrics.horizontalAdvance(label) > room)
+                        label = base;
+                }
+            }
+        }
+        auto* action = menu->addAction(label.replace(QLatin1String("&"), QLatin1String("&&")));
+        action->setToolTip(QDir::toNativeSeparators(path));
+        connect(action, &QAction::triggered, this, [this, path] { openProject(path); });
     }
     if (menu->isEmpty())
         menu->addAction(tr("No recent projects"))->setEnabled(false);
