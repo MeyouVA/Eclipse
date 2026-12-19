@@ -205,9 +205,14 @@ bool BoardDocument::setDetails(QString const& episode, QString const& copyright,
     return true;
 }
 
+bool BoardDocument::canAddShot(QString const& name, int frames) const
+{
+    return !m_path.isEmpty() && !name.trimmed().isEmpty() && appendPanelAllowed(frames);
+}
+
 bool BoardDocument::addShot(QString const& name, int frames, int after)
 {
-    if (m_path.isEmpty() || name.trimmed().isEmpty() || !appendPanelAllowed(frames))
+    if (!canAddShot(name, frames))
         return false;
     auto next = m_project;
     int const index = after < 0 ? int(next.shots.size()) : std::min(after, int(next.shots.size()) - 1) + 1;

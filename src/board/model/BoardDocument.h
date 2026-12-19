@@ -66,6 +66,7 @@ public:
     bool setFormat(BoardFormat const& format, QString* error = nullptr);
     // Records where the project is being looked at for the next explicit save; not an edit.
     void setView(BoardView const& view) { m_project.view = view; }
+    bool canAddShot(QString const& name, int frames) const;
     bool addShot(QString const& name, int frames, int after = -1);
     bool removeShot(int shot);
     bool canAddPanel(int shot, int frames) const;

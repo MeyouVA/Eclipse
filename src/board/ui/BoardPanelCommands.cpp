@@ -343,6 +343,14 @@ void BoardWindow::editArrangement(QString const& operation)
         moveCurrentPanel(operation == QLatin1String("move-panel-earlier") ? -1 : 1);
         return;
     }
+    bool const addingScene = operation == QLatin1String("new-scene");
+    if (addingScene && m_stage->canvas()->textEntryActive() && m_document.panel(m_selected.first, m_selected.second)) {
+        auto const& project = m_document.project();
+        if (m_document.canAddShot(QString::number(project.shots.size() + 1), defaultPanelFrames(project.fps))) {
+            statusBar()->showMessage(tr("Use Go to Stage to finish or cancel the text before creating a scene."), 4000);
+            return;
+        }
+    }
     bool const addingPanel = operation == QLatin1String("new-panel");
     if (addingPanel && m_stage->canvas()->textEntryActive()) {
         auto const [shot, panel] = m_selected;
@@ -376,7 +384,7 @@ void BoardWindow::editArrangement(QString const& operation)
     if (shot < 0 || shot >= project.shots.size() || panel < 0 || panel >= project.shots[shot].panels.size())
         return;
     int const frames = defaultPanelFrames(project.fps);
-    if (operation == QLatin1String("new-scene")) {
+    if (addingScene) {
         if (m_document.addShot(QString::number(project.shots.size() + 1), frames, shot))
             selectPanel(shot + 1, 0);
     } else if (operation == QLatin1String("duplicate-scene")) {
