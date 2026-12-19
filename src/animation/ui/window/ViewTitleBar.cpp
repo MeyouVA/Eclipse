@@ -339,6 +339,13 @@ private:
     bool m_keyboardContext = false;
 };
 
+void distinguishPanelMenuLabel(QString& label, QString const& name, QHash<QString, int> const& names, QSet<QString> const& used)
+{
+    QString const preferred = label;
+    for (int n = 2; used.contains(label) || (label != name && names.contains(label)); ++n)
+        label = ViewTitleBar::tr("%1, panel %2").arg(preferred).arg(n);
+}
+
 int readableTabWidth(QToolButton const& button, int preferred)
 {
     QString const text = button.text();
@@ -639,16 +646,20 @@ void ViewTitleBar::showTabPicker()
     QHash<QString, int> occurrences;
     for (QDockWidget const* dock : std::as_const(m_tabDocks))
         ++occurrences[dock->windowTitle()];
+    QSet<QString> labels;
     int position = 0;
     for (QDockWidget* const dock : std::as_const(m_tabDocks)) {
         ++position;
-        QString title = dock->windowTitle();
-        if (occurrences.value(title) > 1) {
+        QString const name = dock->windowTitle();
+        QString title = name;
+        if (occurrences.value(name) > 1) {
             QString detail = dock->property("defaultPanelTitle").toString();
             if (detail.isEmpty())
                 detail = tr("Tab %1").arg(position);
-            title = tr("%1 (%2)").arg(title, detail);
+            title = tr("%1 (%2)").arg(name, detail);
+            distinguishPanelMenuLabel(title, name, occurrences, labels);
         }
+        labels.insert(title);
         title.replace(QLatin1Char('&'), QStringLiteral("&&"));
         QAction* const action = menu.addAction(title);
         action->setCheckable(true);
@@ -815,9 +826,7 @@ void ViewTitleBar::showAddMenu()
             QString const original = d->property("defaultPanelTitle").toString();
             if (!original.isEmpty() && original != name)
                 label = tr("%1 (%2)").arg(name, original);
-            QString const preferred = label;
-            for (int n = 2; labels.contains(label) || (label != name && occurrences.contains(label)); ++n)
-                label = tr("%1, panel %2").arg(preferred).arg(n);
+            distinguishPanelMenuLabel(label, name, occurrences, labels);
         }
         labels.insert(label);
         label.replace(u'&', QStringLiteral("&&"));
