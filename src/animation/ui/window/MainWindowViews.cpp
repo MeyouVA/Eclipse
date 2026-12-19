@@ -20,6 +20,7 @@
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QKeyEvent>
+#include <QShortcutEvent>
 #include <QToolButton>
 #include <QLabel>
 #include <QLineEdit>
@@ -183,6 +184,33 @@ protected:
 
 private:
     QIcon const m_icon;
+};
+
+class ObjectsDeleteShortcut final : public QObject {
+public:
+    ObjectsDeleteShortcut(QAction* action, ObjectsPanel* objects) : QObject(objects), m_objects(objects)
+    {
+        action->installEventFilter(this);
+    }
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        if (event->type() == QEvent::Shortcut && QApplication::focusWidget() == m_objects->list()
+            && !QApplication::activePopupWidget()) {
+            auto const* const shortcut = static_cast<QShortcutEvent const*>(event);
+            auto const* const action = qobject_cast<QAction*>(watched);
+            if (action && action->isEnabled() && !shortcut->isAmbiguous()) {
+                // Even with nothing chosen, Delete here must not fall through to the Camera tool.
+                m_objects->deleteChosen();
+                return true;
+            }
+        }
+        return QObject::eventFilter(watched, event);
+    }
+
+private:
+    ObjectsPanel* const m_objects;
 };
 
 class ObjectNameDelegate final : public QStyledItemDelegate {
@@ -404,6 +432,8 @@ void MainWindow::createViews()
     auto* const objects = new ObjectsPanel(this);
     QTreeWidget* const objectList = objects->list();
     objectList->setItemDelegateForColumn(objectList->treePosition(), new ObjectNameDelegate(objectList));
+    if (QAction* const editDelete = m_actions->action(QStringLiteral("EditDelete")))
+        new ObjectsDeleteShortcut(editDelete, objects);
     objects->setCanvas(m_canvas);
     connect(objects, &ObjectsPanel::message, this, [this](QString const& text) { statusBar()->showMessage(text, 4000); });
     addView(tr("Objects"), QStringLiteral("ObjectsDock"), objects, Qt::RightDockWidgetArea)->hide();
