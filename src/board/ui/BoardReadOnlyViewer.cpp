@@ -100,7 +100,11 @@ std::optional<bool> BoardWindow::viewUnwritableProject(QString const& path)
         return item;
     };
     auto* previous = button(tr("Previous Panel"), "BoardViewPreviousPanel");
-    auto* play = button(tr("Play"), "BoardViewPlay");
+    QString const playText = tr("Play"), pauseText = tr("Pause");
+    auto* play = button(pauseText, "BoardViewPlay");
+    int const pauseWidth = play->sizeHint().width();
+    play->setText(playText);
+    play->setMinimumWidth(std::max(pauseWidth, play->sizeHint().width()));
     auto* next = button(tr("Next Panel"), "BoardViewNextPanel");
     auto* position = new QLabel(&viewer);
     position->setTextFormat(Qt::PlainText);
@@ -130,8 +134,8 @@ std::optional<bool> BoardWindow::viewUnwritableProject(QString const& path)
         slider->setAccessibleDescription(tr("Frame %1").arg(number));
         position->setText(tr("%1 · Panel %2 · Frame %3").arg(shot.name).arg(span->panel + 1).arg(number));
     });
-    connect(&playback, &BoardPlayback::playingChanged, play, [play, showNotice](bool playing) {
-        play->setText(playing ? tr("Pause") : tr("Play"));
+    connect(&playback, &BoardPlayback::playingChanged, play, [play, playText, pauseText, showNotice](bool playing) {
+        play->setText(playing ? pauseText : playText);
         if (!playing)
             showNotice({});
     });
