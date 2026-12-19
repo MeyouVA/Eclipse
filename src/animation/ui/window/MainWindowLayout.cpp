@@ -1,6 +1,7 @@
 // Eclipse - the main window: the Camera view docked, floating or shown; the view in use; toolbars; the Windows menu; the Drawing window.
 #include "animation/ui/window/MainWindow.h"
 #include "animation/ui/window/CameraRenderFooter.h"
+#include "animation/ui/window/WorkAreaPopup.h"
 
 #include <QMouseEvent>
 #include <QComboBox>
@@ -716,6 +717,33 @@ void MainWindow::onShowWindows(QMenu* menu)
             else
                 showView(dock);
         });
+    }
+
+    // The native Windows menu can cut off panel names when Qt packs it into wide columns.
+    QMenuBar const* const bar = menuBar();
+    QAction* const heading = menu->menuAction();
+    if (!bar->actions().contains(heading))
+        return;
+    static auto const popupName = QStringLiteral("AnimationWindowsScrollMenu");
+    if (menu->objectName() == popupName) {
+        menu->setStyleSheet(QString());
+        menu->setObjectName(QString());
+    }
+    // An unopened menu can still report its previous screen; use the real invoking row.
+    QWidget const* anchor = bar;
+    QRect row = bar->actionGeometry(heading).intersected(bar->rect());
+    if (auto const* parent = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+        parent && parent != menu && parent->actions().contains(heading)) {
+        anchor = parent;
+        row = parent->actionGeometry(heading).intersected(parent->rect());
+    }
+    QScreen const* display = row.isEmpty() ? nullptr : QGuiApplication::screenAt(anchor->mapToGlobal(row.center()));
+    if (!display)
+        display = anchor->screen();
+    if (display) {
+        int const width = display->availableGeometry().width();
+        if (menu->sizeHint().width() > width && menu->actionGeometry(camera).width() < width)
+            work_area_popup::enableScrolling(*menu, popupName);
     }
 }
 

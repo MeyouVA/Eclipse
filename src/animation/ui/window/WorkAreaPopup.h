@@ -11,6 +11,12 @@ namespace work_area_popup {
 
 enum class Overflow { Clipped, UnreachableCommand };
 
+inline void enableScrolling(QMenu& menu, QString const& popupName)
+{
+    menu.setObjectName(popupName);
+    menu.setStyleSheet(QStringLiteral("QMenu#%1 { menu-scrollable: 1; }").arg(popupName));
+}
+
 inline void fitToWorkArea(QMenu& menu, QPoint const& anchor, QString const& popupName,
                           QMenu* commandOwner = nullptr, Overflow overflow = Overflow::Clipped)
 {
@@ -33,8 +39,7 @@ inline void fitToWorkArea(QMenu& menu, QPoint const& anchor, QString const& popu
         // Options also holds a copy of its commands. Let only the shown popup receive wheel input.
         if (commandOwner)
             commandOwner->hide();
-        menu.setObjectName(popupName);
-        menu.setStyleSheet(QStringLiteral("QMenu#%1 { menu-scrollable: 1; }").arg(popupName));
+        enableScrolling(menu, popupName);
     });
 }
 
