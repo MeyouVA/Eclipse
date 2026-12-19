@@ -357,6 +357,13 @@ bool MainWindow::onActionSave()
         QMessageBox::warning(this, tr("Eclipse"), error);
         return false;
     }
+    // The project writer only serializes committed artwork.
+    if (hasSceneTextEditor()) {
+        QMessageBox::information(this, tr("Unfinished Text"),
+                                 tr("The scene was not saved. Finish or cancel the active text in Camera or Drawing, then save again. "
+                                    "Return finishes editing; Escape cancels it."));
+        return false;
+    }
     return m_path.isEmpty() ? onActionSaveAs() : saveTo(m_path);
 }
 
