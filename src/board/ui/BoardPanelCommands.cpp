@@ -343,6 +343,14 @@ void BoardWindow::editArrangement(QString const& operation)
         moveCurrentPanel(operation == QLatin1String("move-panel-earlier") ? -1 : 1);
         return;
     }
+    if (operation == QLatin1String("remove-panel") && m_stage->canvas()->textEntryActive()) {
+        auto const [shot, panel] = m_selected;
+        if (m_document.panel(shot, panel) && m_document.project().shots[shot].panels.size() > 1) {
+            // Removing the panel would replace the scratch scene that owns the editor.
+            statusBar()->showMessage(tr("Use Go to Stage to finish or cancel the text before deleting a panel."), 4000);
+            return;
+        }
+    }
     m_playback->stop();
     auto const [shot, panel] = m_selected;
     auto const& project = m_document.project();
