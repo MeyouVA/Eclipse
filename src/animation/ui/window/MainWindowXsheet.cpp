@@ -616,23 +616,3 @@ void MainWindow::onActionPrintXsheet()
     painter.end();
     statusBar()->showMessage(tr("%n page(s) of the Xsheet sent to the printer.", nullptr, pages), 5000);
 }
-
-void MainWindow::onActionXsheetPreview()
-{
-    // Like Mini Playback, over the frames selected (or on from the current frame).
-    if (m_playTimer.isActive()) {
-        stop();
-        return;
-    }
-    int const first = m_xsheet->hasSelection() ? m_xsheet->selectionFirstFrame() : frame();
-    int const last = m_xsheet->hasSelection() ? m_xsheet->selectionLastFrame() : m_document->scene().frameCount() - 1;
-    m_miniFrame = frame();
-    m_miniStart = m_playStart;
-    m_miniStop = m_playStop;
-    m_miniLoop = m_loop;
-    setPlayRange(first, last);
-    m_loop = true;
-    m_timeline->setCurrentFrame(m_playStart);
-    m_mini = true;
-    onActionTogglePlayback();
-}

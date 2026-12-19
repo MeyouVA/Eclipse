@@ -51,6 +51,15 @@ bool hasTextComposition(QPlainTextEdit const* editor)
     return layout && !layout->preeditAreaText().isEmpty();
 }
 
+bool temporaryPlaybackNeedsTextResolution(Canvas const* cameraView, Canvas const* drawingView, Document const* owner,
+                                           bool startsOnCurrentFrame)
+{
+    auto const* camera = sceneTextEditor(cameraView, owner);
+    // Even an empty Camera editor would remain live when the start does not change the current frame.
+    return (camera && startsOnCurrentFrame) || hasTextComposition(camera)
+           || hasTextComposition(sceneTextEditor(drawingView, owner));
+}
+
 }
 
 void MainWindow::startPlayingFrom(int from)
@@ -232,10 +241,7 @@ void MainWindow::onActionMiniPlayback()
     int const reach = std::clamp(settings().value(QStringLiteral("play/miniReach"), 5).toInt(), 1, 100);
     int const last = m_document->scene().frameCount() - 1;
     int const first = std::max(0, frame() - reach);
-    auto const* camera = sceneTextEditor(m_canvas, m_document);
-    // When the first frame is already current, even an empty Camera editor would stay open into playback.
-    if ((camera && first == frame()) || hasTextComposition(camera)
-        || hasTextComposition(sceneTextEditor(drawingWindowView(), m_document))) {
+    if (temporaryPlaybackNeedsTextResolution(m_canvas, drawingWindowView(), m_document, first == frame())) {
         QMessageBox::information(this, tr("Unfinished Text"),
                                  tr("Playback was not started. Finish or cancel the active text in Camera or Drawing, "
                                     "then try Mini Playback again."));
@@ -246,6 +252,33 @@ void MainWindow::onActionMiniPlayback()
     m_miniStop = m_playStop;
     m_miniLoop = m_loop;
     setPlayRange(first, std::min(last, m_miniFrame + reach));
+    m_loop = true;
+    m_timeline->setCurrentFrame(m_playStart);
+    m_mini = true;
+    onActionTogglePlayback();
+}
+
+void MainWindow::onActionXsheetPreview()
+{
+    // Like Mini Playback, over the frames selected (or on from the current frame).
+    if (m_playTimer.isActive()) {
+        stop();
+        return;
+    }
+    int const first = m_xsheet->hasSelection() ? m_xsheet->selectionFirstFrame() : frame();
+    int const last = m_xsheet->hasSelection() ? m_xsheet->selectionLastFrame() : m_document->scene().frameCount() - 1;
+    bool const startsOnCurrentFrame = std::clamp(first, 0, m_document->scene().frameCount() - 1) == frame();
+    if (temporaryPlaybackNeedsTextResolution(m_canvas, drawingWindowView(), m_document, startsOnCurrentFrame)) {
+        QMessageBox::information(this, tr("Unfinished Text"),
+                                 tr("Xsheet Preview was not started. Finish or cancel the active text in Camera or Drawing, "
+                                    "then try Preview again."));
+        return;
+    }
+    m_miniFrame = frame();
+    m_miniStart = m_playStart;
+    m_miniStop = m_playStop;
+    m_miniLoop = m_loop;
+    setPlayRange(first, last);
     m_loop = true;
     m_timeline->setCurrentFrame(m_playStart);
     m_mini = true;
