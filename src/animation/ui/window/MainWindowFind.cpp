@@ -93,6 +93,7 @@ qsizetype chooseMatch(QWidget* parent, QList<Match> const& all)
     results->setObjectName(QStringLiteral("FindToolsAndViewsResults"));
     results->setAccessibleName(MainWindow::tr("Matching tools and views"));
     results->setHeaderLabels({MainWindow::tr("Name"), MainWindow::tr("Type"), MainWindow::tr("Shortcut")});
+    results->header()->setStretchLastSection(false); // Leave spare space for result names.
     results->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     results->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
     results->header()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
