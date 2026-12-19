@@ -3,6 +3,7 @@
 
 #include <QMouseEvent>
 #include <QComboBox>
+#include <QLocale>
 #include <QDockWidget>
 #include <QToolButton>
 #include <QMenu>
@@ -333,10 +334,18 @@ void MainWindow::placeBetweenArrows()
         connect(handle, &CollapseHandle::pressed, this, [this, index](bool second) { pressBetween(index, second); });
         m_betweenHandles.push_back(handle);
     }
+    auto describeRestore = [](QToolButton* button, QString const& name, QString const& description = {}) {
+        if (button->accessibleName() != name)
+            button->setAccessibleName(name);
+        if (button->accessibleDescription() != description)
+            button->setAccessibleDescription(description);
+    };
     m_betweenSpots.clear();
     for (int i = 0; i < m_betweenHandles.size(); ++i) {
         CollapseHandle* const handle = m_betweenHandles[i];
         if (i >= placed.size()) {
+            describeRestore(handle->first(), {});
+            describeRestore(handle->second(), {});
             handle->hide();
             continue;
         }
@@ -345,14 +354,27 @@ void MainWindow::placeBetweenArrows()
         handle->setStacked(one.stacked);
         if (one.spot.fold >= 0) {
             // Only the arrow that points away from the folded panel has something to do: it brings it back.
-            bool const before = m_folds[one.spot.fold].before;
+            Fold const& fold = m_folds[one.spot.fold];
+            bool const before = fold.before;
             handle->setArrowsEnabled(!before, before);
-            (before ? handle->second() : handle->first())->setToolTip(tr("Show the hidden panel again"));
-            (before ? handle->first() : handle->second())->setToolTip(QString());
+            auto* const restore = before ? handle->second() : handle->first();
+            auto* const unavailable = before ? handle->first() : handle->second();
+            restore->setToolTip(tr("Show the hidden panel again"));
+            unavailable->setToolTip(QString());
+
+            QStringList names;
+            for (QDockWidget* dock : fold.docks)
+                if (m_docks.contains(dock) && !dock->isFloating())
+                    names << dock->windowTitle();
+            QString const name = names.isEmpty() ? QString() : tr("Restore %1").arg(QLocale().createSeparatedList(names));
+            describeRestore(restore, name, names.size() > 1 ? tr("Show the hidden panels again") : QString());
+            describeRestore(unavailable, {});
         } else {
             handle->setArrowsEnabled(true, true);
             handle->first()->setToolTip(one.stacked ? tr("Hide the panel above") : tr("Hide the panel on the left"));
             handle->second()->setToolTip(one.stacked ? tr("Hide the panel below") : tr("Hide the panel on the right"));
+            describeRestore(handle->first(), {});
+            describeRestore(handle->second(), {});
         }
         QSize const size = handle->handleSize();
         QRect at(one.centre - QPoint(size.width() / 2, size.height() / 2), size);
