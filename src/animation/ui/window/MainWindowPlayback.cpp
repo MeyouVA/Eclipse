@@ -303,7 +303,7 @@ void MainWindow::onActionGotoFrame()
     int const lastFrame = m_document->scene().frameCount();
     int const target = QInputDialog::getInt(this, tr("Go to Frame"), tr("Frame (1 to %1):").arg(lastFrame), frame() + 1,
                                           1, lastFrame, 1, &ok);
-    if (ok)
+    if (ok && m_timeline->allowExplicitCellNavigation(layer(), target - 1, this))
         m_timeline->goToFrame(target - 1);
 }
 

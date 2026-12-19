@@ -192,7 +192,7 @@ public:
     void setPlayRange(int start, int stop);
     // An explicit frame jump reveals the playhead even when the frame is already current.
     void goToFrame(int frame);
-    // Only deliberate grid picks and Previous/Next Frame commands ask before navigating.
+    // Deliberate navigation can check before leaving the current cell.
     void setExplicitCellNavigationGuard(std::function<bool(int, int, QWidget*)> guard) { m_canNavigateExplicitly = std::move(guard); }
     bool allowExplicitCellNavigation(int layer, int frame, QWidget* dialogParent) const;
 
