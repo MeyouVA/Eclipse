@@ -97,7 +97,16 @@ void MainWindow::onActionNewScene()
     WelcomeDialog form(ActionManager::defaultDirectory(), this, true);
     if (editingTemplate() && !onActionLeaveTemplateEdit())
         return;
-    if (form.exec() != QDialog::Accepted || form.choice() != WelcomeDialog::CreateScene || !confirmDiscard())
+    if (form.exec() != QDialog::Accepted || form.choice() != WelcomeDialog::CreateScene)
+        return;
+    // The validated form has not created the scene yet. Do not save only part of the current scene.
+    if (hasSceneTextEditor()) {
+        QMessageBox::information(this, tr("Unfinished Text"),
+                                 tr("Finish or cancel the active text in Camera or Drawing before creating a new scene. "
+                                    "Return finishes editing; Escape cancels it."));
+        return;
+    }
+    if (!confirmDiscard())
         return;
     Resolution const size = form.resolution();
     createScene(form.path(), size.width, size.height, size.fps, size.fov);
