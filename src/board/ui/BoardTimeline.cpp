@@ -11,6 +11,7 @@
 #include <QResizeEvent>
 #include <QScrollBar>
 #include <QToolTip>
+#include <QWheelEvent>
 #include <cmath>
 #include <limits>
 
@@ -32,7 +33,9 @@ BoardTimeline::BoardTimeline(QWidget* parent) : QAbstractScrollArea(parent)
     setMinimumHeight(125);
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
     setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    connect(horizontalScrollBar(), &QScrollBar::sliderPressed, this, &BoardTimeline::clearPixelWheel);
     connect(horizontalScrollBar(), &QScrollBar::valueChanged, this, [this] {
+        m_pixelWheelRemainder = 0.0;
         hideTrackToolTip();
         updateResizeCursor(m_resizeHover);
         viewport()->update();
@@ -50,6 +53,7 @@ void BoardTimeline::setOverviewRail(bool compact)
 
 void BoardTimeline::setProject(BoardProject const& project)
 {
+    clearPixelWheel();
     hideTrackToolTip();
     if (m_resizing.first >= 0) {
         m_resizing = {-1, -1};
@@ -119,6 +123,7 @@ void BoardTimeline::revealCurrentFrame()
 
 void BoardTimeline::zoom(int direction)
 {
+    clearPixelWheel();
     hideTrackToolTip();
     int const gutter = rulerGutter();
     double const priorX = xAt(m_frame, gutter);
@@ -225,8 +230,56 @@ void BoardTimeline::hideTrackToolTip()
     m_trackToolTip.clear();
 }
 
+void BoardTimeline::clearPixelWheel()
+{
+    m_pixelWheelRemainder = 0.0;
+    m_pixelWheelGesture = false;
+}
+
+bool BoardTimeline::panPixelWheel(QWheelEvent* wheel)
+{
+    auto* const rail = horizontalScrollBar();
+    auto const phase = wheel->phase();
+    bool const phased = phase != Qt::NoScrollPhase;
+    if (wheel->modifiers() != Qt::NoModifier || wheel->buttons() != Qt::NoButton || m_resizing.first >= 0
+        || rail->minimum() == rail->maximum() || (!phased && !wheel->angleDelta().isNull())) {
+        clearPixelWheel();
+        return false;
+    }
+
+    if (!phased && m_pixelWheelGesture)
+        clearPixelWheel();
+    if (phase == Qt::ScrollBegin && !m_pixelWheelGesture) {
+        m_pixelWheelGesture = true;
+        m_pixelWheelRemainder = 0.0;
+    }
+    auto const pixels = wheel->pixelDelta();
+    auto const angles = wheel->angleDelta();
+    bool const horizontal = std::abs(double(pixels.x())) > std::abs(double(pixels.y()))
+        && (angles.isNull() || std::abs(double(angles.x())) > std::abs(double(angles.y())));
+    bool const pan = horizontal && (!phased || m_pixelWheelGesture);
+    if (pan) {
+        // The rail is in frames; carry fractions without fighting its real endpoints.
+        double const distance = m_pixelWheelRemainder - double(pixels.x());
+        double const advance = std::trunc(distance / m_scale);
+        double const target = rail->value() + advance;
+        int const next = int(std::clamp(target, double(rail->minimum()), double(rail->maximum())));
+        rail->setValue(next);
+        bool const atEnd = (next == rail->minimum() && distance < 0) || (next == rail->maximum() && distance > 0);
+        m_pixelWheelRemainder = atEnd ? 0.0 : distance - advance * m_scale;
+        wheel->accept();
+    } else if (!pixels.isNull()) {
+        m_pixelWheelRemainder = 0.0;
+    }
+    if (phase == Qt::ScrollEnd)
+        clearPixelWheel();
+    return pan;
+}
+
 bool BoardTimeline::viewportEvent(QEvent* event)
 {
+    if (event->type() == QEvent::Wheel && panPixelWheel(static_cast<QWheelEvent*>(event)))
+        return true;
     if (event->type() == QEvent::ToolTip) {
         auto const* help = static_cast<QHelpEvent const*>(event);
         QPoint const pos = help->pos();
@@ -266,6 +319,7 @@ bool BoardTimeline::viewportEvent(QEvent* event)
         hideTrackToolTip();
     } else if (event->type() == QEvent::Leave || event->type() == QEvent::Hide || event->type() == QEvent::Move
         || event->type() == QEvent::StyleChange || event->type() == QEvent::FontChange) {
+        clearPixelWheel();
         hideTrackToolTip();
         updateResizeCursor({-1, -1});
     }
@@ -365,6 +419,7 @@ void BoardTimeline::updateResizeCursor(QPointF pos)
 
 void BoardTimeline::mousePressEvent(QMouseEvent* event)
 {
+    clearPixelWheel();
     int const gutter = rulerGutter();
     if (event->button() != Qt::LeftButton || m_length == 0 || event->position().x() < gutter)
         return;

@@ -6,6 +6,7 @@
 #include <optional>
 
 struct BoardProject;
+class QWheelEvent;
 
 class BoardTimeline : public QAbstractScrollArea {
     Q_OBJECT
@@ -42,6 +43,8 @@ private:
     int frameAt(double x, int gutter) const;
     int visibleFrames() const;
     void updateScrollBar();
+    void clearPixelWheel();
+    bool panPixelWheel(QWheelEvent* event);
     std::optional<QRectF> soundClipRect(int gutter) const;
     QString soundClipToolTip() const;
     void hideTrackToolTip();
@@ -56,6 +59,8 @@ private:
     int m_length = 0;
     int m_startFrame = 0;
     double m_scale = 5.0;
+    double m_pixelWheelRemainder = 0.0;
+    bool m_pixelWheelGesture = false;
     int m_resizeStart = 0;
     int m_resizeLength = 0;
     QPair<int, int> m_resizing{-1, -1};
