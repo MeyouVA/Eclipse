@@ -160,9 +160,13 @@ double areaOf(QVector<QPolygonF> const& outlines)
 
 } // namespace
 
-Drawing Canvas::followLines(Drawing whole, Drawing const* before, bool quick, QVector<DrawingObjects::Ref> const& carried) const
+Drawing Canvas::followLines(Drawing whole, Drawing const* before, bool quick, QVector<DrawingObjects::Ref> const& carried,
+                            Layer const* transformLayer) const
 {
     for (int sheet = 0; sheet < Drawing::SheetCount; ++sheet) {
+        // A Select transform also leaves hidden companion sheets out of the derived paint pass.
+        if (transformLayer && sheet != sheetOf(m_art) && !transformLayer->sheetShown(sheet))
+            continue;
         QVector<Fill>& fills = whole.fillsOf(sheet);
         bool any = false;
         for (Fill const& fill : std::as_const(fills))

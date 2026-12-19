@@ -1251,7 +1251,8 @@ public:
 private:
     QPointF endMagnet(QPointF p) const;
     bool keepJoined(Stroke const& line);
-    Drawing followLines(Drawing whole, Drawing const* before, bool quick = false, QVector<DrawingObjects::Ref> const& carried = {}) const;
+    Drawing followLines(Drawing whole, Drawing const* before, bool quick = false, QVector<DrawingObjects::Ref> const& carried = {},
+                        Layer const* transformLayer = nullptr) const;
     Drawing followedSelection(Drawing const& art, QTransform const& transform, bool keepWidth, bool quick = false) const;
     DrawingObjects::Ref paintLine(Drawing const& drawing, int sheet, Fill const& fill) const;
     bool startBend(Stroke const& line, QPointF p, Qt::KeyboardModifiers modifiers);     // a press on a curve: bent if dragged

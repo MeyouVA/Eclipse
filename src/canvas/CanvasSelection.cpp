@@ -480,7 +480,7 @@ Drawing Canvas::followedSelection(Drawing const& art, QTransform const& transfor
     for (Ref const& ref : carried)
         if (!selected.contains(ref))
             whole.fillsOf(ref.sheet)[ref.index].transform(transform);
-    return followLines(std::move(whole), before, quick, carried);
+    return followLines(std::move(whole), before, quick, carried, &layer);
 }
 
 // What a moved or scaled selection snaps to: the other shown art, and the layer's centre.
