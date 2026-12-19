@@ -366,6 +366,14 @@ void BoardWindow::editArrangement(QString const& operation)
         statusBar()->showMessage(tr("Use Go to Stage to finish or cancel the text before duplicating a panel."), 4000);
         return;
     }
+    bool const splittingScene = operation == QLatin1String("split-scene");
+    if (splittingScene && m_stage->canvas()->textEntryActive()) {
+        auto const [shot, panel] = m_selected;
+        if (panel > 0 && m_document.panel(shot, panel)) {
+            statusBar()->showMessage(tr("Use Go to Stage to finish or cancel the text before splitting a scene."), 4000);
+            return;
+        }
+    }
     bool const removingScene = operation == QLatin1String("remove-scene");
     if ((removingScene || operation == QLatin1String("remove-panel")) && m_stage->canvas()->textEntryActive()) {
         auto const [shot, panel] = m_selected;
@@ -393,7 +401,7 @@ void BoardWindow::editArrangement(QString const& operation)
     } else if (removingScene) {
         if (m_document.removeShot(shot))
             selectPanel(std::min(shot, int(m_document.project().shots.size()) - 1), 0);
-    } else if (operation == QLatin1String("split-scene")) {
+    } else if (splittingScene) {
         if (m_document.splitShot(shot, panel))
             selectPanel(shot + 1, 0);
     } else if (addingPanel) {
