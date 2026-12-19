@@ -343,11 +343,15 @@ void BoardWindow::editArrangement(QString const& operation)
         moveCurrentPanel(operation == QLatin1String("move-panel-earlier") ? -1 : 1);
         return;
     }
-    if (operation == QLatin1String("remove-panel") && m_stage->canvas()->textEntryActive()) {
+    bool const removingScene = operation == QLatin1String("remove-scene");
+    if ((removingScene || operation == QLatin1String("remove-panel")) && m_stage->canvas()->textEntryActive()) {
         auto const [shot, panel] = m_selected;
-        if (m_document.panel(shot, panel) && m_document.project().shots[shot].panels.size() > 1) {
-            // Removing the panel would replace the scratch scene that owns the editor.
-            statusBar()->showMessage(tr("Use Go to Stage to finish or cancel the text before deleting a panel."), 4000);
+        auto const& shots = m_document.project().shots;
+        if (m_document.panel(shot, panel) && (removingScene ? shots.size() > 1 : shots[shot].panels.size() > 1)) {
+            // Either removal would replace the scratch scene that owns the editor.
+            statusBar()->showMessage(removingScene
+                ? tr("Use Go to Stage to finish or cancel the text before deleting a scene.")
+                : tr("Use Go to Stage to finish or cancel the text before deleting a panel."), 4000);
             return;
         }
     }
@@ -363,7 +367,7 @@ void BoardWindow::editArrangement(QString const& operation)
     } else if (operation == QLatin1String("duplicate-scene")) {
         if (m_document.duplicateShot(shot))
             selectPanel(shot + 1, panel);
-    } else if (operation == QLatin1String("remove-scene")) {
+    } else if (removingScene) {
         if (m_document.removeShot(shot))
             selectPanel(std::min(shot, int(m_document.project().shots.size()) - 1), 0);
     } else if (operation == QLatin1String("split-scene")) {
