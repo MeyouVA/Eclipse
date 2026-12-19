@@ -773,7 +773,7 @@
    <item id="ClearPublishedAttributes" text="Clear Publis&amp;hed Attributes" responder="window" slot="onActionClearPublishedAttributes()"/>
   </menu>
 
-  <menu id="Scripts" text="Scri&amp;pts" responder="window" aboutToShowSlot="onShowScripts(QMenu*)"/>
+  <menu id="Scripts" text="Scripts" responder="window" aboutToShowSlot="onShowScripts(QMenu*)"/>
 
   <menu id="Windows" text="&amp;Windows">
    <item id="FindToolsAndViews" icon="view/find" text="&amp;Find Tools and Views..." shortcut="shortcut.findToolsAndViews" responder="window" slot="onActionFindToolsAndViews()"/>
