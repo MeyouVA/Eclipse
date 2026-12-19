@@ -95,7 +95,9 @@ public:
             if (key->isAutoRepeat())
                 return true;
         } else {
-            return event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonDblClick;
+            // A right press belongs to the tree so its context menu gets the clicked row.
+            return (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonDblClick)
+                && static_cast<QMouseEvent const*>(event)->button() == Qt::LeftButton;
         }
         return model->setData(index, index.data(Qt::CheckStateRole).toInt() == Qt::Checked ? Qt::Unchecked : Qt::Checked, Qt::CheckStateRole);
     }
