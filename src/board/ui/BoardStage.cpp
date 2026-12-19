@@ -29,6 +29,14 @@
 namespace {
 QColor const stagePaper(238, 238, 238);
 
+// Passive text consumes only the space left by the toolbar's actual commands.
+class StageFooterStatus final : public QWidget {
+public:
+    using QWidget::QWidget;
+    QSize minimumSizeHint() const override { return {0, QWidget::minimumSizeHint().height()}; }
+    QSize sizeHint() const override { return {0, QWidget::sizeHint().height()}; }
+};
+
 void dismissLabelHelp(QWidget const& label)
 {
     if (!label.toolTip().isEmpty() && label.toolTip() == QToolTip::text())
@@ -71,9 +79,9 @@ Scene boardPanelScene(BoardProject const& project, int shot, int panel, BoardCam
 BoardStage::BoardStage(BoardDocument* document, QWidget* parent)
     : QWidget(parent), m_board(document), m_scratch(new Document),
       m_canvas(new BoardCameraCanvas(m_scratch, this)), m_preview(new BoardPreview(this)), m_stack(new QStackedLayout),
-      m_viewBar(new QToolBar(this)), m_zoomLabel(new QLabel(this)), m_viewLabel(new QLabel(this)),
-      m_title(new QLabel(tr("Stage View"), this)), m_viewMenu(new QToolButton(this)), m_layerLabel(new QLabel(this)),
-      m_toolLabel(new QLabel(tr("Brush"), this)), m_editPosition(new ElidedLabel(this)),
+      m_viewBar(new QToolBar(this)), m_zoomLabel(new QLabel(this)), m_viewLabel(new ElidedLabel(this)),
+      m_title(new QLabel(tr("Stage View"), this)), m_viewMenu(new QToolButton(this)), m_layerLabel(new ElidedLabel(this)),
+      m_toolLabel(new ElidedLabel(this)), m_editPosition(new ElidedLabel(this)),
       m_previewPosition(new ElidedLabel(this))
 {
     m_scratch->QObject::setParent(m_canvas);
@@ -98,7 +106,13 @@ BoardStage::BoardStage(BoardDocument* document, QWidget* parent)
     m_viewMenu->setObjectName(QStringLiteral("BoardStageMenu"));
     m_viewMenu->setText(QString(QChar(0x2026)));
     m_viewMenu->setAccessibleName(tr("Stage View options"));
-    m_viewMenu->setToolTip(tr("Stage View options: navigation, panel visibility and camera guides"));
+    for (auto* label : {m_viewLabel, m_layerLabel, m_toolLabel}) {
+        label->setTextFormat(Qt::PlainText);
+        label->setWidthMode(ElidedLabel::WidthMode::Readout);
+    }
+    m_viewLabel->hide();
+    m_layerLabel->hide();
+    m_toolLabel->setFullText(tr("Brush"));
     m_viewMenu->setAutoRaise(true);
     m_viewMenu->setPopupMode(QToolButton::InstantPopup);
     auto* heading = new QHBoxLayout;
@@ -175,18 +189,30 @@ void BoardStage::setViewActions(QList<QAction*> const& actions)
     for (auto* action : actions)
         if (action)
             m_viewBar->addAction(action);
+    auto makeRow = [](QWidget* parent) {
+        auto* row = new QHBoxLayout(parent);
+        row->setContentsMargins(0, 0, 0, 0);
+        row->setSpacing(0);
+        return row;
+    };
+    auto* status = new StageFooterStatus(m_viewBar);
+    status->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    auto* statusRow = makeRow(status);
+    auto* details = new QWidget(status);
+    details->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    auto* detailsRow = makeRow(details);
+
     m_zoomLabel->setContentsMargins(8, 0, 8, 0);
-    m_viewBar->addWidget(m_zoomLabel);
+    statusRow->addWidget(m_zoomLabel);
+    statusRow->addWidget(details, 1);
     m_viewLabel->setObjectName(QStringLiteral("BoardStageViewLabel"));
     m_viewLabel->setContentsMargins(4, 0, 8, 0);
-    m_viewBar->addWidget(m_viewLabel);
+    detailsRow->addWidget(m_viewLabel);
     m_layerLabel->setContentsMargins(8, 0, 8, 0);
-    m_viewBar->addWidget(m_layerLabel);
-    auto* space = new QWidget(m_viewBar);
-    space->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    m_viewBar->addWidget(space);
+    detailsRow->addWidget(m_layerLabel, 1);
     m_toolLabel->setContentsMargins(8, 0, 12, 0);
-    m_viewBar->addWidget(m_toolLabel);
+    detailsRow->addWidget(m_toolLabel);
+    m_viewBar->addWidget(status);
     updateViewLabels();
 }
 
@@ -238,7 +264,14 @@ void BoardStage::chooseLayer(int layer)
     m_layer = layer;
     int const mapped = layer < 0 ? -1 : int(m_scratch->scene().layers.size()) - 1 - layer;
     m_canvas->setCurrentCell(mapped, 0);
-    m_layerLabel->setText(mapped < 0 ? QString() : m_scratch->scene().layers[mapped].name);
+    QString const layerName = mapped < 0 ? QString() : m_scratch->scene().layers[mapped].name;
+    if (m_layerLabel->fullText() != layerName) {
+        dismissLabelHelp(*m_layerLabel);
+        QString const tip = layerName.isEmpty() ? QString() : QStringLiteral("<qt>%1</qt>").arg(layerName.toHtmlEscaped());
+        m_layerLabel->setFullText(layerName, tip);
+        m_layerLabel->setVisible(!layerName.isEmpty());
+    }
+    updateFooterHelp();
 }
 
 void BoardStage::captureArtwork()
@@ -416,6 +449,24 @@ void BoardStage::updateViewHelp(QString const& help)
     m_zoomLabel->setAccessibleDescription(help);
 }
 
+void BoardStage::updateFooterHelp()
+{
+    QStringList context;
+    if (!m_layerLabel->fullText().isEmpty())
+        context << tr("Drawing layer: %1").arg(m_layerLabel->fullText());
+    if (!m_board->path().isEmpty() && !m_toolLabel->fullText().isEmpty())
+        context << tr("Drawing tool: %1").arg(m_toolLabel->fullText());
+    QString const description = context.join(u'\n');
+    QString const base = tr("Stage View options: navigation, panel visibility and camera guides");
+    QString const tip = description.isEmpty() ? base : QStringLiteral("<qt>%1<br>%2</qt>")
+        .arg(base.toHtmlEscaped(), description.toHtmlEscaped().replace(u'\n', QStringLiteral("<br>")));
+    if (tip != m_viewMenu->toolTip()) {
+        dismissLabelHelp(*m_viewMenu);
+        m_viewMenu->setToolTip(tip);
+        m_viewMenu->setAccessibleDescription(description);
+    }
+}
+
 void BoardStage::updateViewLabels()
 {
     if (m_stack->currentWidget() == m_preview) {
@@ -445,7 +496,8 @@ void BoardStage::updateViewLabels()
         }
         m_zoomLabel->setText(text);
         m_zoomLabel->setAccessibleName(name);
-        m_viewLabel->clear();
+        m_viewLabel->setFullText({});
+        m_viewLabel->hide();
         updateViewHelp(help);
         return;
     }
@@ -460,7 +512,11 @@ void BoardStage::updateViewLabels()
         parts << tr("%1°").arg(QLocale().toString(turn, 'f', std::abs(turn - std::round(turn)) < 1e-6 ? 0 : 1));
     if (m_canvas->viewMirrored())
         parts << tr("Flipped");
-    m_viewLabel->setText(parts.join(QStringLiteral("  ")));
+    QString const orientation = parts.join(QStringLiteral("  "));
+    if (m_viewLabel->fullText() != orientation) {
+        m_viewLabel->setFullText(orientation);
+        m_viewLabel->setVisible(!orientation.isEmpty());
+    }
 }
 
 void BoardStage::fit()
@@ -470,7 +526,14 @@ void BoardStage::fit()
     emit viewChanged();
 }
 void BoardStage::zoom(bool in) { m_canvas->zoomBy(in ? 1.25 : 0.8); }
-void BoardStage::setToolLabel(QString const& text) { m_toolLabel->setText(text); }
+void BoardStage::setToolLabel(QString const& text)
+{
+    if (m_toolLabel->fullText() == text)
+        return;
+    dismissLabelHelp(*m_toolLabel);
+    m_toolLabel->setFullText(text);
+    updateFooterHelp();
+}
 
 QWidget* BoardStage::createToolProperties(QWidget* parent)
 {

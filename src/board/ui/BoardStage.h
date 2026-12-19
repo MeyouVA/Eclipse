@@ -68,6 +68,7 @@ private:
     bool editingViewShown() const;
     void updateViewLabels();
     void updateViewHelp(QString const& help);
+    void updateFooterHelp();
     void updateEditPosition();
     BoardDocument* m_board;
     Document* m_scratch;
@@ -76,11 +77,11 @@ private:
     QStackedLayout* m_stack;
     QToolBar* m_viewBar;
     QLabel* m_zoomLabel;
-    QLabel* m_viewLabel;
+    ElidedLabel* m_viewLabel;
     QLabel* m_title;
     class QToolButton* m_viewMenu;
-    QLabel* m_layerLabel;
-    QLabel* m_toolLabel;
+    ElidedLabel* m_layerLabel;
+    ElidedLabel* m_toolLabel;
     ElidedLabel* m_editPosition;
     ElidedLabel* m_previewPosition;
     PreviewReason m_previewReason = PreviewReason::Dissolve;
