@@ -95,12 +95,13 @@ void MainWindow::playDirection(int direction)
 {
     // Mini and Xsheet preview set up their temporary range before reaching this start.
     if (!m_playTimer.isActive() && !m_mini) {
-        auto const* camera = sceneTextEditor(m_canvas, m_document);
-        if ((camera && !camera->toPlainText().isEmpty()) || hasTextComposition(camera)
+        // Even an empty Camera editor can still receive input before playback's first tick.
+        if (sceneTextEditor(m_canvas, m_document)
             || hasTextComposition(sceneTextEditor(drawingWindowView(), m_document))) {
             m_actions->setChecked(QStringLiteral("PlayToggle"), false);
             QMessageBox::information(this, tr("Unfinished Text"),
-                                     tr("Playback was not started. Finish or cancel the active text in Camera or Drawing, then try again."));
+                                     tr("Playback was not started. Finish or close the open text editor in Camera or Drawing, "
+                                        "then try again. Return finishes editing; Escape cancels it."));
             return;
         }
     }
