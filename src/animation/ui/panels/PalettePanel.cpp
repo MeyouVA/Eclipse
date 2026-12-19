@@ -24,6 +24,26 @@
 
 namespace {
 
+class SwatchList final : public QListWidget {
+public:
+    using QListWidget::QListWidget;
+
+protected:
+    bool event(QEvent* event) override
+    {
+        if (event->type() == QEvent::ShortcutOverride && hasFocus()) {
+            auto const* const key = static_cast<QKeyEvent const*>(event);
+            // Keep native swatch navigation ahead of the project's First and Last Frame.
+            if ((key->key() == Qt::Key_Home || key->key() == Qt::Key_End)
+                && (key->modifiers() == Qt::NoModifier || key->modifiers() == Qt::KeypadModifier)) {
+                event->accept();
+                return true;
+            }
+        }
+        return QListWidget::event(event);
+    }
+};
+
 class SwatchNameDelegate final : public QStyledItemDelegate {
 public:
     using QStyledItemDelegate::QStyledItemDelegate;
@@ -69,7 +89,7 @@ static QIcon swatchIcon(Swatch const& swatch)
 
 PalettePanel::PalettePanel(Document* document, QWidget* parent) : QWidget(parent), m_document(document)
 {
-    m_list = new QListWidget(this);
+    m_list = new SwatchList(this);
     m_list->setObjectName(QStringLiteral("ColourList"));
     m_list->setItemDelegate(new SwatchNameDelegate(m_list));
     m_list->setIconSize(QSize(34, 14));
