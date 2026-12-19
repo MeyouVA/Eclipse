@@ -93,11 +93,27 @@ void MainWindow::onActionTogglePlayback()
 
 void MainWindow::playDirection(int direction)
 {
+    int const step = direction < 0 ? -1 : 1;
+    auto const rangeFrame = [this, step] {
+        int const current = frame();
+        int const last = playStop();
+        if (current < m_playStart || current > last || (step > 0 ? current == last : current == m_playStart))
+            return step > 0 ? m_playStart : last;
+        return current;
+    };
+    auto const prerollFrame = [this, step] {
+        return std::clamp(frame() - step * m_preroll, m_playStart, playStop());
+    };
+
     // Mini and Xsheet preview set up their temporary range before reaching this start.
     if (!m_playTimer.isActive() && !m_mini) {
-        // Even an empty Camera editor can still receive input before playback's first tick.
-        if (sceneTextEditor(m_canvas, m_document)
-            || hasTextComposition(sceneTextEditor(drawingWindowView(), m_document))) {
+        Canvas const* const drawing = drawingWindowView();
+        auto const* editor = sceneTextEditor(drawing, m_document);
+        // A seek before the clock already finishes detached literal text in its owning cell.
+        // If there is no actual seek, even an empty editor can receive input before the first tick.
+        bool const finishesBeforePlayback = editor && drawing->currentLayer() == layer() && drawing->currentFrame() == frame()
+            && m_playStart <= playStop() && (rangeFrame() != frame() || (m_preroll > 0 && prerollFrame() != frame()));
+        if (sceneTextEditor(m_canvas, m_document) || (editor && (!finishesBeforePlayback || hasTextComposition(editor)))) {
             m_actions->setChecked(QStringLiteral("PlayToggle"), false);
             QMessageBox::information(this, tr("Unfinished Text"),
                                      tr("Playback was not started. Finish or close the open text editor in Camera or Drawing, "
@@ -107,12 +123,12 @@ void MainWindow::playDirection(int direction)
     }
     if(m_playTimer.isActive()) stop();
     onActionShuttleReset();
-    m_playDirection=direction<0?-1:1;
-    if (frame() < m_playStart || frame() > playStop() || (m_playDirection>0?frame()==playStop():frame()==m_playStart))
-        m_timeline->setCurrentFrame(m_playDirection>0?m_playStart:playStop());
+    m_playDirection = step;
+    if (int const from = rangeFrame(); from != frame())
+        m_timeline->setCurrentFrame(from);
     // Preroll: from so many frames before (not before where playing begins).
     if (m_preroll > 0)
-        m_timeline->setCurrentFrame(std::clamp(frame()-m_playDirection*m_preroll,m_playStart,playStop()));
+        m_timeline->setCurrentFrame(prerollFrame());
     m_canvas->setPlaying(true);
     m_actions->setChecked(QStringLiteral("PlayToggle"), true);
     // Playing from the Preview Manager's frames: the sound kept with them; otherwise the scene's, mixed now.
