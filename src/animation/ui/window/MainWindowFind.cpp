@@ -12,12 +12,15 @@
 #include <QDialogButtonBox>
 #include <QDockWidget>
 #include <QHeaderView>
+#include <QHelpEvent>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPointer>
 #include <QPushButton>
+#include <QStyledItemDelegate>
 #include <QTimer>
+#include <QToolTip>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -46,6 +49,19 @@ QString withoutMnemonic(QString const& text)
     }
     return name;
 }
+
+class ElidedResultNameHelp final : public QStyledItemDelegate {
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+    bool helpEvent(QHelpEvent* event, QAbstractItemView* view, QStyleOptionViewItem const& option,
+                   QModelIndex const& index) override
+    {
+        if (event && event->type() == QEvent::ToolTip && sizeHint(option, index).width() <= option.rect.width())
+            return false;
+        return QStyledItemDelegate::helpEvent(event, view, option, index);
+    }
+};
 
 class ResultKeys final : public QObject {
 public:
@@ -92,6 +108,7 @@ qsizetype chooseMatch(QWidget* parent, QList<Match> const& all)
     auto* const results = new QTreeWidget(&dialog);
     results->setObjectName(QStringLiteral("FindToolsAndViewsResults"));
     results->setAccessibleName(MainWindow::tr("Matching tools and views"));
+    results->setItemDelegateForColumn(0, new ElidedResultNameHelp(results));
     results->setHeaderLabels({MainWindow::tr("Name"), MainWindow::tr("Type"), MainWindow::tr("Shortcut")});
     results->header()->setStretchLastSection(false); // Leave spare space for result names.
     results->header()->setSectionResizeMode(0, QHeaderView::Stretch);
@@ -134,13 +151,18 @@ qsizetype chooseMatch(QWidget* parent, QList<Match> const& all)
             Match const& hit = all[i];
             auto* const item = new QTreeWidgetItem(results, {hit.name, hit.type, hit.shortcut.toString(QKeySequence::NativeText)});
             item->setIcon(0, hit.icon);
+            item->setToolTip(0, QStringLiteral("<qt><span style=\"white-space: pre-wrap;\">%1</span><br>%2</qt>")
+                                  .arg(hit.name.toHtmlEscaped(), hit.type.toHtmlEscaped()));
             item->setData(0, Qt::UserRole, i);
         }
         empty->setVisible(order.isEmpty());
         results->setCurrentItem(query.isEmpty() || order.isEmpty() ? nullptr : results->topLevelItem(0));
         choose->setEnabled(results->currentItem() != nullptr);
     };
-    QObject::connect(filter, &QLineEdit::textChanged, &dialog, refilter);
+    QObject::connect(filter, &QLineEdit::textChanged, &dialog, [&] {
+        QToolTip::hideText(); // The hovered row can disappear without the pointer leaving.
+        refilter();
+    });
     qsizetype picked = -1;
     auto accept = [&] {
         if (QTreeWidgetItem* const item = results->currentItem()) {
