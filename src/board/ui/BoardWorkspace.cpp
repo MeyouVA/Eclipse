@@ -24,6 +24,51 @@
 #include <utility>
 
 namespace {
+class BoardPanelListKeys final : public QObject {
+public:
+    using QObject::QObject;
+
+private:
+    static bool canPage(QListView const& list)
+    {
+        if (list.viewMode() == QListView::ListMode)
+            return true;
+        if (list.flow() == QListView::LeftToRight && !list.isWrapping())
+            return false;
+        // Native thumbnail paging needs room for a whole card and another row step.
+        int const card = list.sizeHintForRow(0);
+        int const step = list.gridSize().height();
+        return card > 0 && step > 0 && list.viewport()->height() >= card + step;
+    }
+
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        if (event->type() != QEvent::ShortcutOverride || watched != QApplication::focusWidget()
+            || QApplication::activePopupWidget())
+            return false;
+        auto const& key = *static_cast<QKeyEvent const*>(event);
+        if ((key.modifiers() & ~Qt::KeypadModifier) != Qt::NoModifier)
+            return false;
+        auto const& list = *static_cast<QListView const*>(watched);
+        if (!list.model() || list.model()->rowCount() == 0)
+            return false;
+        switch (key.key()) {
+        case Qt::Key_PageUp:
+        case Qt::Key_PageDown:
+            if (!canPage(list))
+                return false;
+            break;
+        case Qt::Key_Home:
+        case Qt::Key_End:
+            break;
+        default:
+            return false;
+        }
+        event->accept();
+        return true;
+    }
+};
+
 class BoardPanelOutline final : public QListView {
 public:
     using Request = std::function<void(QModelIndex const&, QPoint const&)>;
@@ -141,6 +186,9 @@ void BoardWindow::buildWorkspace()
     m_outline->setIconSize(QSize(46, 46));
     m_outline->setUniformItemSizes(true);
     m_inspectorTabs->addTab(m_outline, tr("Storyboard"));
+    auto* const listKeys = new BoardPanelListKeys(this);
+    m_thumbnails->installEventFilter(listKeys);
+    m_outline->installEventFilter(listKeys);
     m_toolProperties = m_stage->createToolProperties(m_inspectorTabs);
     m_toolProperties->setObjectName(QStringLiteral("BoardToolProperties"));
     m_inspectorTabs->addTab(m_toolProperties, tr("Tool Properties"));
