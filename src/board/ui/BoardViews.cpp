@@ -404,6 +404,9 @@ QDockWidget* BoardWindow::dockFor(QString const& view) const
 
 void BoardWindow::buildViewMenus()
 {
+    for (auto const* id : {"BoardRemovePanel", "BoardRemoveScene"})
+        m_library->guardProjectRemovalShortcut(m_actions->action(QLatin1String(id)));
+
     auto addActions = [this](QMenu* menu, std::initializer_list<char const*> ids) {
         for (auto const* id : ids) {
             if (!id)

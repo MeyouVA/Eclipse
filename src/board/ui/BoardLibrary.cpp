@@ -18,6 +18,7 @@
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QPersistentModelIndex>
+#include <QShortcutEvent>
 #include <QSignalBlocker>
 #include <QToolBar>
 #include <QToolTip>
@@ -176,8 +177,25 @@ void BoardLibrary::dismissItemMenu()
     }
 }
 
+void BoardLibrary::guardProjectRemovalShortcut(QAction* action)
+{
+    if (action)
+        action->installEventFilter(this);
+}
+
 bool BoardLibrary::eventFilter(QObject* watched, QEvent* event)
 {
+    if (event->type() == QEvent::Shortcut && !QApplication::activePopupWidget()) {
+        auto const* const action = qobject_cast<QAction*>(watched);
+        auto const* const focused = QApplication::focusWidget();
+        if (action && action->isEnabled() && (focused == m_list || focused == m_filter)
+            && !static_cast<QShortcutEvent const*>(event)->isAmbiguous()) {
+            // Only the registered project-removal shortcuts reach this branch.
+            // Browsing results or editing their filter is not a project deletion.
+            event->accept();
+            return true;
+        }
+    }
     if (watched == m_list && event->type() == QEvent::ShortcutOverride
         && QApplication::focusWidget() == m_list && !QApplication::activePopupWidget() && m_list->count() > 0) {
         auto const& key = *static_cast<QKeyEvent const*>(event);

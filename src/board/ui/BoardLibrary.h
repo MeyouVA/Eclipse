@@ -16,6 +16,7 @@ public:
     explicit BoardLibrary(BoardDocument* document, QWidget* parent = nullptr);
     void setPanel(int shot, int panel, int layer);
     void selectLastItem();
+    void guardProjectRemovalShortcut(QAction* action);
 
 signals:
     void importRequested();
