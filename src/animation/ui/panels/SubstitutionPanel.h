@@ -13,6 +13,7 @@ class QLineEdit;
 class QListWidget;
 class QSlider;
 class QListWidgetItem;
+class QToolButton;
 
 class ECLIPSE_UI_API SubstitutionPanel : public QWidget {
     Q_OBJECT
@@ -31,12 +32,16 @@ public slots:
 private:
     void rebuild();
     void filter();
+    int drawingForReorder() const;
+    void updateReorderButtons();
 
     Document* m_document;
     QListWidget* m_list;
     QLineEdit* m_search = nullptr;      // only the drawings whose name has what is typed
     QSlider* m_size = nullptr;          // how big the pictures are
     QLabel* m_name = nullptr;           // the layer they are the drawings of
+    QToolButton* m_moveUp = nullptr;
+    QToolButton* m_moveDown = nullptr;
     int m_layer = 0;
     int m_frame = 0;
     bool m_rebuilding = false;

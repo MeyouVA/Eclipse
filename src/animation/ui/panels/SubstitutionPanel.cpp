@@ -59,25 +59,25 @@ SubstitutionPanel::SubstitutionPanel(Document* document, QWidget* parent) : QWid
     m_size->setValue(100);
     m_size->setFixedWidth(110);
     m_size->setToolTip(tr("How big the pictures of the drawings are."));
-    QToolButton* const up = new QToolButton(this);
-    up->setObjectName(QStringLiteral("SubstitutionUp"));
-    up->setText(tr("Up"));
-    up->setToolTip(tr("Move Drawing Up: the drawing chosen one place earlier in the layer's list."));
-    QToolButton* const down = new QToolButton(this);
-    down->setObjectName(QStringLiteral("SubstitutionDown"));
-    down->setText(tr("Down"));
-    down->setToolTip(tr("Move Drawing Down: the drawing chosen one place later in the layer's list."));
+    m_moveUp = new QToolButton(this);
+    m_moveUp->setObjectName(QStringLiteral("SubstitutionUp"));
+    m_moveUp->setText(tr("Up"));
+    m_moveUp->setToolTip(tr("Move Drawing Up: the drawing chosen one place earlier in the layer's list."));
+    m_moveDown = new QToolButton(this);
+    m_moveDown->setObjectName(QStringLiteral("SubstitutionDown"));
+    m_moveDown->setText(tr("Down"));
+    m_moveDown->setToolTip(tr("Move Drawing Down: the drawing chosen one place later in the layer's list."));
     auto move = [this](int direction) {
-        QListWidgetItem* const item = m_list->currentItem();
-        int const drawing = item ? item->data(Qt::UserRole).toInt() : -1;
+        int const drawing = drawingForReorder();
         if (drawing >= 0)
             m_document->moveDrawing(m_layer, drawing, direction);
     };
-    connect(up, &QToolButton::clicked, this, [move] { move(-1); });
-    connect(down, &QToolButton::clicked, this, [move] { move(+1); });
+    connect(m_moveUp, &QToolButton::clicked, this, [move] { move(-1); });
+    connect(m_moveDown, &QToolButton::clicked, this, [move] { move(+1); });
+    connect(m_list, &QListWidget::currentItemChanged, this, &SubstitutionPanel::updateReorderButtons);
     QHBoxLayout* const foot = new QHBoxLayout;
-    foot->addWidget(up);
-    foot->addWidget(down);
+    foot->addWidget(m_moveUp);
+    foot->addWidget(m_moveDown);
     foot->addWidget(m_name, 1);
     foot->addWidget(m_size);
     QVBoxLayout* const layout = new QVBoxLayout(this);
@@ -140,6 +140,7 @@ void SubstitutionPanel::setCurrentCell(int layer, int frame)
     m_rebuilding = true;
     m_list->setCurrentRow(shown + 1);  // the first tile is No Exposure: an empty frame picks it
     m_rebuilding = false;
+    updateReorderButtons();
 }
 
 void SubstitutionPanel::rebuild()
@@ -170,6 +171,28 @@ void SubstitutionPanel::filter()
     QString const wanted = m_search->text().trimmed();
     for (int row = 1; row < m_list->count(); ++row)
         m_list->item(row)->setHidden(!wanted.isEmpty() && !m_list->item(row)->text().contains(wanted, Qt::CaseInsensitive));
+    updateReorderButtons();
+}
+
+int SubstitutionPanel::drawingForReorder() const
+{
+    // Filtering can hide the current tile without clearing it. Scrolling
+    // past a tile does not hide it and should not change the chosen drawing.
+    auto const* const item = m_list->currentItem();
+    if (m_rebuilding || !item || item->isHidden())
+        return -1;
+    bool valid = false;
+    int const drawing = item->data(Qt::UserRole).toInt(&valid);
+    return valid ? drawing : -1;
+}
+
+void SubstitutionPanel::updateReorderButtons()
+{
+    if (m_rebuilding)
+        return;  // Do not temporarily disable a focused button while its list rebuilds.
+    bool const enabled = drawingForReorder() >= 0;
+    m_moveUp->setEnabled(enabled);
+    m_moveDown->setEnabled(enabled);
 }
 
 void SubstitutionPanel::setThumbnailScale(int percent)
