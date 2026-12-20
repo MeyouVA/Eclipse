@@ -65,8 +65,33 @@ BoardWindow::BoardWindow(QWidget* parent) : QMainWindow(parent), m_actions(new A
             m_actions->action(QStringLiteral("BoardLastFrame")), m_actions->action(QStringLiteral("BoardSoundImport")),
             m_actions->action(QStringLiteral("BoardSoundMute")), m_actions->action(QStringLiteral("BoardSoundRemove"))});
         if (auto* brush = m_actions->action(QStringLiteral("BoardBrush"))) {
-            if (auto* tools = brush->actionGroup())
+            if (auto* tools = brush->actionGroup()) {
                 connect(tools, &QActionGroup::triggered, this, [this](QAction* action) { m_stage->setToolLabel(action->iconText()); });
+                if (auto* dropper = m_actions->action(QStringLiteral("BoardToolDropper"))) {
+                    auto* const canvas = m_stage->canvas();
+                    connect(canvas, &Canvas::toolChanged, this,
+                        [this, tools, dropper, previous = QPointer<QAction>(brush), previousTool = int(canvas->tool())](int tool) mutable {
+                            auto* const checked = tools->checkedAction();
+                            if (!checked || tool == Canvas::Dropper)
+                                return;
+                            if (checked != dropper) {
+                                previous = checked;
+                                previousTool = tool;
+                                return;
+                            }
+                            if (!previous || previousTool != tool)
+                                return;
+                            // Leaving the Camera Tool for Dropper leaves only its underlying Hand tool to return to.
+                            auto* const restored = previous == m_actions->action(QStringLiteral("BoardCameraTool"))
+                                ? m_actions->action(QStringLiteral("BoardHand")) : previous.data();
+                            if (restored) {
+                                restored->setChecked(true);
+                                m_stage->setToolLabel(restored->iconText());
+                                previous = restored;
+                            }
+                        });
+                }
+            }
         }
         m_actions->setChecked(QStringLiteral("BoardBrush"), true);
     } else {
