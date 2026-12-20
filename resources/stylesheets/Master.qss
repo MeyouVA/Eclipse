@@ -172,7 +172,8 @@ QToolButton:checked, QToolButton:focus {
 }
 
 #DrawingWindowBar QToolButton#DrawingWindowLightTable:checked:focus,
-#DrawingWindowBar QToolButton#DrawingWindowOnionSkin:checked:focus {
+#DrawingWindowBar QToolButton#DrawingWindowOnionSkin:checked:focus,
+#PlanningStrip QToolButton#PlanningShowCamera:checked:focus {
     border-color: $[textStrong];
 }
 

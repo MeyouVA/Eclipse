@@ -70,10 +70,12 @@ QWidget* MainWindow::planningPanel(QWidget* view, std::function<void(bool)> cons
     QToolButton* const camera = new QToolButton(strip);
     camera->setObjectName(QStringLiteral("PlanningShowCamera"));
     camera->setText(tr("Camera"));
-    camera->setToolTip(tr("Show/Hide Camera"));
+    camera->setToolTip(tr("Show or hide the camera cone in this view only."));
+    camera->setAccessibleName(tr("Camera cone in this view"));
     camera->setCheckable(true);
     camera->setChecked(true);
-    camera->setFocusPolicy(Qt::NoFocus);
+    // The global Camera Cone command affects every planning view; this toggle is local.
+    camera->setFocusPolicy(Qt::TabFocus);
     connect(camera, &QToolButton::toggled, view, showCamera);
     QToolButton* const reset = new QToolButton(strip);
     reset->setObjectName(QStringLiteral("PlanningResetView"));
