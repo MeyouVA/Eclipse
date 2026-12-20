@@ -75,6 +75,7 @@ public:
     bool canSetPanelLength(int shot, int panel, int frames) const;
     bool setPanelLength(int shot, int panel, int frames);
     bool setDissolve(int shot, int frames);
+    bool canSetCameraKey(int shot, int panel, int frame, BoardCameraPose const& pose) const;
     bool setCameraKey(int shot, int panel, int frame, BoardCameraPose const& pose);
     bool removeCameraKey(int shot, int panel, int frame);
     bool setSound(BoardSound const& sound);

@@ -52,17 +52,23 @@ QVector<BoardCameraKey> BoardCamera::slice(QVector<BoardCameraKey> const& keys, 
     return result;
 }
 
-bool BoardDocument::setCameraKey(int shot, int panel, int frame, BoardCameraPose const& pose)
+bool BoardDocument::canSetCameraKey(int shot, int panel, int frame, BoardCameraPose const& pose) const
 {
     auto const* current = this->panel(shot, panel);
     if (!current || frame < 0 || frame >= current->length || !BoardCamera::valid(pose))
         return false;
     qsizetype const i = BoardCamera::lowerKey(current->camera, frame);
-    bool const exists = i < current->camera.size() && current->camera[i].frame == frame;
-    if (exists && current->camera[i].pose == pose)
+    return i == current->camera.size() || current->camera[i].frame != frame || current->camera[i].pose != pose;
+}
+
+bool BoardDocument::setCameraKey(int shot, int panel, int frame, BoardCameraPose const& pose)
+{
+    if (!canSetCameraKey(shot, panel, frame, pose))
         return false;
     auto next = m_project;
     auto& keys = next.shots[shot].panels[panel].camera;
+    qsizetype const i = BoardCamera::lowerKey(keys, frame);
+    bool const exists = i < keys.size() && keys[i].frame == frame;
     if (exists)
         keys[i].pose = pose;
     else

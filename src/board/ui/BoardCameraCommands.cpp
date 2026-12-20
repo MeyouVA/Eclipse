@@ -1,4 +1,5 @@
 #include "board/ui/BoardWindow.h"
+#include "board/ui/BoardCameraCanvas.h"
 #include "board/ui/BoardPlayback.h"
 #include "board/ui/BoardStage.h"
 #include "board/ui/BoardTimeline.h"
@@ -9,6 +10,7 @@
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
+#include <QStatusBar>
 
 void BoardWindow::updateCameraActions()
 {
@@ -103,6 +105,12 @@ void BoardWindow::editCamera(QString const& operation)
             pose.zoom = zoom->value() / 100.0;
         if (angle->value() != shownAngle)
             pose.rotation = angle->value();
+        // A real key change refreshes the scratch scene that owns unfinished Stage text.
+        if (m_stage->canvas()->textEntryActive()) {
+            if (m_document.canSetCameraKey(shot, panel, frame, pose))
+                statusBar()->showMessage(tr("Use Go to Stage to finish or cancel the text before editing the camera key."), 4000);
+            return;
+        }
     }
     m_document.setCameraKey(shot, panel, frame, pose);
     if (operation == QLatin1String("start") || operation == QLatin1String("end"))
