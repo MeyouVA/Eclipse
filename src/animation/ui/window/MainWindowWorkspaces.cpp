@@ -44,6 +44,7 @@
 #include <QRegularExpression>
 #include <QScopeGuard>
 #include <QScreen>
+#include <QSet>
 #include <QStatusBar>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -950,13 +951,7 @@ bool MainWindow::restoreWorkspacePreview(bool restoreFocus)
 void MainWindow::onShowWorkspaces(QMenu* menu)
 {
     menu->clear();
-    for (QString const& name : workspaces()) {
-        QAction* const a = menu->addAction(QString(name).replace(u'&', QStringLiteral("&&")));
-        a->setCheckable(true);
-        a->setChecked(name == m_workspace);
-        connect(a, &QAction::triggered, this, [this, name] { switchWorkspace(name); });
-    }
-    menu->addSeparator();
+    QAction* const layoutEnd = menu->addSeparator();
     if (builtinWorkspaces().contains(m_workspace)) {
         QAction* const preview = menu->addAction(m_workspacePreview ? tr("&Restore My Layout") : tr("&Preview Preset Defaults"));
         preview->setObjectName(QStringLiteral("PreviewPresetDefaults"));
@@ -975,6 +970,41 @@ void MainWindow::onShowWorkspaces(QMenu* menu)
     QAction* const remove = menu->addAction(tr("Delete Workspace"));
     remove->setEnabled(!builtinWorkspaces().contains(m_workspace));
     connect(remove, &QAction::triggered, this, &MainWindow::onActionDeleteWorkspace);
+
+    // Distinguish names that read like commands without renaming any saved layout.
+    QSet<QString> commandNames;
+    for (QAction const* action : menu->actions()) {
+        if (action->isSeparator())
+            continue;
+        QString const marked = action->text();
+        QString caption;
+        for (qsizetype i = 0; i < marked.size(); ++i) {
+            if (marked[i] != u'&')
+                caption += marked[i];
+            else if (i + 1 < marked.size() && marked[i + 1] == u'&')
+                caption += marked[++i];
+        }
+        commandNames.insert(caption.toCaseFolded());
+    }
+    QStringList const names = workspaces();
+    QSet<QString> usedLabels = commandNames;
+    for (QString const& name : names)
+        usedLabels.insert(name.toCaseFolded());
+    for (QString const& name : names) {
+        QString label = name;
+        if (commandNames.contains(name.toCaseFolded())) {
+            QString const qualified = tr("%1 (Saved workspace)").arg(name);
+            label = qualified;
+            for (int suffix = 2; usedLabels.contains(label.toCaseFolded()); ++suffix)
+                label = tr("%1 %2").arg(qualified, QString::number(suffix));
+            usedLabels.insert(label.toCaseFolded());
+        }
+        auto* const a = new QAction(label.replace(u'&', QStringLiteral("&&")), menu);
+        a->setCheckable(true);
+        a->setChecked(name == m_workspace);
+        connect(a, &QAction::triggered, this, [this, name] { switchWorkspace(name); });
+        menu->insertAction(layoutEnd, a);
+    }
 }
 
 void MainWindow::onActionSaveWorkspaceAs()
