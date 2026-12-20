@@ -163,6 +163,7 @@ int NodeView::editorAt(QPointF widgetPos) const
 {
     Scene const& scene = m_document->scene();
     bool const wired = graphMode();
+    int front = 0;
     for (int key : shownKeys()) {
         QRectF const r = nodeRectOf(key);
         if (r.isNull() || (wired && !r.contains(widgetPos)))
@@ -174,7 +175,14 @@ int NodeView::editorAt(QPointF widgetPos) const
         int const layer = !wired ? scene.layerIndex(key) : hasTransformPins ? scene.layerIndex(node->layer) : -1;
         // The gap between a layer editor button and the adjacent transform pin shrinks with zoom.
         double const padding = hasTransformPins ? std::min(2.0, 1.5 * m_zoom) : 2.0;
-        if (showsEditor(layer, node) && editorButton(r).adjusted(-padding, -padding, padding, padding).contains(widgetPos))
+        if (!showsEditor(layer, node) || !editorButton(r).adjusted(-padding, -padding, padding, padding).contains(widgetPos))
+            continue;
+        if (!wired)
+            return key;
+        // A square painted over by another card must not take its click.
+        if (!front)
+            front = graphNodeAt(widgetPos);
+        if (key == front)
             return key;
     }
     return 0;
