@@ -197,9 +197,60 @@ QLineEdit* NodeView::createFindField(QWidget* parent, ElidedLabel* feedback)
             QString const count = total == 1 ? tr("1 match") : tr("%1 matches").arg(total);
             QString const shortCount = total == 1 ? tr("1 hit") : tr("%1 hits").arg(total);
             report(shortCount, count, announce);
-        } else
-            report(tr("%1 / %2").arg(found + 1).arg(total),
-                   tr("Match %1 of %2: %3.").arg(found + 1).arg(total).arg(matches[found].name), announce);
+        } else {
+            auto const& match = matches[found];
+            QString detail = tr("Match %1 of %2: %3.").arg(found + 1).arg(total).arg(match.name);
+            auto const sameName = [&match](FindMatch const& other) {
+                return other.key != match.key && other.name.compare(match.name, Qt::CaseInsensitive) == 0;
+            };
+            auto const duplicate = std::find_if(matches.cbegin(), matches.cend(), sameName);
+            if (duplicate != matches.cend()) {
+                // Find reports the last match, even after leaving its group or refreshing the scene.
+                bool const wired = graphMode();
+                auto const groupPath = [this, wired](int key) -> QString {
+                    auto const& scene = m_document->scene();
+                    QStringList names;
+                    if (wired) {
+                        auto const* node = scene.graph.node(key);
+                        if (!node)
+                            return {};
+                        int parent = node->group;
+                        for (int depth = 0; parent && depth < 256; ++depth) {
+                            auto const* group = scene.graph.node(parent);
+                            if (!group || group->kind != GraphNode::Group)
+                                return {};
+                            names << graphNodeName(*group);
+                            parent = group->group;
+                        }
+                        if (parent)
+                            return {};
+                    } else {
+                        int const layer = scene.layerIndex(key);
+                        if (layer < 0)
+                            return {};
+                        int parent = scene.parentIndex(layer);
+                        for (int depth = 0; parent >= 0 && depth < 256; ++depth) {
+                            if (scene.layers[parent].kind == Layer::Group)
+                                names << scene.layers[parent].name;
+                            parent = scene.parentIndex(parent);
+                        }
+                        if (parent >= 0)
+                            return {};
+                    }
+                    names << tr("Top");
+                    std::reverse(names.begin(), names.end());
+                    return names.join(QStringLiteral(" / "));
+                };
+                QString const path = groupPath(match.key);
+                if (!path.isEmpty())
+                    detail += tr(" Path: %1.").arg(path);
+                if (path.isEmpty() || std::any_of(duplicate, matches.cend(), [&](FindMatch const& other) {
+                        return sameName(other) && groupPath(other.key) == path;
+                    }))
+                    detail += (wired ? tr(" Node ID: %1.") : tr(" Layer ID: %1.")).arg(match.key);
+            }
+            report(tr("%1 / %2").arg(found + 1).arg(total), detail, announce);
+        }
     };
 
     struct LastFind { bool submitted = false; bool wired = false; int key = -1; };
