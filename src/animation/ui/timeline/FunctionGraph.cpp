@@ -1,6 +1,7 @@
 // Eclipse - the Function view's graph: what it shows, fitting, zoom, where things are on it, the points and their handles.
 #include "animation/ui/timeline/FunctionView.h"
 
+#include <QCoreApplication>
 #include <QScrollArea>
 #include <QSettings>
 #include <QWheelEvent>
@@ -318,10 +319,29 @@ void FunctionGraph::selectNeighbour(bool next)
     emit framePicked(best);
 
     // Follow the chosen time in Function View without resetting the artist's time or value zoom.
-    // Starting from the playhead exposes point controls and changes the available layout.
-    // Keep that distinct route and the standalone Function Editor unchanged.
-    if (!fromSelection || !m_actions || !isVisible() || m_selection.isEmpty() || m_selection.first().frame != best)
+    if (!m_actions || !isVisible() || m_selection.isEmpty() || m_selection.first().frame != best)
         return;
+    auto const scrollRoom = [this]() -> QScrollArea* {
+        for (QWidget* ancestor = parentWidget(); ancestor && !ancestor->isWindow(); ancestor = ancestor->parentWidget()) {
+            auto* const room = qobject_cast<QScrollArea*>(ancestor);
+            if (room && room->objectName() == QLatin1String("ViewRoom") && room->widget() && room->widget()->isAncestorOf(this))
+                return room;
+        }
+        return nullptr;
+    };
+    QPointer<QScrollArea> room;
+    if (!fromSelection) {
+        room = scrollRoom();
+        if (!room)
+            return;
+        // The first selection exposes the point tools. Deliver this viewport's
+        // existing layout request before measuring the graph, without processing input.
+        QPointer<FunctionGraph> const graph(this);
+        auto const chosen = m_selection;
+        QCoreApplication::sendPostedEvents(room->viewport(), QEvent::LayoutRequest);
+        if (!graph || !room || !isVisible() || m_selection != chosen)
+            return;
+    }
     constexpr int margin = 5; // A selected point is eight pixels across, plus its outline.
     QRectF const chart = plot();
     QRectF const visible = chart.adjusted(-margin, 0, margin, 0).intersected(QRectF(visibleRegion().boundingRect()));
@@ -342,14 +362,12 @@ void FunctionGraph::selectNeighbour(bool next)
         return;
     // At full time scale or a scene edge, only the compact pane's outer rail may reach this point.
     // Do not move the toolbar underneath the pointer when one of its controls owns focus.
-    for (QWidget* ancestor = parentWidget(); ancestor && !ancestor->isWindow(); ancestor = ancestor->parentWidget()) {
-        auto* const room = qobject_cast<QScrollArea*>(ancestor);
-        if (!room || room->objectName() != QLatin1String("ViewRoom") || !room->widget() || !room->widget()->isAncestorOf(this))
-            continue;
+    if (!room)
+        room = scrollRoom();
+    if (room) {
         int const contentX = mapTo(room->widget(), QPoint(qRound(x), 0)).x();
         int const viewportY = room->widget()->mapFromGlobal(room->viewport()->mapToGlobal(room->viewport()->rect().center())).y();
         room->ensureVisible(contentX, viewportY, margin, 0);
-        break;
     }
 }
 
