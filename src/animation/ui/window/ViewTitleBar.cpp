@@ -168,7 +168,7 @@ QString dockAreaName(Qt::DockWidgetArea area)
 }
 
 void appendMoveGroups(QMenu& menu, QMainWindow& window, QList<QDockWidget*> const& panels, QDockWidget& source,
-                      QPointer<QDockWidget>& moved)
+                      QPointer<QDockWidget>* moved = nullptr)
 {
     if (!panels.contains(&source) || !canMoveTab(window, source))
         return;
@@ -227,14 +227,14 @@ void appendMoveGroups(QMenu& menu, QMainWindow& window, QList<QDockWidget*> cons
         QAction* const action = choices->addAction(label);
         action->setObjectName(QStringLiteral("ViewMoveTarget_") + destination.dock->objectName());
         QObject::connect(action, &QAction::triggered, choices,
-                         [main = QPointer<QMainWindow>(&window), sourceBefore, destination, &moved] {
+                         [main = QPointer<QMainWindow>(&window), sourceBefore, destination, moved] {
             if (!main || !sameTabPlace(*main, sourceBefore) || !sameTabPlace(*main, destination)
                 || !canMoveTab(*main, *sourceBefore.dock) || !isMoveDestination(*main, *sourceBefore.dock, *destination.dock))
                 return;
             transferDockTab(*main, *destination.dock, *sourceBefore.dock);
-            if (main && destination.dock && sourceBefore.dock
+            if (moved && main && destination.dock && sourceBefore.dock
                 && main->tabifiedDockWidgets(destination.dock).contains(sourceBefore.dock))
-                moved = sourceBefore.dock;
+                *moved = sourceBefore.dock;
         });
     }
 }
@@ -274,7 +274,7 @@ DockTabResult showDockTabMenu(ViewTitleBar& owner, QDockWidget& dock, QPoint anc
     QObject::connect(close, &QAction::triggered, &menu, [&result, &menu] {
         result.closedWithKeyboard = menu.confirmingWithKeyboard();
     });
-    appendMoveGroups(menu, window, panels, dock, result.moved);
+    appendMoveGroups(menu, window, panels, dock, &result.moved);
     menu.exec(anchor);
     return result;
 }
@@ -942,6 +942,8 @@ QMenu* ViewTitleBar::fillViewMenu(QMenu& menu)
     }
     if (m_dock) {
         appendDockActions(menu, *this, *m_dock, DockMenuScope::Header);
+        if (m_dock->isFloating())
+            appendMoveGroups(menu, *m_window, *m_all, *m_dock);
         // Every view in this panel: this one and those tabbed with it.
         QAction* const closeAll = menu.addAction(tr("Close All"));
         closeAll->setObjectName(QStringLiteral("ViewCloseAll"));
