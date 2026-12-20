@@ -93,6 +93,8 @@ void NodeView::editGraphNode(int id)
     if (i < 0 || g.nodes[i].kind != GraphNode::EffectNode)
         return;
     Effect e = g.nodes[i].effect;
+    // Playback can advance while this modal editor is open.
+    int const editFrame = m_frame;
     QDialog dialog(this);
     dialog.setWindowTitle(graphNodeName(g.nodes[i]));
     QFormLayout* const form = new QFormLayout(&dialog);
@@ -103,7 +105,7 @@ void NodeView::editGraphNode(int id)
     amount->setObjectName(QStringLiteral("GraphEffectAmount"));
     amount->setRange(0.0, 1000.0);
     amount->setDecimals(2);
-    amount->setValue(g.nodes[i].amountAt(m_frame));
+    amount->setValue(g.nodes[i].amountAt(editFrame));
     Effect::Type const type = e.type;
     bool const keyer = type == Effect::ChromaKey || type == Effect::DifferenceKeyer || type == Effect::LuminanceThreshold;
     if (type == Effect::ImageSwitch)
@@ -115,7 +117,7 @@ void NodeView::editGraphNode(int id)
                  : type == Effect::GenericComposite ? tr("Opacity") : keyer ? tr("Threshold") : type == Effect::ImageSwitch ? tr("Port Index") : tr("Amount"),
                  amount);
     // Animated: the amount a keyframe of this frame (the frames between go straight from one keyframe to the next).
-    QCheckBox* const keyed = new QCheckBox(tr("Keyframe on frame %1").arg(m_frame + 1), &dialog);
+    QCheckBox* const keyed = new QCheckBox(tr("Keyframe on frame %1").arg(editFrame + 1), &dialog);
     keyed->setObjectName(QStringLiteral("GraphEffectKeyed"));
     keyed->setChecked(!g.nodes[i].amountKeys.isEmpty());
     form->addRow(QString(), keyed);
@@ -492,7 +494,7 @@ void NodeView::editGraphNode(int id)
         e.curves[c] = curves[c];
     e.enabled = on->isChecked();
     if (keyed->isChecked()) {
-        g.nodes[i].amountKeys.insert(m_frame, amount->value());
+        g.nodes[i].amountKeys.insert(editFrame, amount->value());
     } else {
         g.nodes[i].amountKeys.clear();
         e.amount = amount->value();
