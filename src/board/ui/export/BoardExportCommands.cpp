@@ -1,5 +1,6 @@
 #include "board/ui/BoardWindow.h"
 #include "board/ui/BoardCameraCanvas.h"
+#include "board/ui/BoardCaptions.h"
 #include "board/ui/BoardPlayback.h"
 #include "board/ui/BoardStage.h"
 #include "board/ui/BoardTimeline.h"
@@ -26,6 +27,15 @@ void BoardWindow::exportBoard(QString const& operation)
 {
     if (m_document.path().isEmpty() || m_exporting)
         return;
+    if (operation == QLatin1String("review")) {
+        if (m_captions && m_captions->hasUncommittedPanelEdit()) {
+            statusBar()->showMessage(tr("Review Sheet not exported. Finish or cancel the panel name or duration edit in the Inspector."), 6000);
+            return;
+        }
+        QScopedValueRollback<bool> const exporting(m_exporting, true);
+        BoardExport::reviewSheet(*this, m_document, m_selected.first, m_selected.second);
+        return;
+    }
     bool const animation = operation == QLatin1String("animation");
     if (animation) {
         auto const* canvas = m_stage->canvas();
