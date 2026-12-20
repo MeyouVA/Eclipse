@@ -21,6 +21,7 @@
 #include <QPlainTextEdit>
 #include <QScopedValueRollback>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QTextCursor>
@@ -188,6 +189,48 @@ protected:
 
 private:
     bool m_resumed = false;
+};
+
+class BoardCaptionEdit final : public QPlainTextEdit {
+public:
+    BoardCaptionEdit(QScrollArea& scroll, QWidget* parent) : QPlainTextEdit(parent), m_scroll(scroll) {}
+
+protected:
+    void focusInEvent(QFocusEvent* event) override
+    {
+        QPlainTextEdit::focusInEvent(event);
+        if (event->reason() == Qt::TabFocusReason || event->reason() == Qt::BacktabFocusReason)
+            revealCaret();
+    }
+
+    void keyPressEvent(QKeyEvent* event) override
+    {
+        int const position = textCursor().position();
+        int const anchor = textCursor().anchor();
+        int const revision = document()->revision();
+        QPlainTextEdit::keyPressEvent(event);
+        if (event->isAccepted() && (textCursor().position() != position
+                || textCursor().anchor() != anchor || document()->revision() != revision))
+            revealCaret();
+    }
+
+private:
+    void revealCaret()
+    {
+        if (!hasFocus() || !isVisible())
+            return;
+        auto const* const view = m_scroll.viewport();
+        QRect const caret = cursorRect().translated(viewport()->mapTo(view, QPoint()));
+        int const end = view->height() - 1;
+        // The editor has already scrolled internally; reveal only the clipped part in the outer viewport.
+        int const move = caret.top() < 0 ? caret.top() : std::max(0, caret.bottom() - end);
+        if (move != 0) {
+            auto* const bar = m_scroll.verticalScrollBar();
+            bar->setValue(bar->value() + move);
+        }
+    }
+
+    QScrollArea& m_scroll;
 };
 
 BoardCaptions::BoardCaptions(BoardDocument* document, QWidget* parent)
@@ -614,7 +657,7 @@ void BoardCaptions::rebuildFields(QStringList const& fields)
             custom->setWidthMode(ElidedLabel::WidthMode::Readout);
             custom->setFullText(field, QStringLiteral("<qt>%1</qt>").arg(field.toHtmlEscaped()));
         }
-        auto* editor = new QPlainTextEdit(section);
+        auto* editor = new BoardCaptionEdit(*m_scroll, section);
         editor->setObjectName(QStringLiteral("BoardCaptionEditor"));
         editor->setAccessibleName(field);
         editor->setUndoRedoEnabled(false);
