@@ -444,6 +444,8 @@ void BoardCaptions::commitPanelName()
 
 void BoardCaptions::showPanel(int shot, int panel)
 {
+    if (m_captionCommands && (m_shot != shot || m_panel != panel || m_captionCommandsProject != m_document->path()))
+        m_captionCommands->hide();
     clearMatchHighlight();
     m_editing = nullptr;
     m_shot = shot;
@@ -633,11 +635,24 @@ void BoardCaptions::rebuildFields(QStringList const& fields)
         more->setToolTip(tr("Caption commands"));
         more->setAccessibleName(more->toolTip());
         connect(more, &QToolButton::clicked, editor, [this, more, editor] {
-            QMenu menu(more);
-            menu.addAction(tr("Select All Text"), editor, [editor] { editor->setFocus(); editor->selectAll(); });
+            int const shot = m_shot, panel = m_panel;
+            QString const project = m_document->path();
+            QPointer<QMenu> const menu(new QMenu(more));
+            m_captionCommands = menu;
+            m_captionCommandsProject = project;
+            menu->addAction(tr("Select All Text"), editor, [this, editor, shot, panel, project] {
+                if (m_shot != shot || m_panel != panel || m_document->path() != project || !editor->isEnabled())
+                    return;
+                editor->setFocus();
+                editor->selectAll();
+            });
             if (m_findAction)
-                menu.addAction(m_findAction);
-            menu.exec(more->mapToGlobal(more->rect().bottomLeft()));
+                menu->addAction(m_findAction);
+            menu->exec(more->mapToGlobal(more->rect().bottomLeft()));
+            if (m_captionCommands == menu)
+                m_captionCommands.clear();
+            if (menu)
+                menu->deleteLater();
         });
         row->addWidget(more);
         sectionLayout->addWidget(header);

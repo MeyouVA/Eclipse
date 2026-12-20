@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QPointer>
 #include <QWidget>
 #include <QStringList>
 #include <QVector>
@@ -11,6 +12,7 @@ class BoardPanelNameEdit;
 class QAction;
 class QLabel;
 class QLineEdit;
+class QMenu;
 class QPlainTextEdit;
 
 class QScrollArea;
@@ -71,6 +73,8 @@ private:
     QLabel* m_selectionInfo;
     QToolBar* m_soundtrack;
     QAction* m_findAction = nullptr;
+    QPointer<QMenu> m_captionCommands;
+    QString m_captionCommandsProject;
     QFormLayout* m_metadata = nullptr;
     QVBoxLayout* m_fieldsLayout;
     QStringList m_fields;
