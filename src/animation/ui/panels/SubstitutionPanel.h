@@ -7,6 +7,8 @@
 
 #include <QWidget>
 
+#include <functional>
+
 class Document;
 class QLabel;
 class QLineEdit;
@@ -25,6 +27,8 @@ public:
     // How big the pictures of the drawings are, as a percentage (50..250).
     void setThumbnailScale(int percent);
     int thumbnailScale() const;
+    // The owning workspace may refuse a real change to this cell's exposure.
+    void setExposureEditGuard(std::function<bool(int layer, int frame)> allowsEdit);
 
 public slots:
     void setCurrentCell(int layer, int frame);
@@ -45,4 +49,5 @@ private:
     int m_layer = 0;
     int m_frame = 0;
     bool m_rebuilding = false;
+    std::function<bool(int, int)> m_allowsExposureEdit;
 };

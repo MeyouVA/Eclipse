@@ -946,7 +946,7 @@ void MainWindow::setDrawingWindowShown(bool on)
         if (side == QLatin1String("none")) {
             layout->addWidget(view, 1);
         } else {
-            SubstitutionPanel* const thumbnails = new SubstitutionPanel(m_document, window);
+            SubstitutionPanel* const thumbnails = createSubstitutionPanel(window);
             thumbnails->setObjectName(QStringLiteral("DrawingWindowThumbnails"));
             thumbnails->setCurrentCell(layer(), frame());
             connect(m_timeline, &Timeline::currentCellChanged, thumbnails, &SubstitutionPanel::setCurrentCell);

@@ -370,7 +370,7 @@ void MainWindow::createViews()
     m_layerPanel = new LayerPanel(m_document, this);
     addView(tr("Layer Properties"), QStringLiteral("LayerPropertiesDock"), scrollingView(m_layerPanel), Qt::RightDockWidgetArea);
 
-    m_substitution = new SubstitutionPanel(m_document, this);
+    m_substitution = createSubstitutionPanel(this);
     addView(tr("Drawing Substitution"), QStringLiteral("DrawingSubstitutionDock"), m_substitution, Qt::RightDockWidgetArea);
 
     m_palette = new PalettePanel(m_document, this);

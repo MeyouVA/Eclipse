@@ -1028,6 +1028,7 @@ private:
     // Preferences > Templates: the colour round the Camera view while a template is edited.
     static QColor templateEditBorder();
     void createViews();
+    SubstitutionPanel* createSubstitutionPanel(QWidget* host);
     // The parts of that: a view put in a panel of its own, and the views that take some making.
     QDockWidget* addView(QString const& title, QString const& name, QWidget* content, Qt::DockWidgetArea area);
     void createCameraView();

@@ -144,15 +144,23 @@ void MainWindow::onActionTopLight()
 }
 
 namespace {
-void stepSubstitutionKeepingText(MainWindow& window, Canvas const& camera, int layer, int frame, int direction)
+Canvas* substitutionTextOwner(MainWindow const& window, Canvas& camera, int layer, int frame)
 {
-    Document& document = *camera.document();
     auto const editingCell = [&](Canvas const* view) {
-        return view && view->document() == &document && view->textEntryActive()
+        return view && view->document() == camera.document() && view->textEntryActive()
                && view->currentLayer() == layer && view->currentFrame() == frame;
     };
+    if (editingCell(&camera))
+        return &camera;
+    auto* const drawing = window.drawingWindowView();
+    return editingCell(drawing) ? drawing : nullptr;
+}
+
+void stepSubstitutionKeepingText(MainWindow& window, Canvas& camera, int layer, int frame, int direction)
+{
+    Document& document = *camera.document();
     // Substitution can give this cell a different drawing without moving the playhead.
-    if (editingCell(&camera) || editingCell(window.drawingWindowView())) {
+    if (substitutionTextOwner(window, camera, layer, frame)) {
         Scene const& scene = document.scene();
         if (layer >= 0 && layer < scene.layers.size() && frame >= 0 && frame < scene.frameCount()) {
             Layer const& track = scene.layers[layer];
@@ -172,6 +180,21 @@ void stepSubstitutionKeepingText(MainWindow& window, Canvas const& camera, int l
     }
     document.stepSubstitution(layer, frame, direction);
 }
+}
+
+SubstitutionPanel* MainWindow::createSubstitutionPanel(QWidget* host)
+{
+    auto* const panel = new SubstitutionPanel(m_document, host);
+    panel->setExposureEditGuard([this](int layer, int frame) {
+        auto* const owner = substitutionTextOwner(*this, *m_canvas, layer, frame);
+        if (!owner)
+            return true;
+        QString const reason = tr("The drawing was not changed. Finish or cancel the active text in Camera or Drawing, then try again.");
+        statusBar()->showMessage(reason, 6000);
+        emit owner->drawingInputRejected(reason);
+        return false;
+    });
+    return panel;
 }
 
 void MainWindow::onActionSubstitutePrevious()

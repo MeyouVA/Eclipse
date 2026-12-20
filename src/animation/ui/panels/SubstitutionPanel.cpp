@@ -1,10 +1,16 @@
 #include "animation/ui/panels/SubstitutionPanel.h"
 #include <algorithm>
+#include <optional>
+#include <utility>
 
 #include <QHBoxLayout>
+#include <QItemSelectionModel>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMouseEvent>
+#include <QPersistentModelIndex>
+#include <QScrollBar>
 #include <QSlider>
 #include <QPainter>
 #include <QVBoxLayout>
@@ -38,9 +44,77 @@ static QIcon thumbnail(Scene const& scene, Drawing const& drawing)
     return icon;
 }
 
+namespace {
+class SubstitutionTiles final : public QListWidget {
+public:
+    using QListWidget::QListWidget;
+
+    void restorePressSelection()
+    {
+        if (!m_press || (m_press->hadCurrent && !m_press->current.isValid()))
+            return;
+        QItemSelection selected;
+        for (auto const& index : m_press->selected) {
+            if (!index.isValid())
+                return;
+            selected.select(index, index);
+        }
+        selectionModel()->setCurrentIndex(m_press->current, QItemSelectionModel::NoUpdate);
+        selectionModel()->select(selected, QItemSelectionModel::ClearAndSelect);
+        horizontalScrollBar()->setValue(m_press->horizontal);
+        verticalScrollBar()->setValue(m_press->vertical);
+    }
+
+protected:
+    void mousePressEvent(QMouseEvent* event) override
+    {
+        if (event->type() == QEvent::MouseButtonPress)
+            rememberPress(*event);
+        QListWidget::mousePressEvent(event);
+    }
+
+    void mouseDoubleClickEvent(QMouseEvent* event) override
+    {
+        rememberPress(*event);
+        QListWidget::mouseDoubleClickEvent(event);
+    }
+
+    void mouseReleaseEvent(QMouseEvent* event) override
+    {
+        QListWidget::mouseReleaseEvent(event);
+        if (event->button() == Qt::LeftButton)
+            m_press.reset();
+    }
+
+private:
+    void rememberPress(QMouseEvent const& event)
+    {
+        if (event.button() == Qt::LeftButton) {
+            // A refused click must keep even a previously browsed, non-exposed tile.
+            m_press.emplace();
+            m_press->current = currentIndex();
+            m_press->hadCurrent = m_press->current.isValid();
+            for (auto const& index : selectionModel()->selectedIndexes())
+                m_press->selected.append(QPersistentModelIndex(index));
+            m_press->horizontal = horizontalScrollBar()->value();
+            m_press->vertical = verticalScrollBar()->value();
+        }
+    }
+
+    struct PressSelection {
+        QPersistentModelIndex current;
+        QList<QPersistentModelIndex> selected;
+        int horizontal = 0, vertical = 0;
+        bool hadCurrent = false;
+    };
+    std::optional<PressSelection> m_press;
+};
+}
+
 SubstitutionPanel::SubstitutionPanel(Document* document, QWidget* parent) : QWidget(parent), m_document(document)
 {
-    m_list = new QListWidget(this);
+    auto* const tiles = new SubstitutionTiles(this);
+    m_list = tiles;
     m_list->setViewMode(QListView::IconMode);
     m_list->setIconSize(QSize(kThumbWidth, kThumbHeight));
     m_list->setResizeMode(QListView::Adjust);
@@ -109,10 +183,21 @@ SubstitutionPanel::SubstitutionPanel(Document* document, QWidget* parent) : QWid
         m_list->setIconSize(QSize(kThumbWidth * percent / 100, kThumbHeight * percent / 100));
     });
 
-    connect(m_list, &QListWidget::itemClicked, this, [this](QListWidgetItem* item) {
-        if (m_rebuilding)
+    connect(m_list, &QListWidget::itemClicked, this, [this, tiles](QListWidgetItem* item) {
+        if (m_rebuilding || !item || item->isHidden())
             return;
-        int const drawing = item->data(Qt::UserRole).toInt();
+        bool valid = false;
+        int const drawing = item->data(Qt::UserRole).toInt(&valid);
+        auto const& scene = m_document->scene();
+        if (!valid || m_layer < 0 || m_layer >= scene.layers.size() || m_frame < 0 || m_frame >= scene.frameCount())
+            return;
+        auto const& track = scene.layers[m_layer];
+        if (drawing < Layer::kNoDrawing || drawing >= track.drawings.size() || drawing == track.drawingAt(m_frame))
+            return;
+        if (m_allowsExposureEdit && !m_allowsExposureEdit(m_layer, m_frame)) {
+            tiles->restorePressSelection();
+            return;
+        }
         if (drawing >= 0)
             m_document->substituteDrawing(m_layer, m_frame, drawing);
         else
@@ -120,6 +205,11 @@ SubstitutionPanel::SubstitutionPanel(Document* document, QWidget* parent) : QWid
     });
     connect(m_document, &Document::changed, this, &SubstitutionPanel::rebuild);
     rebuild();
+}
+
+void SubstitutionPanel::setExposureEditGuard(std::function<bool(int, int)> allowsEdit)
+{
+    m_allowsExposureEdit = std::move(allowsEdit);
 }
 
 int SubstitutionPanel::count() const
