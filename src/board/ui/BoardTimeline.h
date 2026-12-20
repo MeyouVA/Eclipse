@@ -19,6 +19,8 @@ public:
     void revealCurrentFrame();  // Scroll without seeking or changing the current frame.
     bool canRevealSoundtrackStart() const;
     void revealSoundtrackStart();
+    bool canRevealSoundtrackEnd() const;
+    void revealSoundtrackEnd();
     void zoom(int direction);
     int length() const { return m_length; }
     int frame() const { return m_frame; }
@@ -54,6 +56,7 @@ private:
     void updateScrollBar();
     void clearPixelWheel();
     bool panPixelWheel(QWheelEvent* event);
+    qint64 soundClipEnd() const;  // Exclusive storyboard-frame bound.
     std::optional<QRectF> soundClipRect(int gutter) const;
     QRect soundClipHitRect(int gutter) const;
     QString soundClipToolTip() const;

@@ -161,6 +161,22 @@ void BoardTimeline::revealSoundtrackStart()
         horizontalScrollBar()->setValue(m_sound.start);
 }
 
+bool BoardTimeline::canRevealSoundtrackEnd() const
+{
+    return canRevealSoundtrackStart() && soundClipEnd() > qint64(m_sound.start) + 1;
+}
+
+void BoardTimeline::revealSoundtrackEnd()
+{
+    if (!canRevealSoundtrackEnd())
+        return;
+    qint64 const end = soundClipEnd();
+    int const gutter = rulerGutter();
+    // Keep some clip and some following frames around the end, where the rail allows.
+    if (xAt(end - 1, gutter) < gutter || xAt(end, gutter) > viewport()->width())
+        horizontalScrollBar()->setValue(int(end - 1) - visibleFrames() / 2);
+}
+
 void BoardTimeline::zoom(int direction)
 {
     clearPixelWheel();
@@ -260,12 +276,17 @@ void BoardTimeline::resizeEvent(QResizeEvent* event)
     updateResizeCursor(m_resizeHover);
 }
 
+qint64 BoardTimeline::soundClipEnd() const
+{
+    return std::min(qint64(m_length), qint64(m_sound.start) + m_sound.length);
+}
+
 std::optional<QRectF> BoardTimeline::soundClipRect(int gutter) const
 {
     if (m_sound.asset.isEmpty())
         return std::nullopt;
     double const left = std::max(double(gutter), xAt(m_sound.start, gutter));
-    qint64 const end = std::min(qint64(m_length), qint64(m_sound.start) + m_sound.length);
+    qint64 const end = soundClipEnd();
     double const right = std::min(double(viewport()->width()), xAt(end, gutter));
     if (right <= left)
         return std::nullopt;
@@ -285,7 +306,7 @@ QRect BoardTimeline::soundClipHitRect(int gutter) const
 
 QString BoardTimeline::soundClipToolTip() const
 {
-    qint64 const end = std::min(qint64(m_length), qint64(m_sound.start) + m_sound.length);
+    qint64 const end = soundClipEnd();
     qint64 const displayedStart = BoardFrameNumbers::display(m_startFrame, m_sound.start);
     qint64 const visibleLength = end - m_sound.start;
     QStringList lines{

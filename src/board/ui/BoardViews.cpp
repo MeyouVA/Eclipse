@@ -533,15 +533,21 @@ void BoardWindow::buildViewMenus()
         if (m_timelineDock->isFloating()) {
             syncLocate();
             addActions(menu, {"BoardLocateTimelinePlayhead", "BoardGoToFrame", "BoardGoToScene"});
-            if (m_timeline->canRevealSoundtrackStart()) {
-                auto* const reveal = menu->addAction(tr("Reveal Soundtrack Start"), this, [this] {
+            auto const addSoundtrackReveal = [this, menu](QString const& text, void (BoardTimeline::*revealFrame)()) {
+                auto* const reveal = menu->addAction(text, this, [this, revealFrame] {
                     if (m_timelineDock->isFloating() && !m_playback->playing() && canLocateTimeline(*m_timeline))
-                        m_timeline->revealSoundtrackStart();
+                        (m_timeline->*revealFrame)();
                 });
                 auto const update = [reveal](bool playing) { reveal->setEnabled(!playing); };
                 update(m_playback->playing());
                 connect(m_playback, &BoardPlayback::playingChanged, reveal, update);
-            }
+                return reveal;
+            };
+            if (m_timeline->canRevealSoundtrackStart())
+                addSoundtrackReveal(tr("Reveal Soundtrack Start"), &BoardTimeline::revealSoundtrackStart);
+            if (m_timeline->canRevealSoundtrackEnd())
+                addSoundtrackReveal(tr("Reveal Soundtrack End"), &BoardTimeline::revealSoundtrackEnd)
+                    ->setToolTip(tr("Scroll to the last soundtrack frame within the storyboard without moving the playhead."));
         }
         addActions(menu, {nullptr, "BoardPanelDuration", "BoardSoundImport"});
     }));
