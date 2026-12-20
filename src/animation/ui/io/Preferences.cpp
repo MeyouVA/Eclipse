@@ -31,7 +31,11 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QScreen>
+#include <QScrollArea>
 #include <QSettings>
+#include <QStyle>
+#include <QWindow>
 #include <QSpinBox>
 #include <QVBoxLayout>
 #include <QDirIterator>
@@ -357,6 +361,51 @@ void MainWindow::placeCameraView()
         m_canvas->onActionResetZoom();
 }
 
+static void fitPreferenceDialog(QDialog& dialog, QTabWidget& tabs, QScreen const* display)
+{
+    if (!display)
+        return;
+    dialog.ensurePolished();
+    QSize const preferred = dialog.sizeHint();
+    dialog.winId();
+    auto const* const handle = dialog.windowHandle();
+    QRect const work = display->availableGeometry().marginsRemoved(handle ? handle->frameMargins() : QMargins());
+    if (work.isEmpty() || preferred == preferred.boundedTo(work.size()))
+        return;
+
+    int const selected = tabs.currentIndex();
+    for (int i = 0; i < tabs.count(); ++i) {
+        QWidget* const page = tabs.widget(i);
+        QString const title = tabs.tabText(i);
+        tabs.removeTab(i);
+        auto* const scroll = new QScrollArea(&tabs);
+        scroll->setObjectName(QStringLiteral("PreferencesPageScroll"));
+        scroll->setFrameShape(QFrame::NoFrame);
+        scroll->setWidgetResizable(true);
+        scroll->setFocusPolicy(Qt::NoFocus);
+        scroll->setWidget(page);
+        tabs.insertTab(i, scroll, title);
+    }
+    tabs.setCurrentIndex(selected);
+    tabs.updateGeometry();
+    dialog.layout()->activate();
+
+    // Native Tab can enter the page while its new focus is still scrolled wholly out of view.
+    QObject::connect(qApp, &QApplication::focusChanged, &dialog, [&dialog, &tabs](QWidget* previous, QWidget* current) {
+        auto* const scroll = qobject_cast<QScrollArea*>(tabs.currentWidget());
+        if (!scroll || !current || current->window() != &dialog || !scroll->isVisible())
+            return;
+        QWidget* const viewport = scroll->viewport();
+        if (viewport->isAncestorOf(current) && (!previous || !viewport->isAncestorOf(previous))
+            && !viewport->rect().intersects(QRect(current->mapTo(viewport, QPoint()), current->size())))
+            scroll->ensureWidgetVisible(current);
+    });
+
+    int const rail = dialog.style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, &dialog);
+    QSize const room = preferred + QSize(preferred.height() > work.height() ? rail : 0, 0);
+    dialog.resize(room.boundedTo(work.size()));
+}
+
 void MainWindow::onActionPreferences()
 {
     QSettings s = preferences();
@@ -488,6 +537,7 @@ void MainWindow::onActionPreferences()
         HelpCenter::writePreferencesPage(&dialog);
         return;
     }
+    fitPreferenceDialog(dialog, *tabs, screen());
     int const result = dialog.exec();
     s.setValue(QStringLiteral("prefs/lastTab"), tabs->currentIndex());
     if (reopen || presetChosen) {
