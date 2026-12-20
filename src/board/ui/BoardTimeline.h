@@ -55,6 +55,7 @@ private:
     std::optional<QRectF> soundClipRect(int gutter) const;
     QString soundClipToolTip() const;
     void hideTrackToolTip();
+    std::optional<int> cameraKeyAt(QPointF pos, int gutter) const;
     BoardSpan const* resizeEdgeAt(QPointF pos, int gutter) const;
     void updateResizeCursor(QPointF pos);
     QVector<BoardSpan> m_spans;

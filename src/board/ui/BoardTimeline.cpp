@@ -22,6 +22,8 @@ constexpr int audioHeight = 29;
 constexpr int minimumGutter = 65;
 constexpr int rulerInset = 6;
 constexpr int resizePreviewPadding = 5;
+constexpr int cameraKeyY = rulerHeight + panelHeight - 8;
+constexpr int cameraKeyRadius = 4;
 }
 
 BoardTimeline::BoardTimeline(QWidget* parent) : QAbstractScrollArea(parent)
@@ -437,8 +439,8 @@ void BoardTimeline::paintEvent(QPaintEvent*)
     auto const firstKey = std::lower_bound(m_cameraKeys.cbegin(), m_cameraKeys.cend(), first);
     for (auto key = firstKey; key != m_cameraKeys.cend() && xAt(*key, gutter) < area.width(); ++key) {
         double const x = xAt(*key, gutter);
-        double const y = rulerHeight + panelHeight - 8;
-        painter.drawPolygon(QPolygonF(QList<QPointF>{{x, y - 4}, {x + 4, y}, {x, y + 4}, {x - 4, y}}));
+        painter.drawPolygon(QPolygonF(QList<QPointF>{{x, cameraKeyY - cameraKeyRadius},
+            {x + cameraKeyRadius, cameraKeyY}, {x, cameraKeyY + cameraKeyRadius}, {x - cameraKeyRadius, cameraKeyY}}));
     }
     if (m_length > 0) {
         painter.setPen(QColor(246, 115, 80));
@@ -485,6 +487,33 @@ QPair<QRect, QString> BoardTimeline::resizePreviewBadge(QFontMetrics const& metr
     return {};
 }
 
+std::optional<int> BoardTimeline::cameraKeyAt(QPointF pos, int gutter) const
+{
+    double const reach = cameraKeyRadius - std::abs(pos.y() - cameraKeyY);
+    int const width = viewport()->width();
+    if (reach <= 0 || pos.x() < gutter || pos.x() >= width)
+        return std::nullopt;
+
+    // Test only diamonds that are actually painted in this viewport.
+    int const first = std::max(horizontalScrollBar()->value(), frameAt(pos.x() - reach, gutter));
+    auto key = std::lower_bound(m_cameraKeys.cbegin(), m_cameraKeys.cend(), first);
+    double closest = reach;
+    std::optional<int> frame;
+    for (; key != m_cameraKeys.cend(); ++key) {
+        double const x = xAt(*key, gutter);
+        if (x >= width || x >= pos.x() + reach)
+            break;
+        double const distance = std::abs(pos.x() - x);
+        if (frame && qFuzzyCompare(distance, closest))
+            frame = frameAt(pos.x(), gutter); // Overlapping, equidistant keys: keep ordinary scrubbing.
+        else if (distance < closest) {
+            closest = distance;
+            frame = *key;
+        }
+    }
+    return frame;
+}
+
 BoardSpan const* BoardTimeline::resizeEdgeAt(QPointF pos, int gutter) const
 {
     if (pos.x() < gutter || pos.y() < rulerHeight || pos.y() >= rulerHeight + panelHeight)
@@ -497,8 +526,9 @@ BoardSpan const* BoardTimeline::resizeEdgeAt(QPointF pos, int gutter) const
 void BoardTimeline::updateResizeCursor(QPointF pos)
 {
     m_resizeHover = pos;
+    int const gutter = rulerGutter();
     bool const resize = m_resizing.first >= 0 || (viewport()->isEnabled() && QRectF(viewport()->rect()).contains(pos)
-        && resizeEdgeAt(pos, rulerGutter()));
+        && resizeEdgeAt(pos, gutter) && !cameraKeyAt(pos, gutter));
     bool const showing = viewport()->testAttribute(Qt::WA_SetCursor) && viewport()->cursor().shape() == Qt::SizeHorCursor;
     if (resize && !showing)
         viewport()->setCursor(Qt::SizeHorCursor);
@@ -512,15 +542,18 @@ void BoardTimeline::mousePressEvent(QMouseEvent* event)
     int const gutter = rulerGutter();
     if (event->button() != Qt::LeftButton || m_length == 0 || event->position().x() < gutter)
         return;
-    int const frame = frameAt(event->position().x(), gutter);
-    if (auto const* span = resizeEdgeAt(event->position(), gutter)) {
-        m_resizing = {span->shot, span->panel};
-        m_resizeStart = span->start;
-        m_resizeLength = span->length;
-        m_resizePreview = true;
+    auto const pos = event->position();
+    auto const key = cameraKeyAt(pos, gutter);
+    if (!key) {
+        if (auto const* span = resizeEdgeAt(pos, gutter)) {
+            m_resizing = {span->shot, span->panel};
+            m_resizeStart = span->start;
+            m_resizeLength = span->length;
+            m_resizePreview = true;
+        }
     }
     updateResizeCursor({-1, -1});
-    emit seek(frame);
+    emit seek(key.value_or(frameAt(pos.x(), gutter)));
     if (m_resizePreview) {
         updateFrameDescription();
         viewport()->update();
