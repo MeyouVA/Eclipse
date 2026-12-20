@@ -138,6 +138,9 @@ BoardLibrary::BoardLibrary(BoardDocument* document, QWidget* parent)
 
 void BoardLibrary::setPanel(int shot, int panel, int layer)
 {
+    // A Library menu opened on one panel must not place its item in the next panel during playback.
+    if (m_shot != shot || m_panel != panel)
+        dismissItemMenu();
     m_shot = shot;
     m_panel = panel;
     m_layer = layer;
