@@ -427,11 +427,13 @@ void EffectsPanel::showEditors()
                         : particles ? tr("A layer whose drawing the particles bounce off (keeping as much of their speed as Bounce says).")
                         : shading ? tr("The layer whose drawing says where the shade (or the light) falls on this one.")
                                   : tr("The layer whose drawing cuts this one: only what lies inside it stays."));
-    m_invert->setVisible(cutter || shading || resizing || graded || viewed || (valid && (e.type == Effect::ChromaKey || e.type == Effect::LuminanceThreshold)));
+    bool const showsInvert = cutter || shading || resizing || graded
+                             || (valid && (e.type == Effect::ChromaKey || e.type == Effect::LuminanceThreshold));
+    m_invert->setVisible(showsInvert || viewed);
     m_invert->setText(viewed ? tr("Apply Camera Viewpoint") : resizing ? tr("Shrink") : graded ? tr("Radial") : tr("Inverted"));
     m_invert->setToolTip(resizing ? tr("Make what is painted smaller instead of bigger.") : graded ? tr("From the middle out, instead of from side to side.")
                                   : tr("Keep what lies outside the matte instead."));
-    if (cutter || shading || resizing || graded)
+    if (showsInvert)
         m_invert->setChecked(e.invert);
     if (viewed) {
         m_invert->setChecked(e.cameraViewpoint);
