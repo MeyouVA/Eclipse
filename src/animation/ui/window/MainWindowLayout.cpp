@@ -850,6 +850,7 @@ void MainWindow::setDrawingWindowShown(bool on)
             });
         view->setDrawingView(true);
         view->setLeader(m_canvas);
+        applyLightTableAppearance(*view, settings());
         view->setCurrentCell(layer(), frame());
         // The active layer remains identifiable when its thumbnail label is clipped or hidden.
         auto const updateDrawingTitle = [view, window] {

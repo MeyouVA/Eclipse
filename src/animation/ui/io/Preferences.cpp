@@ -75,6 +75,13 @@ static QSettings preferences()
     return QSettings(QStringLiteral("Eclipse"), QStringLiteral("Eclipse"));
 }
 
+void MainWindow::applyLightTableAppearance(Canvas& view, QSettings const& s)
+{
+    view.setLightTableWash(s.value(QStringLiteral("prefs/lightTableWash"), 30).toInt());
+    view.setLightTableWhite(s.value(QStringLiteral("prefs/lightTableWhite"), 0).toInt());
+    view.setLightTableShade(s.value(QStringLiteral("prefs/lightTableShade"), false).toBool(), s.value(QStringLiteral("prefs/lightTableShadeCamera"), false).toBool());
+}
+
 void MainWindow::applyPreferences()
 {
     QSettings const s = preferences();
@@ -161,9 +168,9 @@ void MainWindow::applyPreferences()
     m_canvas->setIkColour(0, QColor(s.value(QStringLiteral("prefs/ikControlColour"), QStringLiteral("#ffd23c")).toString()));
     m_canvas->setIkColour(1, QColor(s.value(QStringLiteral("prefs/ikMinColour"), QStringLiteral("#3cb4ff")).toString()));
     m_canvas->setIkColour(2, QColor(s.value(QStringLiteral("prefs/ikMaxColour"), QStringLiteral("#ff5a3c")).toString()));
-    m_canvas->setLightTableWash(s.value(QStringLiteral("prefs/lightTableWash"), 30).toInt());
-    m_canvas->setLightTableWhite(s.value(QStringLiteral("prefs/lightTableWhite"), 0).toInt());
-    m_canvas->setLightTableShade(s.value(QStringLiteral("prefs/lightTableShade"), false).toBool(), s.value(QStringLiteral("prefs/lightTableShadeCamera"), false).toBool());
+    applyLightTableAppearance(*m_canvas, s);
+    if (auto* const drawing = findChild<Canvas*>(QStringLiteral("DrawingWindowView")))
+        applyLightTableAppearance(*drawing, s);
     m_canvas->setOnionWashRange(s.value(QStringLiteral("prefs/onionWashMin"), 20).toInt(), s.value(QStringLiteral("prefs/onionWashMax"), 60).toInt());
     m_autoSaveMinutes = std::clamp(s.value(QStringLiteral("prefs/autosaveMinutes"), 0).toInt(), 0, 240);
     // Timeline: how wide a frame is to begin with.  Render: the preview's size, and whether it keeps itself up to date.

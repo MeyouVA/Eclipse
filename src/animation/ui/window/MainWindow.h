@@ -1020,6 +1020,7 @@ private:
     void preferencesOnion(struct PreferenceWidgets& w, class QSettings& s, class QDialog& dialog);
     void preferencesSound(struct PreferenceWidgets& w, class QSettings& s, class QDialog& dialog);
     void preferencesDrawing(struct PreferenceWidgets& w, class QSettings& s, class QDialog& dialog);
+    static void applyLightTableAppearance(Canvas& view, class QSettings const& s);
     void preferencesColours(struct PreferenceWidgets& w, class QSettings& s, class QDialog& dialog);
     void preferencesPalettes(struct PreferenceWidgets& w, class QSettings& s, class QDialog& dialog);
     void savePalettePreferences(struct PreferenceWidgets& w, class QSettings& s);
