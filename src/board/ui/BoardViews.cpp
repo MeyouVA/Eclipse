@@ -383,6 +383,14 @@ private:
             QString label = labelFor(destination);
             if (duplicateLabels.value(label) > 1)
                 label = BoardWindow::tr("%1, group %2").arg(label).arg(ordinal);
+            if (from.floating) {
+                QStringList peers;
+                for (auto const& peer : destination.peers)
+                    if (peer && !peer->isHidden() && !peer->isFloating())
+                        peers << peer->windowTitle();
+                if (!peers.isEmpty())
+                    label = BoardWindow::tr("%1, with %2").arg(label, peers.join(QStringLiteral(", ")));
+            }
             QAction* const choice = choices->addAction(label.replace(u'&', QStringLiteral("&&")));
             choice->setObjectName(QStringLiteral("BoardMoveTarget_") + destination.dock->objectName());
             connect(choice, &QAction::triggered, this, [this, from, destination, formerFocus] {
