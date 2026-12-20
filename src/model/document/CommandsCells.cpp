@@ -179,8 +179,18 @@ CellBlock Document::copyCells(QVector<int> const& layers, int first, int last, b
     return block;
 }
 
+bool Document::cellDropEditsLockedLayer(QVector<int> const& from, QVector<int> const& to, bool copy) const
+{
+    auto const locked = [this](int layer) {
+        return layer >= 0 && layer < m_scene.layers.size() && m_scene.layers[layer].locked;
+    };
+    return std::any_of(to.cbegin(), to.cend(), locked) || (!copy && std::any_of(from.cbegin(), from.cend(), locked));
+}
+
 void Document::moveCells(QVector<int> const& from, int first, int last, QVector<int> const& to, int frame, bool copy, bool insert)
 {
+    if (cellDropEditsLockedLayer(from, to, copy))
+        return;
     first = std::max(first, 0);
     last = std::min(last, m_scene.frameCount() - 1);
     CellBlock const block = copyCells(from, first, last);

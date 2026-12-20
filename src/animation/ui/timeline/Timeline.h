@@ -227,6 +227,7 @@ signals:
     void addPegRequested();
     void trackColourRequested(int layer);
     void selectionChanged();
+    void message(QString const& text);
     // A template dragged out of the Library was let go over this frame.
     void templateDropped(QString const& path, int frame, bool onCells);
 

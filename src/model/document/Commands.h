@@ -524,6 +524,8 @@ public:
     // Empties those cells: no drawing shown, no keyframe.
     void clearCells(QVector<int> const& layers, int first, int last, QString const& text);
     void pasteCells(QVector<int> const& layers, int frame, CellBlock const& block);
+    // A copied source is read only; moving also clears its cells.
+    bool cellDropEditsLockedLayer(QVector<int> const& from, QVector<int> const& to, bool copy) const;
     // insert: the cells already there are pushed on to make room, not overwritten.
     void moveCells(QVector<int> const& from, int first, int last, QVector<int> const& to, int frame, bool copy, bool insert = false);
     // One change made to several layers, as one undo step.

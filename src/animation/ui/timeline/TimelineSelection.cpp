@@ -69,6 +69,10 @@ void Timeline::moveSelection(int rows, int frames, bool copy, bool alt)
         from.push_back(m_rows[r]);
         to.push_back(isParamRow(r + rows) ? -1 : m_rows[r + rows]);
     }
+    if (m_document->cellDropEditsLockedLayer(from, to, copy)) {
+        emit message(tr("Cells were not changed. This drop would edit a locked layer."));
+        return;
+    }
     int const first = selectionFirstFrame(), last = selectionLastFrame();
     int const extentRow = m_extentRow, extentFrame = m_extentFrame;
     bool const gap = alt && !copy && (m_hasPreset ? m_preset.fillGap : m_dragGap);

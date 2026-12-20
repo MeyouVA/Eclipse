@@ -238,6 +238,10 @@ void Xsheet::mouseReleaseEvent(QMouseEvent*)
             break;
         int const first = selectionFirstFrame(), last = selectionLastFrame();
         bool const copy = QGuiApplication::keyboardModifiers() & Qt::ControlModifier;
+        if (m_document->cellDropEditsLockedLayer(from, to, copy)) {
+            emit message(tr("Cells were not changed. This drop would edit a locked layer."));
+            break;
+        }
         m_document->moveCells(from, first, last, to, first + m_dragFrames, copy);
         // The block stays selected where it went.
         int const toColumn = std::clamp(across.first() + m_dragRows, 0, int(m_columns.size()) - 1);

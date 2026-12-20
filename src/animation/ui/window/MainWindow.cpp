@@ -130,6 +130,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
         }
     });
     connect(m_timeline, &Timeline::currentCellChanged, m_canvas, &Canvas::setCurrentCell);
+    connect(m_timeline, &Timeline::message, this, [this](QString const& text) { statusBar()->showMessage(text, 6000); });
     rememberToggles();
     // Paste in the Timeline or the Xsheet with artwork copied last: into the drawing at the current cell.
     connect(m_timeline, &Timeline::pasteArtwork, m_canvas, &Canvas::paste);
