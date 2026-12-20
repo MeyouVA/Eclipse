@@ -109,7 +109,9 @@ public:
     bool canDuplicatePanel(int shot, int panel) const;
     bool duplicatePanel(int shot, int panel);
     bool splitPanel(int shot, int panel, int firstFrames);
+    bool canMoveShot(int source, int target, bool after) const;
     int moveShot(int source, int target, bool after);
+    bool canMovePanel(int sourceShot, int sourcePanel, int targetShot, int targetPanel, bool after) const;
     QPair<int, int> movePanel(int sourceShot, int sourcePanel, int targetShot, int targetPanel, bool after);
 
 signals:

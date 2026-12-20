@@ -39,6 +39,7 @@ private:
     void requestKeyboardContext();
     bool acceptsDrag(QDropEvent const* event) const;
     BoardThumbnailModel* m_panels;
+    QPersistentModelIndex m_dragSource;
     bool m_overview = false;
     bool m_pixelWheelGesture = false;
 };

@@ -436,6 +436,23 @@ void BoardWindow::editArrangement(QString const& operation)
 
 void BoardWindow::dropPanel(int sourceShot, int sourcePanel, int targetShot, int targetPanel, bool after, bool wholeScene)
 {
+    if (m_document.path().isEmpty() || !m_document.panel(sourceShot, sourcePanel) || !m_document.panel(targetShot, targetPanel))
+        return;
+    bool const moves = wholeScene ? m_document.canMoveShot(sourceShot, targetShot, after)
+                                  : m_document.canMovePanel(sourceShot, sourcePanel, targetShot, targetPanel, after);
+    if (!moves)
+        return;
+    if (m_playback->playing()) {
+        statusBar()->showMessage(tr("Stop playback before moving a panel or scene."), 3000);
+        return;
+    }
+    if (panelSceneMoveEditPending()) {
+        statusBar()->showMessage(m_stage->canvas()->textEntryActive()
+            ? tr("Use Go to Stage to finish or cancel the text before moving a panel or scene.")
+            : tr("Finish the current edit before moving a panel or scene."), 4000);
+        return;
+    }
+
     if (wholeScene) {
         int const shot = m_document.moveShot(sourceShot, targetShot, after);
         if (shot >= 0)

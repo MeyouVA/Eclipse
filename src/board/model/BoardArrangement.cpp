@@ -84,31 +84,44 @@ bool BoardDocument::splitPanel(int shot, int panel, int firstFrames)
     return true;
 }
 
+namespace {
+int reorderedIndex(int source, int target, bool after)
+{
+    int const boundary = target + int(after);
+    return boundary - int(source < boundary);
+}
+}
+
+bool BoardDocument::canMoveShot(int source, int target, bool after) const
+{
+    return hasPanel(source, 0) && hasPanel(target, 0) && reorderedIndex(source, target, after) != source;
+}
+
 int BoardDocument::moveShot(int source, int target, bool after)
 {
-    if (!hasPanel(source, 0) || !hasPanel(target, 0))
+    if (!canMoveShot(source, target, after))
         return -1;
-    int const boundary = target + int(after);
-    int const destination = boundary - int(source < boundary);
-    if (destination == source)
-        return -1;
+    int const destination = reorderedIndex(source, target, after);
     auto next = m_project;
     next.shots.move(source, destination);
     apply(std::move(next), tr("Reorder Scenes"));
     return destination;
 }
 
+bool BoardDocument::canMovePanel(int sourceShot, int sourcePanel, int targetShot, int targetPanel, bool after) const
+{
+    return hasPanel(sourceShot, sourcePanel) && hasPanel(targetShot, targetPanel)
+        && (sourceShot != targetShot || reorderedIndex(sourcePanel, targetPanel, after) != sourcePanel);
+}
+
 QPair<int, int> BoardDocument::movePanel(int sourceShot, int sourcePanel, int targetShot, int targetPanel, bool after)
 {
-    if (!hasPanel(sourceShot, sourcePanel) || !hasPanel(targetShot, targetPanel))
-        return {-1, -1};
-    int const boundary = targetPanel + int(after);
-    if (sourceShot == targetShot && (sourcePanel == boundary || sourcePanel + 1 == boundary))
+    if (!canMovePanel(sourceShot, sourcePanel, targetShot, targetPanel, after))
         return {-1, -1};
 
     auto next = m_project;
     BoardPanel moved = next.shots[sourceShot].panels.takeAt(sourcePanel);
-    int const insertion = boundary - int(sourceShot == targetShot && sourcePanel < boundary);
+    int const insertion = sourceShot == targetShot ? reorderedIndex(sourcePanel, targetPanel, after) : targetPanel + int(after);
     next.shots[targetShot].panels.insert(insertion, std::move(moved));
     if (next.shots[sourceShot].panels.isEmpty()) {
         next.shots.removeAt(sourceShot);

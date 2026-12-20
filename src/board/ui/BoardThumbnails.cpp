@@ -12,6 +12,7 @@
 #include <QContextMenuEvent>
 #include <QDrag>
 #include <QDropEvent>
+#include <QPointer>
 #include <QIcon>
 #include <QKeyEvent>
 #include <QMimeData>
@@ -271,6 +272,8 @@ BoardThumbnails::BoardThumbnails(BoardDocument* document, QWidget* parent)
     setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
     setSelectionMode(QAbstractItemView::SingleSelection);
     setDragDropMode(QAbstractItemView::DragDrop);
+    // Drag and drop use the same scrolled viewport coordinates as indexAt().
+    viewport()->setAcceptDrops(true);
     setDefaultDropAction(Qt::MoveAction);
     setDropIndicatorShown(false);
     setVertical(false);
@@ -432,12 +435,17 @@ void BoardThumbnails::startDrag(Qt::DropActions)
     auto* drag = new QDrag(this);
     drag->setMimeData(mime);
     drag->setPixmap(index.data(Qt::DecorationRole).value<QIcon>().pixmap(thumbnailSize));
+    // The model can reset inside QDrag's event loop; a saved row number could then mean a different panel.
+    m_dragSource = index;
+    QPointer<BoardThumbnails> const self(this);
     drag->exec(Qt::MoveAction);
+    if (self)
+        m_dragSource = QPersistentModelIndex{};
 }
 
 bool BoardThumbnails::acceptsDrag(QDropEvent const* event) const
 {
-    return event->source() == this && event->mimeData()->hasFormat(QLatin1String(panelMime));
+    return m_dragSource.isValid() && event->source() == this && event->mimeData()->hasFormat(QLatin1String(panelMime));
 }
 
 void BoardThumbnails::dragEnterEvent(QDragEnterEvent* event)
@@ -459,6 +467,8 @@ void BoardThumbnails::dropEvent(QDropEvent* event)
     if (!acceptsDrag(event) || m_panels->rowCount() == 0)
         return;
     QPoint const point = event->position().toPoint();
+    if (!viewport()->rect().contains(point))
+        return;
     QModelIndex target = indexAt(point);
     bool const vertical = flow() == QListView::TopToBottom;
     if (!target.isValid()) {
@@ -470,15 +480,14 @@ void BoardThumbnails::dropEvent(QDropEvent* event)
         int const row = std::clamp(position, 0, m_panels->rowCount() - 1);
         target = m_panels->index(row);
     }
-    QByteArray const payload = event->mimeData()->data(QLatin1String(panelMime));
-    bool ok = false;
-    int const source = payload.left(payload.indexOf(':')).toInt(&ok);
-    auto const [sourceShot, sourcePanel] = m_panels->panel(ok ? source : -1);
-    auto const [targetShot, targetPanel] = m_panels->panel(target.row());
-    if (sourceShot < 0 || targetShot < 0)
+    auto const [sourceShot, sourcePanel] = panelAddress(m_dragSource);
+    auto const [targetShot, targetPanel] = panelAddress(target);
+    QRect const card = visualRect(target);
+    if (sourceShot < 0 || targetShot < 0 || !card.intersects(viewport()->rect()))
         return;
+    QByteArray const payload = event->mimeData()->data(QLatin1String(panelMime));
     event->acceptProposedAction();
-    QPoint const middle = visualRect(target).center();
+    QPoint const middle = card.center();
     emit panelDropped(sourceShot, sourcePanel, targetShot, targetPanel,
                       vertical ? point.y() >= middle.y() : point.x() >= middle.x(), payload.endsWith(":scene"));
 }
