@@ -193,6 +193,50 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     });
     connect(m_xsheet, &Xsheet::contextMenuRequested, this, [this](QPoint const& globalPos) {
         if (QMenu* const menu = m_actions->createMenu(QStringLiteral("menu.xsheetPopup"), this)) {
+            if (QAction* const clear = m_actions->action(QStringLiteral("ClearExposure"));
+                m_playTimer.isActive() && clear && menu->actions().contains(clear)) {
+                // Clear Exposure normally follows the Timeline, even if the Xsheet is frozen.
+                // Only this menu's confirmation belongs to the selection the user opened it on.
+                auto const sameTarget = [this] {
+                    auto sheetLayers = m_xsheet->selectedLayers();
+                    auto timelineLayers = m_timeline->selectedLayers();
+                    std::sort(sheetLayers.begin(), sheetLayers.end());
+                    std::sort(timelineLayers.begin(), timelineLayers.end());
+                    return sheetLayers == timelineLayers
+                        && m_xsheet->selectionFirstFrame() == m_timeline->selectionFirstFrame()
+                        && m_xsheet->selectionLastFrame() == m_timeline->selectionLastFrame();
+                };
+                QString text = clear->text();
+                if (clear->isShortcutVisibleInContextMenu() && !clear->shortcut().isEmpty())
+                    text += u'\t' + clear->shortcut().toString(QKeySequence::NativeText);
+                auto* const localClear = new QAction(clear->icon(), text, menu);
+                localClear->setObjectName(clear->objectName());
+                localClear->setIconVisibleInMenu(clear->isIconVisibleInMenu());
+                localClear->setToolTip(clear->toolTip());
+                localClear->setStatusTip(clear->statusTip());
+                auto const updateEnabled = [clear, localClear] { localClear->setEnabled(clear->isEnabled()); };
+                updateEnabled();
+                connect(clear, &QAction::changed, localClear, updateEnabled);
+                menu->insertAction(clear, localClear);
+                menu->removeAction(clear);
+
+                localClear->setData(sameTarget());
+                auto const expire = [localClear] { localClear->setData(false); };
+                connect(m_timeline, &Timeline::currentCellChanged, localClear, expire);
+                connect(m_timeline, &Timeline::selectionChanged, localClear, expire);
+                connect(m_xsheet, &Xsheet::selectionChanged, localClear, expire);
+                connect(m_document, &Document::changed, localClear, expire);
+                connect(localClear, &QAction::triggered, this, [this, clear, localClear, sameTarget] {
+                    if (!localClear->data().toBool() || !sameTarget()) {
+                        statusBar()->showMessage(m_playTimer.isActive()
+                            ? tr("Exposure was not cleared. Pause playback and reopen the Xsheet menu on the cells you want to clear.")
+                            : tr("Exposure was not cleared. Reopen the Xsheet menu on the cells you want to clear."), 4500);
+                        return;
+                    }
+                    if (clear->isEnabled())
+                        clear->trigger();
+                });
+            }
             menu->setAttribute(Qt::WA_DeleteOnClose);
             menu->popup(globalPos);
         }
