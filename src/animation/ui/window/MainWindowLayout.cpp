@@ -869,7 +869,7 @@ void MainWindow::setDrawingWindowShown(bool on)
         }
         connect(m_timeline, &Timeline::currentCellChanged, view, &Canvas::setCurrentCell);
         connect(view, &Canvas::message, this, [this](QString const& text) { statusBar()->showMessage(text, 6000); });
-        // A small bar of its own: the light table, and the zoom of this view.
+        // A small bar of its own: reference visibility and the zoom of this view.
         QToolBar* const bar = new QToolBar(window);
         bar->setObjectName(QStringLiteral("DrawingWindowBar"));
         bar->setIconSize(QSize(18, 18));
@@ -910,6 +910,20 @@ void MainWindow::setDrawingWindowShown(bool on)
             button->setFocusPolicy(Qt::TabFocus);
         }
         connect(light, &QAction::toggled, view, &Canvas::onActionLightTable);
+
+        QAction* const onion = put("OnionSkinToggle", tr("Onion Skin"));
+        onion->setObjectName(QStringLiteral("OnionSkinHere"));
+        onion->setCheckable(true);
+        onion->setChecked(view->onionSkin());
+        onion->setToolTip(tr("Show or hide neighboring drawings in this Drawing window."));
+        if (auto* const button = qobject_cast<QToolButton*>(bar->widgetForAction(onion))) {
+            button->setObjectName(QStringLiteral("DrawingWindowOnionSkin"));
+            button->setFocusPolicy(Qt::TabFocus);
+            button->setAccessibleDescription(onion->toolTip());
+        }
+        connect(onion, &QAction::triggered, view, &Canvas::setOnionSkin);
+        connect(view, &Canvas::onionChanged, onion, [view, onion] { onion->setChecked(view->onionSkin()); });
+
         connect(put("ZoomIn", tr("Zoom In")), &QAction::triggered, view, &Canvas::onActionZoomIn);
         connect(put("ZoomOut", tr("Zoom Out")), &QAction::triggered, view, &Canvas::onActionZoomOut);
         connect(put("ResetZoom", tr("Reset Zoom")), &QAction::triggered, view, &Canvas::onActionResetZoom);
