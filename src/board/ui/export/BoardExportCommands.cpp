@@ -6,15 +6,21 @@
 #include "board/ui/export/BoardExport.h"
 #include "canvas/export/StoryboardPdf.h"
 
+#include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QInputDialog>
+#include <QHash>
+#include <QLabel>
 #include <QMessageBox>
 #include <QProgressDialog>
 #include <QSaveFile>
 #include <QScopedValueRollback>
+#include <QSet>
 #include <QStatusBar>
+#include <QVBoxLayout>
 
 void BoardWindow::exportBoard(QString const& operation)
 {
@@ -43,19 +49,50 @@ void BoardWindow::exportBoard(QString const& operation)
     };
     if (operation == QLatin1String("pdf")) {
         auto const profiles = StoryboardPdf::profiles();
-        QStringList names;
+        QHash<QString, int> counts;
         for (auto const& profile : profiles)
-            names.append(profile.name());
-        bool accepted = false;
-        QString const profile = QInputDialog::getItem(this, tr("Export PDF"), tr("Page Layout"), names, 0, false, &accepted);
-        if (!accepted)
+            ++counts[profile.name()];
+        QSet<QString> used;
+        for (auto it = counts.cbegin(); it != counts.cend(); ++it)
+            if (it.value() == 1)
+                used.insert(it.key());
+
+        QDialog chooser(this);
+        chooser.setWindowTitle(tr("Export PDF"));
+        auto* const layout = new QVBoxLayout(&chooser);
+        auto* const label = new QLabel(tr("Page Layout"), &chooser);
+        auto* const layouts = new QComboBox(&chooser);
+        label->setBuddy(layouts);
+        layout->addWidget(label);
+        layout->addWidget(layouts);
+        for (auto const& profile : profiles) {
+            QString const name = profile.name();
+            QString caption = name;
+            if (counts.value(name) > 1) {
+                QString const kind = profile.flag(QStringLiteral("builtIn")) ? tr("Built-in") : tr("Saved");
+                caption = tr("%1 (%2)").arg(name, kind);
+                for (int ordinal = 2; used.contains(caption); ++ordinal)
+                    caption = tr("%1 (%2 %3)").arg(name, kind).arg(ordinal);
+                used.insert(caption);
+            }
+            layouts->addItem(caption);
+        }
+        auto* const buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &chooser);
+        layout->addWidget(buttons);
+        connect(buttons, &QDialogButtonBox::accepted, &chooser, &QDialog::accept);
+        connect(buttons, &QDialogButtonBox::rejected, &chooser, &QDialog::reject);
+        layouts->setFocus();
+        if (chooser.exec() != QDialog::Accepted)
+            return;
+        int const profile = layouts->currentIndex();
+        if (profile < 0 || profile >= profiles.size())
             return;
         output = QFileDialog::getSaveFileName(this, tr("Export PDF"), directory.filePath(project.name + QStringLiteral(".pdf")), tr("PDF (*.pdf)"));
         if (output.isEmpty())
             return;
         if (!output.endsWith(QStringLiteral(".pdf"), Qt::CaseInsensitive) && !appendSuffix(output, QStringLiteral(".pdf")))
             return;
-        ok = BoardExport::pdf(project, projectFile, output, profiles[names.indexOf(profile)], &error);
+        ok = BoardExport::pdf(project, projectFile, output, profiles[profile], &error);
     } else if (operation == QLatin1String("csv")) {
         output = QFileDialog::getSaveFileName(this, tr("Export Captions CSV"), directory.filePath(project.name + QStringLiteral(".csv")),
             tr("CSV (*.csv)"));
