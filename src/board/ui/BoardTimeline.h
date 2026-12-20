@@ -73,6 +73,7 @@ private:
     bool m_pixelWheelGesture = false;
     int m_resizeStart = 0;
     int m_resizeLength = 0;
+    std::optional<qreal> m_resizePressX;
     bool m_resizePreview = false;
     QPair<int, int> m_resizing{-1, -1};
     QString m_trackToolTip;

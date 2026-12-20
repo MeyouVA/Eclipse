@@ -61,6 +61,7 @@ void BoardTimeline::setProject(BoardProject const& project)
     m_resizePreview = false;
     if (m_resizing.first >= 0) {
         m_resizing = {-1, -1};
+        m_resizePressX.reset();
         m_resizeHover = {-1, -1};
     }
     m_spans = project.spans();
@@ -565,6 +566,7 @@ void BoardTimeline::mousePressEvent(QMouseEvent* event)
             m_resizing = {span->shot, span->panel};
             m_resizeStart = span->start;
             m_resizeLength = span->length;
+            m_resizePressX = pos.x();
             m_resizePreview = true;
         }
     }
@@ -585,7 +587,12 @@ void BoardTimeline::mouseMoveEvent(QMouseEvent* event)
     }
     int const gutter = rulerGutter();
     if (m_resizing.first >= 0) {
-        double const edge = horizontalScrollBar()->value() + (event->position().x() - gutter) / m_scale;
+        qreal const x = event->position().x();
+        // The grip extends inside the panel. Vertical motion alone must not resize it.
+        if (m_resizePressX && x == *m_resizePressX)
+            return;
+        m_resizePressX.reset();
+        double const edge = horizontalScrollBar()->value() + (x - gutter) / m_scale;
         int const length = int(std::clamp(std::round(edge - m_resizeStart), 1.0, 1000000.0));
         if (length != m_resizeLength) {
             m_resizeLength = length;
@@ -603,6 +610,7 @@ void BoardTimeline::mouseReleaseEvent(QMouseEvent* event)
     if (event->button() == Qt::LeftButton && m_resizing.first >= 0) {
         auto const [shot, panel] = m_resizing;
         m_resizing = {-1, -1};
+        m_resizePressX.reset();
         hideResizePreview();
         emit durationChanged(shot, panel, m_resizeLength);
         viewport()->update();
