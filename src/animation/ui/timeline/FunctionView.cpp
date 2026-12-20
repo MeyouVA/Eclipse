@@ -18,6 +18,8 @@
 
 namespace {
 
+constexpr auto kShownHandleValue = "functionShownHandleValue";
+
 // The kinds of value the buttons under the list tick at once.
 QVector<Timeline::Parameter> kindOf(QString const& kind)
 {
@@ -183,8 +185,13 @@ FunctionView::FunctionView(Document* document, QWidget* parent) : QWidget(parent
         strip->addWidget(new QLabel(handleLabels[i], m_strip));
         strip->addWidget(box);
         m_handleBoxes[i] = box;
-        connect(box, &QDoubleSpinBox::editingFinished, this, [this] {
-            if (!m_filling)
+        connect(box, &QDoubleSpinBox::editingFinished, this, [this, box] {
+            if (m_filling || !box->isEnabled())
+                return;
+            // A focus-out can finish even when the number still equals its loaded display.
+            // Do not rebuild (or curve) authored handles on a neutral edit.
+            QVariant const shown = box->property(kShownHandleValue);
+            if (shown.isValid() && box->value() != shown.toDouble())
                 m_graph->setSelectedHandles(m_handleBoxes[0]->value(), m_handleBoxes[1]->value(), m_handleBoxes[2]->value(), m_handleBoxes[3]->value());
         });
     }
@@ -460,10 +467,13 @@ void FunctionView::showSpot()
     bool const handled = m_graph->selectedHandles(handles[0], handles[1], handles[2], handles[3]);
     for (int i = 0; i < 4; ++i) {
         m_handleBoxes[i]->setEnabled(handled);
-        if (handled)
+        if (handled) {
             m_handleBoxes[i]->setValue(handles[i]);
-        else
+            m_handleBoxes[i]->setProperty(kShownHandleValue, m_handleBoxes[i]->value());
+        } else {
             m_handleBoxes[i]->clear();
+            m_handleBoxes[i]->setProperty(kShownHandleValue, QVariant());
+        }
     }
     m_filling = false;
     // The buttons for the shape of a curve, only while there are points to give it to.
