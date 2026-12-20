@@ -13,6 +13,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QShortcut>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -133,6 +134,9 @@ ShortcutsDialog::ShortcutsDialog(ActionManager* manager, QWidget* parent) : QDia
     layout->addLayout(row);
     layout->addWidget(m_warning);
     layout->addWidget(buttons);
+
+    // Keep Find in the command list so it does not take a key being recorded.
+    new QShortcut(QKeySequence::Find, m_tree, m_search, [this] { m_search->setFocus(); }, Qt::WidgetWithChildrenShortcut);
 
     connect(m_search, &QLineEdit::textChanged, this, &ShortcutsDialog::filter);
     connect(m_tree, &QTreeWidget::currentItemChanged, this, &ShortcutsDialog::currentChanged);
