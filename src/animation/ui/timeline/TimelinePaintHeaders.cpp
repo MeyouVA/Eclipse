@@ -3,6 +3,7 @@
 #include "animation/ui/timeline/TimelineHeaderLayout.h"
 #include "animation/ui/timeline/TimelinePaintSpace.h"
 #include "animation/ui/timeline/TimelinePlaybackRange.h"
+#include "animation/ui/timeline/TimelineRulerBracket.h"
 #include "actions/theme/InterfaceColours.h"
 
 #include <QPainter>
@@ -123,14 +124,13 @@ void Timeline::paintRuler(QPainter& p, TimelinePaintSpace const& space)
         p.fillRect(range->stopPost(kRulerHeight), rangeInk);
     }
     // The start and the end of the scene: a red bracket each.  The one at the end can be dragged.
-    auto bracket = [&](int x, int foot) {
-        p.fillRect(x - 1, 0, 3, kRulerHeight, playhead);
-        p.fillRect(foot < 0 ? x - 4 : x, 0, 5, 3, playhead);
-        p.fillRect(foot < 0 ? x - 4 : x, kRulerHeight - 3, 5, 3, playhead);
+    auto bracket = [&](int x, bool end) {
+        for (auto const& part : timeline_ruler_bracket::ink(x, kRulerHeight, end))
+            p.fillRect(part, playhead);
     };
-    bracket(header - sx + 1, +1);
+    bracket(header - sx + 1, false);
     if (m_showSceneEnd)
-        bracket(sceneEndX, -1);
+        bracket(sceneEndX, true);
     p.restore();
 }
 

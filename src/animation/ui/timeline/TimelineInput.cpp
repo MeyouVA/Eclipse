@@ -2,6 +2,7 @@
 #include "animation/ui/timeline/Timeline.h"
 #include "animation/ui/timeline/TimelineHeaderLayout.h"
 #include "animation/ui/timeline/TimelinePlaybackRange.h"
+#include "animation/ui/timeline/TimelineRulerBracket.h"
 
 #include <QContextMenuEvent>
 #include <QDragEnterEvent>
@@ -449,19 +450,38 @@ void Timeline::mousePressEvent(QMouseEvent* event)
     timeline_header_layout::Layout const layout{viewport()->width(), kSwitchWidth, kSwitches};
     QPoint const pos = event->pos();
     if (event->button() == Qt::LeftButton) {
-        if (pos.x() >= header && sceneEndRect().contains(pos) && !m_rulerLocked) {
-            m_dragEnd = true;
-            m_endFrames = m_document->scene().frameCount();
-            return;
-        }
-        // A handle of the onion skin, at the foot of the ruler.
+        // Keep the ordinary onion-handle order and tolerance.
+        int onionSide = 0;
         if (m_onionOn && pos.x() >= header - 4) {
             for (int side : {-1, 1}) {
                 if (onionHandleRect(side < 0).adjusted(-2, -2, 2, 2).contains(pos)) {
-                    m_dragOnion = side;
-                    return;
+                    onionSide = side;
+                    break;
                 }
             }
+        }
+        QRect const end = sceneEndRect();
+        if (pos.x() >= header && !m_rulerLocked && end.contains(pos)) {
+            // The generous trim hit must yield to visible onion ink, but not
+            // where a bracket or playback post actually paints over the handle.
+            bool visibleOnion = onionSide && (onionHandleRect(true).contains(pos) || onionHandleRect(false).contains(pos));
+            if (visibleOnion) {
+                int const origin = header - horizontalScrollBar()->value();
+                auto const brackets = timeline_playback_range::brackets(m_playStart, m_playStop,
+                    m_document->scene().frameCount(), origin, m_cellWidth);
+                visibleOnion = !timeline_ruler_bracket::contains(pos, end.center().x(), kRulerHeight, true)
+                    && !timeline_ruler_bracket::contains(pos, origin + 1, kRulerHeight, false)
+                    && (!brackets || (!brackets->startPost(kRulerHeight).contains(pos) && !brackets->stopPost(kRulerHeight).contains(pos)));
+            }
+            if (!visibleOnion) {
+                m_dragEnd = true;
+                m_endFrames = m_document->scene().frameCount();
+                return;
+            }
+        }
+        if (onionSide) {
+            m_dragOnion = onionSide;
+            return;
         }
         // A scene marker taken by its band along the top of the ruler: it is dragged to other frames.
         if (int const i = markerAtRulerPosition(pos); i >= 0) {
