@@ -31,10 +31,11 @@
 #include <QToolTip>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <utility>
 
 namespace {
-void setIdentityHelp(QLineEdit& field, QString const& identity)
+void setIdentityHelp(QWidget& field, QString const& identity)
 {
     QString const tip = Qt::mightBeRichText(identity)
         ? QStringLiteral("<qt><span style=\"white-space: pre-wrap;\">%1</span></qt>")
@@ -132,6 +133,38 @@ private:
     Draft* m_accepting = nullptr;
 };
 
+namespace {
+void updateDurationHint(QLabel& label, BoardPanelDurationSpinBox const& spin, BoardPanel const* panel, double fps)
+{
+    QString shown, help;
+    if (panel) {
+        QString const applied = Storyboard::duration(panel->length, fps, true);
+        shown = applied;
+        help = BoardCaptions::tr("Applied duration: %1.").arg(applied);
+        if (spin.hasAcceptableInput()) {
+            int const proposed = spin.inputValue();
+            if (proposed != panel->length) {
+                QString const preview = Storyboard::duration(proposed, fps, true);
+                shown = preview + QLatin1Char('*');
+                // Do not let a temporary value widen the Inspector or show a partial timecode.
+                auto const metrics = label.fontMetrics();
+                int const inset = 2 * (label.margin() + label.frameWidth());
+                int const room = std::max(label.minimumWidth() - inset, metrics.horizontalAdvance(applied));
+                if (metrics.horizontalAdvance(shown) > room)
+                    shown = QStringLiteral("\u2026*");
+                help = BoardCaptions::tr("Preview duration: %1. Applied duration: %2. The edit has not been applied.")
+                    .arg(preview, applied);
+            }
+        } else {
+            help += QLatin1Char(' ') + BoardCaptions::tr("Enter a valid duration in frames to preview it.");
+        }
+    }
+    if (label.text() != shown)
+        label.setText(shown);
+    setIdentityHelp(label, help);
+}
+}  // namespace
+
 class BoardPanelNameEdit final : public QLineEdit {
 public:
     explicit BoardPanelNameEdit(QWidget* parent) : QLineEdit(parent)
@@ -171,6 +204,7 @@ BoardCaptions::BoardCaptions(BoardDocument* document, QWidget* parent)
     m_duration->setAccessibleName(tr("Duration in frames"));
     m_durationHint->setObjectName(QStringLiteral("BoardDurationTimecode"));
     m_durationHint->setAlignment(Qt::AlignCenter);
+    m_durationHint->setAccessibleName(tr("Panel duration timecode"));
     m_durationHint->setMinimumWidth(79);
     m_durationHint->setMinimumHeight(25);
     auto* durationRow = new QHBoxLayout;
@@ -270,6 +304,12 @@ BoardCaptions::BoardCaptions(BoardDocument* document, QWidget* parent)
         m_soundtrack->setVisible(open);
     });
     layout->addWidget(m_scroll, 1);
+    // Preview the numeric entry without changing when the existing spin box applies it.
+    auto const showDurationPreview = [this] {
+        updateDurationHint(*m_durationHint, *m_duration, m_document->panel(m_shot, m_panel), m_document->project().fps);
+    };
+    connect(m_duration->editor(), &QLineEdit::textChanged, this, showDurationPreview);
+    connect(m_duration, &QSpinBox::valueChanged, this, showDurationPreview);
     connect(m_duration, &QSpinBox::editingFinished, this, &BoardCaptions::finishDurationEdit);
     connect(m_panelField, &QLineEdit::editingFinished, this, &BoardCaptions::commitPanelName);
     showPanel(-1, -1);
@@ -420,7 +460,7 @@ void BoardCaptions::showPanel(int shot, int panel)
     updatePanelLabel();
     m_duration->setEnabled(current != nullptr);
     m_duration->setPanelDuration(current ? current->length : 1);
-    m_durationHint->setText(current ? Storyboard::duration(current->length, project.fps, true) : QString());
+    updateDurationHint(*m_durationHint, *m_duration, current, project.fps);
     m_duration->setToolTip(tr("Duration in frames"));
     if (current) {
         auto const& scene = project.shots[shot];
