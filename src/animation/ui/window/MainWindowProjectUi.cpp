@@ -59,6 +59,8 @@ QJsonObject MainWindow::projectUiState() const
                       {"canvas", m_canvas->viewState()}, {"frame", frame()}, {"layer", layer() >= 0 && layer() < m_document->scene().layers.size()
                           ? m_document->scene().layers[layer()].id : -1}, {"middleCollapsed", m_middleCollapsed},
                       {"cameraFloating", cameraFloating()}, {"cameraDock", int(cameraDockArea())}};
+    if (QJsonArray const bookmarks = m_nodeView->bookmarksState(); !bookmarks.isEmpty())
+        state["nodeViewBookmarks"] = bookmarks;
     state["timelineZoom"] = m_timeline->cellWidth();
     QJsonArray parameters;
     for (int i = 0; i < m_document->scene().layers.size(); ++i)

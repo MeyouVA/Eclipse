@@ -24,6 +24,7 @@
 
 class Document;
 class ElidedLabel;
+class QJsonArray;
 class QLineEdit;
 class QMenu;
 class QKeyEvent;
@@ -71,6 +72,8 @@ public:
     void restoreView(double zoom, QPointF pan);
     QJsonObject viewState() const;
     void restoreViewState(QJsonObject const& state);
+    QJsonArray bookmarksState() const;
+    void showBookmarkDialog();
     QVector<int> pickedLayers() const;
     void setNavigatorCorner(int corner);
     int navigatorCorner() const { return m_navigatorCorner; }
@@ -332,6 +335,7 @@ private:
     void createNavigation();
     struct GroupStep { int id; QString name; };
     QVector<GroupStep> groupTrail(bool wired) const;
+    QVector<GroupStep> groupTrail(bool wired, int group) const;
     static QString groupPathText(QVector<GroupStep> const& trail, bool wired);
     QRect groupPickerRect(QRectF const& path) const;
     void createGroupPicker();
@@ -344,6 +348,25 @@ private:
         bool wired;
     };
     std::optional<ParentViewport> m_parentViewport;
+    struct ViewBookmark {
+        QString name;
+        QPointF centre;
+        double zoom;
+        int group;
+        bool wired;
+        bool missing = false;
+    };
+    static constexpr int kMaxBookmarks = 32;
+    static constexpr int kMaxBookmarkName = 80;
+    static QString bookmarkNameKey(QString const& name);
+    static bool validBookmarkName(QString const& name);
+    void loadBookmarks();
+    bool bookmarkGroupExists(ViewBookmark const& bookmark) const;
+    void retireMissingBookmarks();
+    QPointF bookmarkAnchor() const;
+    QVector<ViewBookmark> m_bookmarks;
+    quint64 m_bookmarkSession = 0;
+    bool m_bookmarkDialogOpen = false;
     QVector<int> groupPathIds(bool wired) const;
     bool parentViewportMatches(ParentViewport const& saved) const;
     bool groupCardReachable(int id, double zoom, QPointF pan) const;

@@ -668,6 +668,7 @@ public slots:
     void onActionSelectGroupContent();
     // File > Print Node View...: the Node View as it is at its level, on paper.
     void onActionPrintNodeView();
+    void onActionNodeViewBookmarks();
     // The Node View menu's switches made to show how the view is (they can be changed by its own keys too).
     void syncNodeViewChecks();
     // ---- attributes ----

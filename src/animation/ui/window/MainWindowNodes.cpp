@@ -56,6 +56,17 @@ void MainWindow::onActionSelectGroupContent()
     m_timeline->setExtraLayers(inside.mid(1));
 }
 
+void MainWindow::onActionNodeViewBookmarks()
+{
+    if (editingTemplate() || m_document->insideSymbol()) {
+        QMessageBox::information(m_nodeView->window(), tr("View Bookmarks"), editingTemplate()
+            ? tr("Leave Template Edition to use the scene's Node View bookmarks.")
+            : tr("Leave symbol editing to use the scene's Node View bookmarks."));
+        return;
+    }
+    m_nodeView->showBookmarkDialog();
+}
+
 void MainWindow::onActionPrintNodeView()
 {
     QPrinter printer(QPrinter::HighResolution);

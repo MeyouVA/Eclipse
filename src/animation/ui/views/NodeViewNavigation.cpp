@@ -280,10 +280,15 @@ void NodeView::resizeEvent(QResizeEvent*)
 
 QVector<NodeView::GroupStep> NodeView::groupTrail(bool wired) const
 {
+    return groupTrail(wired, wired ? m_graphGroup : m_groupId);
+}
+
+QVector<NodeView::GroupStep> NodeView::groupTrail(bool wired, int group) const
+{
     QVector<GroupStep> trail;
     auto const& scene = m_document->scene();
     if (wired) {
-        int id = m_graphGroup;
+        int id = group;
         for (int guard = 0; id && guard < 256; ++guard) {
             auto const* node = scene.graph.node(id);
             if (!node || node->kind != GraphNode::Group)
@@ -292,7 +297,9 @@ QVector<NodeView::GroupStep> NodeView::groupTrail(bool wired) const
             id = node->group;
         }
     } else {
-        for (int at = enteredGroup(), guard = 0; at >= 0 && guard < 256; at = scene.parentIndex(at), ++guard)
+        int const index = group == 0 ? -1 : scene.layerIndex(group);
+        int const valid = index >= 0 && scene.layers[index].kind == Layer::Group ? index : -1;
+        for (int at = valid, guard = 0; at >= 0 && guard < 256; at = scene.parentIndex(at), ++guard)
             if (scene.layers[at].kind == Layer::Group)
                 trail << GroupStep{scene.layers[at].id, scene.layers[at].name};
     }

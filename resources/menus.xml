@@ -1996,6 +1996,7 @@
    <separator/>
    <item id="NodeEditor" icon="timeline/layerprops" text="Editor..." responder="nodeView" slot="onActionEditor()"/>
   </menu>
+  <item id="NodeViewBookmarks" text="View Bookmarks..." responder="window" slot="onActionNodeViewBookmarks()"/>
   <menu id="NodeViewInsert" text="Insert">
    <item id="InsertDrawing"/>
    <item id="InsertPeg"/>

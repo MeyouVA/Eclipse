@@ -24,7 +24,10 @@ NodeView::NodeView(Document* document, QWidget* parent) : QWidget(parent), m_doc
     auto const forgetParent = [this] { m_parentViewport.reset(); };
     connect(m_document, &Document::resetDone, this, forgetParent);
     connect(m_document, &Document::levelChanged, this, forgetParent);
+    connect(m_document, &Document::resetDone, this, &NodeView::loadBookmarks);
+    connect(m_document, &Document::levelChanged, this, [this] { ++m_bookmarkSession; });
     connect(m_document, &Document::changed, this, [this] {
+        retireMissingBookmarks();
         dismissNodeTooltip();
         m_thumbCache.clear();
         m_backdropPicked.removeIf([this](int index) { return index < 0 || index >= backdrops().size(); });
@@ -50,6 +53,7 @@ NodeView::NodeView(Document* document, QWidget* parent) : QWidget(parent), m_doc
         update();
     });
     createNavigation();
+    loadBookmarks();
 }
 
 int NodeView::find(QString const& text)
