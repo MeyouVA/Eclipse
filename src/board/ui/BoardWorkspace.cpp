@@ -17,14 +17,24 @@
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPointer>
+#include <QScrollBar>
 #include <QStatusBar>
 #include <QStyleOption>
 #include <QTabWidget>
 
 #include <functional>
+#include <memory>
 #include <utility>
 
 namespace {
+bool reviewingElsewhere(QListView const& list)
+{
+    QModelIndex const current = list.currentIndex();
+    QRegion const exposed = list.viewport()->visibleRegion();
+    return list.isVisible() && current.isValid() && !exposed.isEmpty()
+        && !exposed.intersects(list.visualRect(current));
+}
+
 // The right-aligned style can clip the scroll strip twice when its natural
 // width exceeds the Inspector. Bound the native style rect before alignment,
 // without changing the tab/page size hints or the fitting layout.
@@ -262,6 +272,30 @@ void BoardWindow::buildWorkspace()
     });
     connect(m_library, &BoardLibrary::importRequested, this, [this] { importBoardImages(QStringLiteral("library")); });
     buildTimeline();
+    auto watchReviewScroll = [this](QListView* list, bool& browsing) {
+        auto scrolled = [this, list, &browsing] {
+            browsing = m_playback->playing() && reviewingElsewhere(*list);
+        };
+        for (auto* rail : {list->horizontalScrollBar(), list->verticalScrollBar()}) {
+            auto const manual = std::make_shared<bool>(false);
+            // A native slider action precedes its value change. Layout and scrollTo
+            // change the value directly and must not be mistaken for browsing.
+            connect(rail, &QScrollBar::actionTriggered, this, [rail, manual] {
+                *manual = rail->sliderPosition() != rail->value();
+            });
+            connect(rail, &QScrollBar::valueChanged, this, [manual, scrolled] {
+                if (std::exchange(*manual, false))
+                    scrolled();
+            });
+        }
+        return scrolled;
+    };
+    auto const thumbScrolled = watchReviewScroll(m_thumbnails, m_browsingThumbnailsDuringReview);
+    watchReviewScroll(m_outline, m_browsingOutlineDuringReview);
+    connect(m_thumbnails, &BoardThumbnails::precisionWheelScrolled, this, thumbScrolled);
+    connect(m_playback, &BoardPlayback::playingChanged, this, [this] {
+        m_browsingThumbnailsDuringReview = m_browsingOutlineDuringReview = false;
+    });
     connect(m_playback, &BoardPlayback::playingChanged, m_thumbnails, &BoardThumbnails::clearDropPreview);
     connect(m_stage->canvas(), &Canvas::textEntryOpened, m_thumbnails, &BoardThumbnails::clearDropPreview);
     m_layers->setFlagEditBlock([this] {
@@ -352,9 +386,16 @@ void BoardWindow::selectPanel(int shot, int panel, bool fit, bool syncTiming, bo
     if (start >= 0)
         m_stage->setCameraFrame(std::max(0, m_timeline->frame() - start), m_timeline->frame());
     m_captions->showPanel(shot, panel);
-    m_thumbnails->selectPanel(shot, panel);
-    m_outline->scrollTo(m_thumbnails->currentIndex());
+    bool const passiveReview = !syncTiming && m_playback->playing();
+    bool const keepCards = passiveReview && m_browsingThumbnailsDuringReview && reviewingElsewhere(*m_thumbnails);
+    bool const keepOutline = passiveReview && m_browsingOutlineDuringReview && reviewingElsewhere(*m_outline);
+    m_thumbnails->selectPanel(shot, panel, !keepCards);
+    if (!keepOutline)
+        m_outline->scrollTo(m_thumbnails->currentIndex());
     m_outline->viewport()->update();
+    // When playback reaches the page already being browsed, resume normal following.
+    m_browsingThumbnailsDuringReview = keepCards && reviewingElsewhere(*m_thumbnails);
+    m_browsingOutlineDuringReview = keepOutline && reviewingElsewhere(*m_outline);
     updatePanelActions();
     if (syncTiming && m_cameraPreview)
         showPlaybackFrame(m_timeline->frame());

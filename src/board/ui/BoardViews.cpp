@@ -746,6 +746,7 @@ void BoardWindow::revealView(QString const& view, bool focus)
     } else if (view == QLatin1String("thumbnails")) {
         reveal(m_thumbnailDock, m_thumbnails);
         if (focus) {
+            m_browsingThumbnailsDuringReview = false;
             QModelIndex const current = m_thumbnails->currentIndex();
             if (current.isValid() && m_thumbnails->selectionModel()->isSelected(current)
                 && m_thumbnails->panelAddress(current) == m_selected
@@ -772,6 +773,7 @@ void BoardWindow::revealView(QString const& view, bool focus)
         m_inspectorTabs->setCurrentWidget(page);
         reveal(m_captionDock, page);
         if (focus && page == m_outline) {
+            m_browsingOutlineDuringReview = false;
             QModelIndex const current = m_outline->currentIndex();
             QRect const row = m_outline->visualRect(current);
             if (current.isValid() && m_outline->selectionModel()->isSelected(current)

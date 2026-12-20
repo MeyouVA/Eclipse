@@ -326,13 +326,15 @@ void BoardThumbnails::rebuild()
 
 void BoardThumbnails::refreshAll() { m_panels->refreshAll(); }
 
-void BoardThumbnails::selectPanel(int shot, int panel)
+void BoardThumbnails::selectPanel(int shot, int panel, bool reveal)
 {
     QSignalBlocker const block(selectionModel());
     auto const index = m_panels->index(m_panels->rowFor(shot, panel));
     setCurrentIndex(index);
-    if (index.isValid())
+    if (reveal && index.isValid())
         scrollTo(index);
+    else if (!reveal)
+        viewport()->update();
 }
 
 void BoardThumbnails::refreshPanel(int shot, int panel) { m_panels->refresh(shot, panel); }
@@ -364,8 +366,11 @@ bool BoardThumbnails::panPixelWheel(QWheelEvent* wheel)
     if (!distance)
         return false;
     if (ownsGesture) {
-        qint64 const target = qint64(rail->value()) - distance;
+        int const previous = rail->value();
+        qint64 const target = qint64(previous) - distance;
         rail->setValue(int(std::clamp(target, qint64(rail->minimum()), qint64(rail->maximum()))));
+        if (rail->value() != previous)
+            emit precisionWheelScrolled();
     }
     wheel->accept();
     return true;

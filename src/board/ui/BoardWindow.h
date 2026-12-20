@@ -222,5 +222,7 @@ private:
     bool m_compactHorizontalHeader = false;
     QString m_workspace = QStringLiteral("horizontal");
     QPair<int, int> m_selected{-1, -1};
+    bool m_browsingThumbnailsDuringReview = false;
+    bool m_browsingOutlineDuringReview = false;
     std::optional<int> m_panelReorderOffset;
 };

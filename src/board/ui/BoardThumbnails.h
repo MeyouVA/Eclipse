@@ -18,7 +18,7 @@ public:
     void refreshAll();
     void setVertical(bool vertical);
     void setOverview(bool overview);
-    void selectPanel(int shot, int panel);
+    void selectPanel(int shot, int panel, bool reveal = true);
     void refreshPanel(int shot, int panel);
     QPair<int, int> panelAddress(QModelIndex const& index) const;
     using DropPreviewAllowed = std::function<bool(int, int, int, int, bool, bool)>;
@@ -28,6 +28,7 @@ public:
 signals:
     void panelContextRequested(int shot, int panel, QPersistentModelIndex const& target, QPoint const& anchor);
     void panelSelected(int shot, int panel);
+    void precisionWheelScrolled();
     void panelDropped(int sourceShot, int sourcePanel, int targetShot, int targetPanel, bool after, bool wholeScene);
 
 protected:
