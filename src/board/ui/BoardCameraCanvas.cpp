@@ -1,4 +1,5 @@
 #include "board/ui/BoardCameraCanvas.h"
+#include "model/document/Commands.h"
 
 #include <QAction>
 #include <QKeyEvent>
@@ -209,10 +210,23 @@ void BoardCameraCanvas::tabletEvent(QTabletEvent* event)
 
 void BoardCameraCanvas::keyPressEvent(QKeyEvent* event)
 {
-    if (event->key() == Qt::Key_Escape && m_drag != Drag::None)
+    int const key = event->key();
+    if (key == Qt::Key_Escape && m_drag != Drag::None) {
         cancelDrag();
-    else
-        Canvas::keyPressEvent(event);
+        return;
+    }
+
+    // Select's Alt+Up/Down changes line thickness, not the artwork's position.
+    bool const nudge = key == Qt::Key_Left || key == Qt::Key_Right
+        || ((key == Qt::Key_Up || key == Qt::Key_Down) && !(event->modifiers() & Qt::AltModifier));
+    if (nudge && tool() == Select && hasSelection() && !planeInputActive() && !textEntryActive()
+        && canEditCurrentDrawing() && !document()->scene().layers[currentLayer()].visible) {
+        if (!event->isAutoRepeat())
+            emit message(tr("This layer is hidden. Show it in Panel Layers before nudging artwork."));
+        event->accept();
+        return;
+    }
+    Canvas::keyPressEvent(event);
 }
 
 void BoardCameraCanvas::focusOutEvent(QFocusEvent* event)
