@@ -17,6 +17,7 @@
 #include <QListWidget>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPointer>
 #include <QPainter>
 #include <QPageLayout>
 #include <QPrintDialog>
@@ -36,12 +37,30 @@
 #include "animation/ui/timeline/Timeline.h"
 #include "animation/ui/timeline/Xsheet.h"
 
+#include "animation/ui/window/ElidedLabel.h"
 #include "animation/ui/window/MainWindowPrivate.h"
 
 #include <utility>
 
 namespace {
 constexpr int kColumnLayerId = Qt::UserRole + 1;
+
+class XsheetStatusLabel final : public ElidedLabel {
+public:
+    XsheetStatusLabel(QToolBar* tools, QWidget* parent) : ElidedLabel(parent), m_tools(tools) {}
+
+    QSize minimumSizeHint() const override
+    {
+        QSize const native = QLabel::minimumSizeHint();
+        // An oversized status must not convince a compact toolbar that all its actions fit.
+        if (m_tools && !m_tools->isHidden() && native.width() > m_tools->sizeHint().width())
+            return ElidedLabel::minimumSizeHint();
+        return native;
+    }
+
+private:
+    QPointer<QToolBar> const m_tools;
+};
 }
 
 void MainWindow::createXsheetView()
@@ -51,7 +70,8 @@ void MainWindow::createXsheetView()
     QVBoxLayout* const layout = new QVBoxLayout(panel);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
-    if (QToolBar* const own = m_actions->createToolbar(QStringLiteral("XsheetViewToolbar"), this)) {
+    QToolBar* const own = m_actions->createToolbar(QStringLiteral("XsheetViewToolbar"), this);
+    if (own) {
         own->setIconSize(QSize(20, 20));
         layout->addWidget(own);
     }
@@ -66,13 +86,18 @@ void MainWindow::createXsheetView()
     split->setStretchFactor(1, 1);
     split->setSizes({110, 400});
     layout->addWidget(split, 1);
-    QLabel* const status = new QLabel(panel);
+    auto* const status = new XsheetStatusLabel(own, panel);
     status->setObjectName(QStringLiteral("XsheetStatus"));
+    status->setTextFormat(Qt::PlainText);
     status->setContentsMargins(6, 2, 6, 2);
+    status->setWidthMode(ElidedLabel::WidthMode::Readout);
     layout->addWidget(status);
     addView(tr("Xsheet"), QStringLiteral("XsheetDock"), panel, Qt::RightDockWidgetArea);
 
-    connect(m_xsheet, &Xsheet::statusChanged, status, [this, status] { status->setText(m_xsheet->statusText()); });
+    connect(m_xsheet, &Xsheet::statusChanged, status, [this, status] {
+        QString const text = m_xsheet->statusText();
+        status->setFullText(text, text.isEmpty() ? QString() : QStringLiteral("<qt>%1</qt>").arg(text.toHtmlEscaped()));
+    });
     connect(m_xsheet, &Xsheet::columnsChanged, this, &MainWindow::refreshXsheetList);
     connect(m_xsheetList, &QListWidget::itemChanged, this, [this](QListWidgetItem* item) {
         int const l = item->data(Qt::UserRole).toInt();
