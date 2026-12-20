@@ -21,6 +21,12 @@ QString const kMoveStep = QStringLiteral("Snapping/MoveStep");
 QString const kAngleOn = QStringLiteral("Snapping/AngleOn");
 QString const kAngleStep = QStringLiteral("Snapping/AngleStep");
 
+QSettings snapSettings()
+{
+    // These view aids are shared by Animation and Storyboard in the same user profile.
+    return QSettings(QStringLiteral("Eclipse"), QStringLiteral("Eclipse"));
+}
+
 QString number(double v)
 {
     return QString::number(v, 'g', 6);
@@ -69,7 +75,7 @@ SnapControls::SnapControls(Canvas* canvas, QWidget* parent) : QWidget(parent), m
             connect(a, &QAction::triggered, this, [this, step, degrees] {
                 if (!m_canvas)
                     return;
-                QSettings settings;
+                QSettings settings = snapSettings();
                 if (degrees) {
                     m_canvas->setAngleSnapStep(step);
                     m_canvas->setAngleSnap(true);
@@ -90,17 +96,17 @@ SnapControls::SnapControls(Canvas* canvas, QWidget* parent) : QWidget(parent), m
     connect(m_move, &QToolButton::toggled, this, [this](bool on) {
         if (m_canvas) {
             m_canvas->setMoveSnap(on);
-            QSettings().setValue(kMoveOn, on);
+            snapSettings().setValue(kMoveOn, on);
         }
     });
     connect(m_angle, &QToolButton::toggled, this, [this](bool on) {
         if (m_canvas) {
             m_canvas->setAngleSnap(on);
-            QSettings().setValue(kAngleOn, on);
+            snapSettings().setValue(kAngleOn, on);
         }
     });
     if (canvas) {
-        QSettings settings;
+        QSettings settings = snapSettings();
         canvas->setMoveSnapStep(settings.value(kMoveStep, canvas->moveSnapStep()).toDouble());
         canvas->setMoveSnap(settings.value(kMoveOn, canvas->moveSnap()).toBool());
         canvas->setAngleSnapStep(settings.value(kAngleStep, canvas->angleSnapStep()).toDouble());
