@@ -26,6 +26,7 @@
 #include <QTextDocument>
 #include <QWheelEvent>
 #include <cmath>
+#include <utility>
 
 namespace {
 constexpr auto panelMime = "application/x-eclipse-panel-index";
@@ -136,6 +137,12 @@ public:
 
     QPair<int, int> panel(int row) const { return m_rows.value(row, {-1, -1}); }
     int rowFor(int shot, int panel) const { return int(m_rows.indexOf({shot, panel})); }
+    QModelIndex sceneEdge(int shot, bool after) const
+    {
+        auto const& shots = m_document->project().shots;
+        return shot >= 0 && shot < shots.size()
+            ? index(rowFor(shot, after ? int(shots[shot].panels.size()) - 1 : 0)) : QModelIndex();
+    }
     int rowCount(QModelIndex const& parent = {}) const override { return parent.isValid() ? 0 : int(m_rows.size()); }
     Qt::DropActions supportedDragActions() const override { return Qt::MoveAction; }
     Qt::DropActions supportedDropActions() const override { return Qt::MoveAction; }
@@ -286,6 +293,7 @@ BoardThumbnails::BoardThumbnails(BoardDocument* document, QWidget* parent)
 
 void BoardThumbnails::setVertical(bool vertical)
 {
+    clearDropPreview();
     m_pixelWheelGesture = false;
     vertical = vertical && !m_overview;
     setFlow(vertical ? QListView::TopToBottom : QListView::LeftToRight);
@@ -310,6 +318,7 @@ void BoardThumbnails::setOverview(bool overview)
 
 void BoardThumbnails::rebuild()
 {
+    clearDropPreview();
     m_pixelWheelGesture = false;
     QSignalBlocker const block(selectionModel());
     m_panels->rebuild();
@@ -369,6 +378,8 @@ bool BoardThumbnails::viewportEvent(QEvent* event)
         return true;
     if (type == QEvent::Leave || type == QEvent::Hide || type == QEvent::Move || type == QEvent::MouseButtonPress)
         m_pixelWheelGesture = false;
+    if (type == QEvent::Hide || type == QEvent::Move || type == QEvent::Resize)
+        clearDropPreview();
     if (type == QEvent::MouseButtonPress || type == QEvent::MouseButtonDblClick || type == QEvent::MouseButtonRelease) {
         auto* const mouse = static_cast<QMouseEvent*>(event);
         if (mouse->button() == Qt::RightButton) {
@@ -439,8 +450,10 @@ void BoardThumbnails::startDrag(Qt::DropActions)
     m_dragSource = index;
     QPointer<BoardThumbnails> const self(this);
     drag->exec(Qt::MoveAction);
-    if (self)
+    if (self) {
+        clearDropPreview();
         m_dragSource = QPersistentModelIndex{};
+    }
 }
 
 bool BoardThumbnails::acceptsDrag(QDropEvent const* event) const
@@ -454,21 +467,49 @@ void BoardThumbnails::dragEnterEvent(QDragEnterEvent* event)
         event->acceptProposedAction();
 }
 
-void BoardThumbnails::dragMoveEvent(QDragMoveEvent* event)
+void BoardThumbnails::setDropPreviewAllowed(DropPreviewAllowed allowed)
 {
-    if (acceptsDrag(event)) {
-        QListView::dragMoveEvent(event);
-        event->acceptProposedAction();
+    m_dropPreviewAllowed = std::move(allowed);
+}
+
+void BoardThumbnails::clearDropPreview()
+{
+    if (m_dropHover) {
+        m_dropHover.reset();
+        viewport()->update();
     }
 }
 
-void BoardThumbnails::dropEvent(QDropEvent* event)
+void BoardThumbnails::dragMoveEvent(QDragMoveEvent* event)
 {
-    if (!acceptsDrag(event) || m_panels->rowCount() == 0)
+    if (!acceptsDrag(event)) {
+        clearDropPreview();
         return;
-    QPoint const point = event->position().toPoint();
-    if (!viewport()->rect().contains(point))
-        return;
+    }
+    QListView::dragMoveEvent(event);
+    event->acceptProposedAction();
+    m_dropHover = DropHover{event->position().toPoint(),
+        event->mimeData()->data(QLatin1String(panelMime)).endsWith(":scene")};
+    viewport()->update();
+}
+
+void BoardThumbnails::dragLeaveEvent(QDragLeaveEvent* event)
+{
+    clearDropPreview();
+    QListView::dragLeaveEvent(event);
+}
+
+void BoardThumbnails::scrollContentsBy(int dx, int dy)
+{
+    QListView::scrollContentsBy(dx, dy);
+    if (m_dropHover)
+        viewport()->update();
+}
+
+std::optional<BoardThumbnails::DropHit> BoardThumbnails::dropHit(QPoint point) const
+{
+    if (!m_dragSource.isValid() || m_panels->rowCount() == 0 || !viewport()->rect().contains(point))
+        return std::nullopt;
     QModelIndex target = indexAt(point);
     bool const vertical = flow() == QListView::TopToBottom;
     if (!target.isValid()) {
@@ -480,14 +521,78 @@ void BoardThumbnails::dropEvent(QDropEvent* event)
         int const row = std::clamp(position, 0, m_panels->rowCount() - 1);
         target = m_panels->index(row);
     }
-    auto const [sourceShot, sourcePanel] = panelAddress(m_dragSource);
-    auto const [targetShot, targetPanel] = panelAddress(target);
+    auto const source = panelAddress(m_dragSource);
+    auto const destination = panelAddress(target);
     QRect const card = visualRect(target);
-    if (sourceShot < 0 || targetShot < 0 || !card.intersects(viewport()->rect()))
-        return;
-    QByteArray const payload = event->mimeData()->data(QLatin1String(panelMime));
-    event->acceptProposedAction();
+    if (source.first < 0 || destination.first < 0 || !card.intersects(viewport()->rect()))
+        return std::nullopt;
     QPoint const middle = card.center();
-    emit panelDropped(sourceShot, sourcePanel, targetShot, targetPanel,
-                      vertical ? point.y() >= middle.y() : point.x() >= middle.x(), payload.endsWith(":scene"));
+    return DropHit{source, destination, card, vertical ? point.y() >= middle.y() : point.x() >= middle.x()};
+}
+
+void BoardThumbnails::dropEvent(QDropEvent* event)
+{
+    clearDropPreview();
+    if (!acceptsDrag(event))
+        return;
+    auto const hit = dropHit(event->position().toPoint());
+    if (!hit)
+        return;
+    bool const wholeScene = event->mimeData()->data(QLatin1String(panelMime)).endsWith(":scene");
+    event->acceptProposedAction();
+    emit panelDropped(hit->source.first, hit->source.second, hit->target.first, hit->target.second, hit->after, wholeScene);
+}
+
+void BoardThumbnails::paintEvent(QPaintEvent* event)
+{
+    QListView::paintEvent(event);
+    if (!m_dropHover || !m_dropPreviewAllowed)
+        return;
+    auto const hit = dropHit(m_dropHover->point);
+    bool const scene = m_dropHover->wholeScene;
+    if (!hit || !m_dropPreviewAllowed(hit->source.first, hit->source.second,
+            hit->target.first, hit->target.second, hit->after, scene))
+        return;
+
+    QRect const inner = viewport()->rect().adjusted(1, 1, -1, -1);
+    QRect const edge = scene ? visualRect(m_panels->sceneEdge(hit->target.first, hit->after)) : hit->card;
+    QRect const visibleEdge = edge.intersected(inner);
+    bool const vertical = flow() == QListView::TopToBottom;
+    int const extent = std::min(92, (vertical ? visibleEdge.width() : visibleEdge.height()) - 10);
+    int const insertion = vertical ? (hit->after ? edge.bottom() + 4 : edge.top() - 4)
+                                   : (hit->after ? edge.right() + 4 : edge.left() - 4);
+    QRect const rule = vertical ? QRect(visibleEdge.center().x() - extent / 2, insertion - 3, extent, 7)
+                               : QRect(insertion - 3, visibleEdge.center().y() - extent / 2, 7, extent);
+    QPainter painter(viewport());
+    QColor const accent = palette().color(QPalette::Highlight);
+    if (extent >= 16 && inner.contains(rule)) {
+        painter.fillRect(rule, Qt::black);
+        painter.fillRect(rule.adjusted(1, 1, -1, -1), Qt::white);
+        painter.fillRect(rule.adjusted(2, 2, -2, -2), accent);
+        return;
+    }
+
+    // A clipped boundary is still a valid drop; label it instead of pointing at the middle of a scene.
+    QString const caption = scene
+        ? (hit->after ? tr("After Scene %1") : tr("Before Scene %1")).arg(hit->target.first + 1)
+        : (hit->after ? tr("After Scene %1, Panel %2") : tr("Before Scene %1, Panel %2"))
+            .arg(hit->target.first + 1).arg(hit->target.second + 1);
+    QFont font = painter.font();
+    font.setBold(true);
+    painter.setFont(font);
+    QFontMetrics const metrics(font);
+    int const width = metrics.horizontalAdvance(caption) + 18;
+    int const height = metrics.height() + 8;
+    if (width > inner.width() || height > inner.height())
+        return;
+    QRect const exposed = hit->card.intersected(inner);
+    int const left = std::clamp(exposed.center().x() - width / 2, inner.left(), inner.right() - width + 1);
+    int const verticalAnchor = m_dropHover->point.y() <= exposed.center().y() ? exposed.bottom() - height - 4 : exposed.top() + 4;
+    int const top = std::clamp(verticalAnchor, inner.top(), inner.bottom() - height + 1);
+    QRect const badge(left, top, width, height);
+    painter.fillRect(badge, Qt::white);
+    painter.fillRect(badge.adjusted(1, 1, -1, -1), QColor(31, 33, 39));
+    painter.fillRect(QRect(badge.left() + 1, badge.top() + 1, 3, badge.height() - 2), accent);
+    painter.setPen(Qt::white);
+    painter.drawText(badge.adjusted(4, 0, 0, 0), Qt::AlignCenter, caption);
 }

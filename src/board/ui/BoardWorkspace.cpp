@@ -176,6 +176,10 @@ void BoardWindow::buildWorkspace()
     });
     connect(m_thumbnails, &BoardThumbnails::panelContextRequested, this, &BoardWindow::showPanelContext);
     connect(m_thumbnails, &BoardThumbnails::panelDropped, this, &BoardWindow::dropPanel);
+    m_thumbnails->setDropPreviewAllowed([this](int sourceShot, int sourcePanel, int targetShot, int targetPanel,
+                                                bool after, bool wholeScene) {
+        return panelDropState(sourceShot, sourcePanel, targetShot, targetPanel, after, wholeScene) == PanelDropState::Ready;
+    });
     connect(m_thumbnailDock, &QDockWidget::dockLocationChanged, m_thumbnails, [this](Qt::DockWidgetArea area) {
         if (area != Qt::NoDockWidgetArea)
             m_thumbnails->setVertical(area == Qt::LeftDockWidgetArea || area == Qt::RightDockWidgetArea);
@@ -258,6 +262,8 @@ void BoardWindow::buildWorkspace()
     });
     connect(m_library, &BoardLibrary::importRequested, this, [this] { importBoardImages(QStringLiteral("library")); });
     buildTimeline();
+    connect(m_playback, &BoardPlayback::playingChanged, m_thumbnails, &BoardThumbnails::clearDropPreview);
+    connect(m_stage->canvas(), &Canvas::textEntryOpened, m_thumbnails, &BoardThumbnails::clearDropPreview);
     m_layers->setFlagEditBlock([this] {
         // Changing a layer flag refreshes Stage's scratch scene, which still owns this text.
         if (!m_stage->canvas()->textEntryActive())

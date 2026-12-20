@@ -434,23 +434,35 @@ void BoardWindow::editArrangement(QString const& operation)
     }
 }
 
-void BoardWindow::dropPanel(int sourceShot, int sourcePanel, int targetShot, int targetPanel, bool after, bool wholeScene)
+BoardWindow::PanelDropState BoardWindow::panelDropState(int sourceShot, int sourcePanel, int targetShot, int targetPanel,
+                                                      bool after, bool wholeScene) const
 {
     if (m_document.path().isEmpty() || !m_document.panel(sourceShot, sourcePanel) || !m_document.panel(targetShot, targetPanel))
-        return;
+        return PanelDropState::NoMove;
     bool const moves = wholeScene ? m_document.canMoveShot(sourceShot, targetShot, after)
                                   : m_document.canMovePanel(sourceShot, sourcePanel, targetShot, targetPanel, after);
     if (!moves)
+        return PanelDropState::NoMove;
+    if (m_playback->playing())
+        return PanelDropState::Playing;
+    return panelSceneMoveEditPending() ? PanelDropState::Editing : PanelDropState::Ready;
+}
+
+void BoardWindow::dropPanel(int sourceShot, int sourcePanel, int targetShot, int targetPanel, bool after, bool wholeScene)
+{
+    switch (panelDropState(sourceShot, sourcePanel, targetShot, targetPanel, after, wholeScene)) {
+    case PanelDropState::NoMove:
         return;
-    if (m_playback->playing()) {
+    case PanelDropState::Playing:
         statusBar()->showMessage(tr("Stop playback before moving a panel or scene."), 3000);
         return;
-    }
-    if (panelSceneMoveEditPending()) {
+    case PanelDropState::Editing:
         statusBar()->showMessage(m_stage->canvas()->textEntryActive()
             ? tr("Use Go to Stage to finish or cancel the text before moving a panel or scene.")
             : tr("Finish the current edit before moving a panel or scene."), 4000);
         return;
+    case PanelDropState::Ready:
+        break;
     }
 
     if (wholeScene) {
