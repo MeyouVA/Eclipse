@@ -1,6 +1,7 @@
 // Eclipse - the Function view's graph: what it shows, fitting, zoom, where things are on it, the points and their handles.
 #include "animation/ui/timeline/FunctionView.h"
 
+#include <QScrollArea>
 #include <QSettings>
 #include <QWheelEvent>
 
@@ -301,7 +302,8 @@ void FunctionGraph::deselectAll()
 void FunctionGraph::selectNeighbour(bool next)
 {
     // The points on the frame of the next (or previous) point of the curves drawn, from the one selected or the current frame.
-    int const from = m_selection.isEmpty() ? m_frame : m_selection.first().frame;
+    bool const fromSelection = !m_selection.isEmpty();
+    int const from = fromSelection ? m_selection.first().frame : m_frame;
     int best = -1;
     for (FunctionPoint const& p : points())
         if (next ? p.frame > from && (best < 0 || p.frame < best) : p.frame < from && (best < 0 || p.frame > best))
@@ -314,6 +316,41 @@ void FunctionGraph::selectNeighbour(bool next)
             there.push_back(p);
     setSelection(there);
     emit framePicked(best);
+
+    // Follow the chosen time in Function View without resetting the artist's time or value zoom.
+    // Starting from the playhead exposes point controls and changes the available layout.
+    // Keep that distinct route and the standalone Function Editor unchanged.
+    if (!fromSelection || !m_actions || !isVisible() || m_selection.isEmpty() || m_selection.first().frame != best)
+        return;
+    constexpr int margin = 5; // A selected point is eight pixels across, plus its outline.
+    QRectF const chart = plot();
+    QRectF const visible = chart.adjusted(-margin, 0, margin, 0).intersected(QRectF(visibleRegion().boundingRect()));
+    if (visible.width() <= 2 * margin)
+        return;
+    double const left = visible.left() + margin, right = visible.right() - margin;
+    double x = xOfFrame(best);
+    if (x >= left && x <= right)
+        return;
+    if (m_span > 0.0) {
+        double const last = std::max(0.0, std::max(2, m_document->scene().frameCount()) - 1.0 - m_span);
+        double const edge = std::clamp(x, left, right);
+        m_first = std::clamp(m_first + (x - edge) * m_span / chart.width(), 0.0, last);
+        x = xOfFrame(best);
+        update();
+    }
+    if ((x >= left - 0.01 && x <= right + 0.01) || !hasFocus())
+        return;
+    // At full time scale or a scene edge, only the compact pane's outer rail may reach this point.
+    // Do not move the toolbar underneath the pointer when one of its controls owns focus.
+    for (QWidget* ancestor = parentWidget(); ancestor && !ancestor->isWindow(); ancestor = ancestor->parentWidget()) {
+        auto* const room = qobject_cast<QScrollArea*>(ancestor);
+        if (!room || room->objectName() != QLatin1String("ViewRoom") || !room->widget() || !room->widget()->isAncestorOf(this))
+            continue;
+        int const contentX = mapTo(room->widget(), QPoint(qRound(x), 0)).x();
+        int const viewportY = room->widget()->mapFromGlobal(room->viewport()->mapToGlobal(room->viewport()->rect().center())).y();
+        room->ensureVisible(contentX, viewportY, margin, 0);
+        break;
+    }
 }
 
 ValueCurve FunctionGraph::curveAt(FunctionPoint const& p) const
