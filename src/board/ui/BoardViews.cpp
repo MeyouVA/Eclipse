@@ -668,6 +668,20 @@ void BoardWindow::hideOverviewStage()
     }
 }
 
+bool BoardWindow::focusNextPrevChild(bool next)
+{
+    auto const* focus = QApplication::focusWidget();
+    // A pointer tab switch can leave keyboard focus inside the parked Library.
+    // Enter the already visible Layers list rather than continuing through that hidden group.
+    if (next && focus && m_library && m_inspectorTabs->currentWidget() == m_library && m_library->isAncestorOf(focus)
+        && QApplication::activeWindow() == this && !QApplication::activePopupWidget() && !QApplication::activeModalWidget()
+        && m_captionDock->isVisible() && !m_captionDock->isFloating() && m_captionDock->visibleRegion().isEmpty()
+        && m_layerDock->isVisible() && !m_layerDock->isFloating() && !m_layerDock->visibleRegion().isEmpty()
+        && tabifiedDockWidgets(m_captionDock).contains(m_layerDock) && m_layers->focusListForTab())
+        return true;
+    return QMainWindow::focusNextPrevChild(next);
+}
+
 void BoardWindow::revealView(QString const& view, bool focus)
 {
     auto reveal = [focus](QDockWidget* dock, QWidget* target) {

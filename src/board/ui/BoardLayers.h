@@ -18,6 +18,7 @@ public:
     int showPanel(int shot, int panel, bool keepLayer = false);
     void restoreLayerSelection(int layer);
     void refreshLayerPreview(int layer);
+    bool focusListForTab();
     void populateMenu(QMenu* menu);
     void setFlagEditBlock(std::function<bool()> blocked);
 

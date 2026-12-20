@@ -240,6 +240,14 @@ void BoardLayers::updatePreview(int index)
     item->setSizeHint(0, QSize(0, size.height() + 4));
 }
 
+bool BoardLayers::focusListForTab()
+{
+    if (!m_list->currentIndex().isValid() || !m_list->isEnabled() || m_list->visibleRegion().isEmpty())
+        return false;
+    m_list->setFocus(Qt::TabFocusReason);
+    return m_list->hasFocus();
+}
+
 int BoardLayers::row() const { return m_list->indexOfTopLevelItem(m_list->currentItem()); }
 
 void BoardLayers::updateActions()
