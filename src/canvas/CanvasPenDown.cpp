@@ -456,6 +456,8 @@ void Canvas::followSettings(Canvas const& leader)
     if (m_tabletTool < 0 && m_tool != leader.m_tool)
         setTool(leader.m_tool);
     m_swatch = leader.m_swatch;
+    m_independentBitmap = leader.m_independentBitmap;
+    m_bitmapColour = leader.m_bitmapColour;
     m_brushWidth = leader.m_brushWidth;
     m_brushOutline = leader.m_brushOutline;
     m_stabiliser = leader.m_stabiliser;
