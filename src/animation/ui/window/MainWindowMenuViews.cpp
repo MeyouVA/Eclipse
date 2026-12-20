@@ -100,9 +100,20 @@ void MainWindow::createWindowsMenuViews()
             if (QMenu* const menu = m_actions->createMenu(QStringLiteral("menu.scenePlanning"), this)) {
                 QString const playback=responder==QLatin1String("topView")?QStringLiteral("PlayInTop"):responder==QLatin1String("sideView")?QStringLiteral("PlayInSide"):QStringLiteral("PlayInPerspective");
                 for(auto* sub : menu->findChildren<QMenu*>()) for(char const* id : {"PlayInTop","PlayInSide","PlayInPerspective"}) if(playback!=QLatin1String(id)) sub->removeAction(m_actions->action(QLatin1String(id)));
-                if (!qobject_cast<PerspectiveView*>(view))
+                if (!qobject_cast<PerspectiveView*>(view)) {
                     for (char const* id : {"LookAtSelected", "FaceSelectedToDraw", "MoveViewForward", "MoveViewBackward", "PerspectiveClippingPlanes"})
                         menu->removeAction(m_actions->action(QLatin1String(id)));
+                    // Keep the feature discoverable here without offering commands that only Perspective can run.
+                    if (QAction* const orbit = m_actions->action(QStringLiteral("NavigateOrbit"))) {
+                        for (QAction* const entry : menu->actions()) {
+                            if (QMenu* const sub = entry->menu(); sub && sub->actions().contains(orbit)) {
+                                entry->setText(tr("3D Navigation (Perspective only)"));
+                                entry->setEnabled(false);
+                                break;
+                            }
+                        }
+                    }
+                }
                 menu->setAttribute(Qt::WA_DeleteOnClose);
                 menu->popup(view->mapToGlobal(point));
             }
