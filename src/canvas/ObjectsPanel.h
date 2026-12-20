@@ -27,6 +27,7 @@ public:
     ObjectsPanel(QWidget* parent, HeadingWidth width);
     // The view whose current drawing is listed and whose selection follows the list.
     void setCanvas(Canvas* canvas);
+    void setOtherTextView(std::function<Canvas const*()> view) { m_otherTextView = std::move(view); }
     Canvas* canvas() const;
     QTreeWidget* list() const { return m_list; }
     // The things of the rows chosen (a group or a sheet stands for all it holds).
@@ -76,8 +77,10 @@ private:
     void dropped(QList<QTreeWidgetItem*> const& dragged, QTreeWidgetItem* target, int position);
     // One step of undo on the current drawing; false (nothing done) when it cannot be changed or `change` changes nothing.
     bool edit(QString const& text, std::function<bool(Drawing&)> const& change);
+    bool editFlags(QString const& text, std::function<bool(Drawing&)> const& change);
 
     QPointer<Canvas> m_canvas;
+    std::function<Canvas const*()> m_otherTextView;
     QTreeWidget* m_list;
     QLabel* m_heading;
     QAction* m_group = nullptr;

@@ -1,5 +1,6 @@
 // Eclipse - the Camera view: the box the Text tool is typed into.
 #include "canvas/TextEntry.h"
+#include "model/document/Commands.h"
 
 #include <algorithm>
 
@@ -47,6 +48,42 @@ void TextEntry::fit(int least)
     for (QString const& line : text().split(QLatin1Char('\n')))
         widest = std::max(widest, metrics.horizontalAdvance(line));
     resize(std::max(least, widest + metrics.averageCharWidth() * 3 + 8), lines * metrics.lineSpacing() + 6);
+}
+
+void TextEntry::bindFill(Document const& document, int layer, int sheet, int index, Drawing const& drawing)
+{
+    auto const& fills = drawing.fillsOf(sheet);
+    if (!drawing.editIdentity || index < 0 || index >= fills.size() || !fills[index].sourceIdentity)
+        return;
+    m_fillBinding = {&document, drawing.editIdentity, fills[index].sourceIdentity,
+                     layer, document.currentSymbolId(), sheet, index};
+}
+
+bool TextEntry::wouldProtectFill(Document const& document, int layer, Drawing const& before, Drawing const& after) const
+{
+    auto const& binding = m_fillBinding;
+    if (binding.document != &document || binding.symbol != document.currentSymbolId() || binding.layer != layer
+        || binding.drawing != before.editIdentity || binding.drawing != after.editIdentity)
+        return false;
+    auto const& existing = before.fillsOf(binding.sheet);
+    auto const& changed = after.fillsOf(binding.sheet);
+    if (existing.size() != changed.size())
+        return false;
+
+    int index = binding.index;
+    if (index < 0 || index >= existing.size() || existing[index].sourceIdentity != binding.fill) {
+        // Follow a uniquely identifiable fill even if its position in the sheet changed.
+        index = -1;
+        for (int i = 0; i < existing.size(); ++i) {
+            if (existing[i].sourceIdentity != binding.fill)
+                continue;
+            if (index >= 0)
+                return false;
+            index = i;
+        }
+    }
+    return index >= 0 && changed[index].sourceIdentity == binding.fill
+        && ((!existing[index].hidden && changed[index].hidden) || (!existing[index].locked && changed[index].locked));
 }
 
 void TextEntry::keyPressEvent(QKeyEvent* event)

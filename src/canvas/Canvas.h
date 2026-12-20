@@ -1180,7 +1180,7 @@ private:
     void alsoInOtherDrawings(QRectF const& region, QTransform const* transform, QString const& text, QSet<int> const* only = nullptr);
     void paintBoneLayers(QPainter& painter);
     void paintQuadAids(QPainter& painter);
-    void beginText(QPointF widgetPos, QPointF layerPos, QString const& words = QString());
+    void beginText(QPointF widgetPos, QPointF layerPos, QString const& words = QString(), int editedFill = -1);
     void endText(bool keep);
     std::optional<TextArtwork> makeTextArtwork(QPointF layerPos, QString const& text) const;
     void transformSelection(QTransform const& about, QString const& text);

@@ -322,8 +322,7 @@ void Canvas::penDownTool(QPointF widgetPos, float pressure, bool panning, Qt::Ke
             m_textIndent = int(std::lround(fill.textIndent));
             emit textLayoutPicked(m_textAlign, m_textSpacing, m_textKerning);
             emit textIndentPicked(m_textIndent);
-            beginText(layerViewTransform().map(fill.textAt), fill.textAt, fill.text);
-            m_textEdit = words;
+            beginText(layerViewTransform().map(fill.textAt), fill.textAt, fill.text, words);
         } else {
             beginText(widgetPos, p);
         }

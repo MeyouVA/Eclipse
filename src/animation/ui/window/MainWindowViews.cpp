@@ -442,6 +442,7 @@ void MainWindow::createViews()
     if (QAction* const editDelete = m_actions->action(QStringLiteral("EditDelete")))
         new ObjectsDeleteShortcut(editDelete, objects);
     objects->setCanvas(m_canvas);
+    objects->setOtherTextView([this] { return drawingWindowView(); });
     connect(objects, &ObjectsPanel::message, this, [this](QString const& text) { statusBar()->showMessage(text, 4000); });
     addView(tr("Objects"), QStringLiteral("ObjectsDock"), objects, Qt::RightDockWidgetArea)->hide();
     addView(tr("Scene Markers"), QStringLiteral("SceneMarkersDock"), createSceneMarkersView(), Qt::RightDockWidgetArea)->hide();

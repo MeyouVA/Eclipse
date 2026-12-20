@@ -1,6 +1,7 @@
 // Eclipse - the Objects view's commands: each one step of undo on the current drawing.
 #include "canvas/ObjectsPanel.h"
 #include "canvas/Canvas.h"
+#include "canvas/TextEntry.h"
 #include "model/document/Commands.h"
 
 #include <QAbstractItemView>
@@ -39,6 +40,29 @@ bool ObjectsPanel::edit(QString const& text, std::function<bool(Drawing&)> const
     return true;
 }
 
+bool ObjectsPanel::editFlags(QString const& text, std::function<bool(Drawing&)> const& change)
+{
+    bool refused = false;
+    bool const edited = edit(text, [&](Drawing& changed) {
+        if (!change(changed))
+            return false;
+        Drawing const* const before = drawing();
+        Document const& document = *m_canvas->document();
+        int const layer = document.scene().layers[m_canvas->currentLayer()].id;
+        auto const protectsOpenText = [&](Canvas const* view) {
+            auto const* editor = view ? qobject_cast<TextEntry const*>(view->textEntryEditor()) : nullptr;
+            return before && editor && editor->wouldProtectFill(document, layer, *before, changed);
+        };
+        refused = protectsOpenText(m_canvas) || (m_otherTextView && protectsOpenText(m_otherTextView()));
+        return !refused;
+    });
+    if (refused)
+        emit message(tr("Finish or cancel the text before hiding or locking its object. Return finishes editing; Escape cancels it."));
+    else
+        pushSelection();
+    return edited;
+}
+
 void ObjectsPanel::flagChanged(QTreeWidgetItem* item, int column)
 {
     QVector<Ref> const refs = refsOf(item);
@@ -60,7 +84,7 @@ void ObjectsPanel::flagChanged(QTreeWidgetItem* item, int column)
     }
     bool const on = item->checkState(column) == Qt::Checked;
     if (column == VisibleColumn) {
-        if (!edit(on ? tr("Show Object") : tr("Hide Object"), [&refs, on](Drawing& d) {
+        if (!editFlags(on ? tr("Show Object") : tr("Hide Object"), [&refs, on](Drawing& d) {
                 bool changed = false;
                 for (Ref const& ref : refs) {
                     changed = changed || DrawingObjects::hidden(d, ref) == on;
@@ -70,7 +94,7 @@ void ObjectsPanel::flagChanged(QTreeWidgetItem* item, int column)
             }))
             scheduleRefresh();
     } else if (column == LockColumn) {
-        if (!edit(on ? tr("Lock Object") : tr("Unlock Object"), [&refs, on](Drawing& d) {
+        if (!editFlags(on ? tr("Lock Object") : tr("Unlock Object"), [&refs, on](Drawing& d) {
                 bool changed = false;
                 for (Ref const& ref : refs) {
                     changed = changed || DrawingObjects::locked(d, ref) != on;
@@ -80,14 +104,12 @@ void ObjectsPanel::flagChanged(QTreeWidgetItem* item, int column)
             }))
             scheduleRefresh();
     }
-    // What can no longer be picked leaves the view's selection.
-    pushSelection();
 }
 
 void ObjectsPanel::setChosenHidden(bool hidden)
 {
     QVector<Ref> const refs = chosen();
-    edit(hidden ? tr("Hide Object") : tr("Show Object"), [&refs, hidden](Drawing& d) {
+    editFlags(hidden ? tr("Hide Object") : tr("Show Object"), [&refs, hidden](Drawing& d) {
         bool changed = false;
         for (Ref const& ref : refs) {
             changed = changed || DrawingObjects::hidden(d, ref) != hidden;
@@ -95,13 +117,12 @@ void ObjectsPanel::setChosenHidden(bool hidden)
         }
         return changed;
     });
-    pushSelection();
 }
 
 void ObjectsPanel::setChosenLocked(bool locked)
 {
     QVector<Ref> const refs = chosen();
-    edit(locked ? tr("Lock Object") : tr("Unlock Object"), [&refs, locked](Drawing& d) {
+    editFlags(locked ? tr("Lock Object") : tr("Unlock Object"), [&refs, locked](Drawing& d) {
         bool changed = false;
         for (Ref const& ref : refs) {
             changed = changed || DrawingObjects::locked(d, ref) != locked;
@@ -109,7 +130,6 @@ void ObjectsPanel::setChosenLocked(bool locked)
         }
         return changed;
     });
-    pushSelection();
 }
 
 void ObjectsPanel::showOnlyChosen()
@@ -121,7 +141,7 @@ void ObjectsPanel::showOnly(QVector<Ref> const& refs)
 {
     if (refs.isEmpty())
         return;
-    edit(refs.size() == 1 ? tr("Show Only Object") : tr("Show Only Objects"), [&refs](Drawing& d) {
+    editFlags(refs.size() == 1 ? tr("Show Only Object") : tr("Show Only Objects"), [&refs](Drawing& d) {
         bool changed = false;
         for (int sheet : DrawingObjects::sheetsTopDown())
             for (Ref const& ref : DrawingObjects::stack(d, sheet)) {
@@ -131,7 +151,6 @@ void ObjectsPanel::showOnly(QVector<Ref> const& refs)
             }
         return changed;
     });
-    pushSelection();
 }
 
 void ObjectsPanel::showAll()

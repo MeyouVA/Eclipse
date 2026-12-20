@@ -177,12 +177,15 @@ QVector<ShapedPart> shapedParts(OutlineLine const& line)
 
 // ---- text ---------------------------------------------------------------------------------
 
-void Canvas::beginText(QPointF widgetPos, QPointF layerPos, QString const& words)
+void Canvas::beginText(QPointF widgetPos, QPointF layerPos, QString const& words, int editedFill)
 {
     m_textAt = layerPos;
-    m_textEdit = -1;
+    m_textEdit = editedFill;
     m_textEntry = new TextEntry(this);
     m_textEntry->setObjectName(QStringLiteral("TextEntry"));
+    if (editedFill >= 0)
+        if (Drawing const* const drawing = realDrawing())
+            m_textEntry->bindFill(*m_document, m_document->scene().layers[m_layer].id, sheetOf(m_art), editedFill, *drawing);
     // As big on the screen as the words will be.
     QFont font = m_textFont;
     font.setPixelSize(std::clamp(int(m_textFont.pixelSize() * m_zoom + 0.5), 8, 200));
