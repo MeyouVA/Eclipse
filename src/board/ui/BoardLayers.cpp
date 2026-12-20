@@ -19,6 +19,8 @@
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
+#include <utility>
+
 namespace {
 class LayerFlagDelegate : public QStyledItemDelegate {
 public:
@@ -145,11 +147,31 @@ BoardLayers::BoardLayers(BoardDocument* document, QWidget* parent)
     connect(m_list, &QTreeWidget::itemChanged, this, [this](QTreeWidgetItem* item, int column) {
         if (column < 2)
             return;
+        int const layer = m_list->indexOfTopLevelItem(item);
+        auto const* panel = m_document->panel(m_shot, m_panel);
+        if (!panel || layer < 0 || layer >= panel->layers.size())
+            return;
+        bool const visible = item->checkState(2) == Qt::Checked;
+        bool const locked = item->checkState(3) == Qt::Checked;
+        bool const wasVisible = panel->layers[layer].visible;
+        bool const wasLocked = panel->layers[layer].locked;
+        if (visible == wasVisible && locked == wasLocked)
+            return;
+        if (m_blockFlagEdit && m_blockFlagEdit()) {
+            QSignalBlocker const block(m_list);
+            item->setCheckState(2, wasVisible ? Qt::Checked : Qt::Unchecked);
+            item->setCheckState(3, wasLocked ? Qt::Checked : Qt::Unchecked);
+            return;
+        }
         QScopedValueRollback<bool> const writing(m_writingFlags, true);
-        m_document->setLayerFlags(m_shot, m_panel, m_list->indexOfTopLevelItem(item),
-                                  item->checkState(2) == Qt::Checked, item->checkState(3) == Qt::Checked);
+        m_document->setLayerFlags(m_shot, m_panel, layer, visible, locked);
     });
     updateActions();
+}
+
+void BoardLayers::setFlagEditBlock(std::function<bool()> blocked)
+{
+    m_blockFlagEdit = std::move(blocked);
 }
 
 int BoardLayers::showPanel(int shot, int panel, bool keepLayer)

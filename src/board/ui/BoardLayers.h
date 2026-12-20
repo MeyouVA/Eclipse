@@ -2,6 +2,8 @@
 
 #include <QWidget>
 
+#include <functional>
+
 class QAction;
 class BoardDocument;
 class QMenu;
@@ -17,6 +19,7 @@ public:
     void restoreLayerSelection(int layer);
     void refreshLayerPreview(int layer);
     void populateMenu(QMenu* menu);
+    void setFlagEditBlock(std::function<bool()> blocked);
 
 signals:
     void layerSelected(int row);
@@ -38,4 +41,5 @@ private:
     int m_shot = -1;
     int m_panel = -1;
     bool m_writingFlags = false;
+    std::function<bool()> m_blockFlagEdit;
 };

@@ -258,6 +258,15 @@ void BoardWindow::buildWorkspace()
     });
     connect(m_library, &BoardLibrary::importRequested, this, [this] { importBoardImages(QStringLiteral("library")); });
     buildTimeline();
+    m_layers->setFlagEditBlock([this] {
+        // Changing a layer flag refreshes Stage's scratch scene, which still owns this text.
+        if (!m_stage->canvas()->textEntryActive())
+            return false;
+        statusBar()->showMessage(m_playback->playing()
+            ? tr("Stop playback, then use Go to Stage to finish or cancel the text.")
+            : tr("Use Go to Stage to finish or cancel the text before changing layer visibility or lock."), 4000);
+        return true;
+    });
 }
 
 void BoardWindow::refreshWorkspace()
