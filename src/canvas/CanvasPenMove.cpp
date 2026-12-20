@@ -508,6 +508,18 @@ void Canvas::penMove(QPointF widgetPos, float pressure, Qt::KeyboardModifiers mo
         update();
         break;
     case DragMove: {
+        // Select can still pick artwork during review. Ask the host only when that press starts a move.
+        if (m_tool == Select && m_drawingPressGuard && p != m_dragStart && hasSelection() && !m_drawingPressGuard(Select)) {
+            // Disarm this drag, not its selection or the button that still has to be released.
+            m_drag = DragNone;
+            m_dragTransform.reset();
+            m_shapesPending = false;
+            m_alignLines.clear();
+            m_snapDragging = false;
+            updateCursor();
+            update();
+            break;
+        }
         if (m_shapesPending) {
             m_shapesPending = false;
             bringShapesAlong();

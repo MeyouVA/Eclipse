@@ -834,6 +834,10 @@ void MainWindow::setDrawingWindowShown(bool on)
                 reason = tr("Pause playback before adding or editing text in Drawing.");
             else if (tool == Canvas::Eraser)
                 reason = tr("Pause playback before erasing.");
+            else if (tool == Canvas::Paint)
+                reason = tr("Pause playback before painting.");
+            else if (tool == Canvas::Select)
+                reason = tr("Pause playback before moving artwork.");
             else
                 reason = tr("Pause playback before drawing.");
             notice->showPlaybackReason(reason);
