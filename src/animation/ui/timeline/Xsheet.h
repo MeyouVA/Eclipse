@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <optional>
 
 class Document;
 class QLineEdit;
@@ -138,6 +139,8 @@ public:
 public slots:
     // Follows the timeline; does not signal back.
     void setCurrentCell(int layer, int frame);
+    // Passive playback updates must not move a drawing exposure entry to another cell.
+    void followPlaybackCell(int layer, int frame);
     void deleteSelection();
     void cut();
     void copy();
@@ -262,6 +265,9 @@ private:
     QVector<Column> m_columns;
     int m_contentWidth = 0;
     QLineEdit* m_entry = nullptr;
+    bool m_editingExposure = false;
+    struct PlaybackCell { int layer, frame; };
+    std::optional<PlaybackCell> m_deferredPlaybackCell;
     QPlainTextEdit* m_note = nullptr;
     int m_noteLayer = -1, m_noteFrame = -1;
     int m_layer = 0;

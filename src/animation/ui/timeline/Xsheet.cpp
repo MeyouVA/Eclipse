@@ -154,6 +154,7 @@ void Xsheet::setCurrentCell(int layer, int frame)
     bool const sameColumn = m_column >= 0 && m_column < m_columns.size() && m_columns[m_column].layer == layer;
     if (layer == m_layer && frame == m_frame && (sameColumn || m_column < 0))
         return;
+    m_deferredPlaybackCell.reset();
     endNote(true);
     m_layer = layer;
     m_frame = frame;
@@ -164,6 +165,16 @@ void Xsheet::setCurrentCell(int layer, int frame)
     keepInView();
     viewport()->update();
     emit statusChanged();
+}
+
+void Xsheet::followPlaybackCell(int layer, int frame)
+{
+    if (m_entry && m_editingExposure) {
+        // Keep the visible row, scroll and entry together while the scene still plays.
+        m_deferredPlaybackCell = PlaybackCell{layer, frame};
+        return;
+    }
+    setCurrentCell(layer, frame);
 }
 
 void Xsheet::keepInView()

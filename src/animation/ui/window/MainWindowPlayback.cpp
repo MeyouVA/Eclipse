@@ -14,6 +14,7 @@
 #include <QInputDialog>
 #include <QMessageBox>
 #include <QProgressDialog>
+#include <QScopedValueRollback>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QStatusBar>
@@ -177,7 +178,7 @@ void MainWindow::onActionTogglePlanningPlayback()
 // The views that stood still while playing show the frame the scene is on.
 void MainWindow::showFrameInStillViews()
 {
-    m_xsheet->setCurrentCell(layer(),frame());
+    m_xsheet->followPlaybackCell(layer(), frame());
     for (DepthView* const view : findChildren<DepthView*>())
         view->setCurrentCell(layer(), frame());
     for (PerspectiveView* const view : findChildren<PerspectiveView*>())
@@ -198,6 +199,8 @@ void MainWindow::stop()
         m_mini = false;
         m_loop = m_miniLoop;
         setPlayRange(m_miniStart, m_miniStop);
+        // Returning from a temporary review is passive for a live Xsheet entry.
+        QScopedValueRollback const restoring(m_playAdvancing, true);
         m_timeline->setCurrentFrame(std::min(m_miniFrame, m_document->scene().frameCount() - 1));
     }
 }

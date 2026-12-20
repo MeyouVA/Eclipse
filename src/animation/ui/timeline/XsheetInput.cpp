@@ -394,6 +394,7 @@ void Xsheet::beginTyping(QString const& start)
         || (function < 0 && !scene.layers[m_layer].holdsDrawings()))
         return;
     m_entry = new QLineEdit(viewport());
+    m_editingExposure = function < 0;
     m_entry->setObjectName(QStringLiteral("XsheetEntry"));
     m_entry->setFrame(false);
     if (start.isEmpty()) {
@@ -417,12 +418,17 @@ void Xsheet::endTyping(bool keep)
         return;
     QLineEdit* const entry = m_entry;
     m_entry = nullptr;
+    m_editingExposure = false;
+    auto const deferredPlaybackCell = m_deferredPlaybackCell;
+    m_deferredPlaybackCell.reset();
     QString const typed = entry->text();
     entry->removeEventFilter(this);
     entry->hide();
     entry->setObjectName(QString());     // on its way out: not the entry to look for any more
     entry->deleteLater();
     if (!keep) {
+        if (deferredPlaybackCell)
+            setCurrentCell(deferredPlaybackCell->layer, deferredPlaybackCell->frame);
         setFocus();
         return;
     }
