@@ -37,6 +37,39 @@ public:
     QSize sizeHint() const override { return {0, QWidget::sizeHint().height()}; }
 };
 
+class StageInkSwatch final : public QLabel {
+public:
+    explicit StageInkSwatch(QWidget* parent) : QLabel(parent) { setFixedSize(26, 16); }
+
+    void setColour(QColor const& colour)
+    {
+        if (m_colour == colour)
+            return;
+        m_colour = colour;
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        QRect const patch = rect().adjusted(1, 1, -1, -1);
+        painter.setClipRect(patch);
+        constexpr int tile = 7;
+        for (int y = 0; y < patch.height(); y += tile)
+            for (int x = 0; x < patch.width(); x += tile)
+                painter.fillRect(patch.x() + x, patch.y() + y, tile, tile,
+                    (x + y) / tile % 2 ? QColor(200, 200, 200) : QColor(Qt::white));
+        painter.fillRect(patch, m_colour);
+        painter.setClipping(false);
+        painter.setPen(palette().mid().color());
+        painter.drawRect(rect().adjusted(0, 0, -1, -1));
+    }
+
+private:
+    QColor m_colour = Qt::black;
+};
+
 void dismissLabelHelp(QWidget const& label)
 {
     if (!label.toolTip().isEmpty() && label.toolTip() == QToolTip::text())
@@ -556,6 +589,53 @@ QWidget* BoardStage::createToolProperties(QWidget* parent)
     width->setValue(m_canvas->brushWidth());
     form->addRow(tr("Stroke width"), width);
     connect(width, &QDoubleSpinBox::valueChanged, m_canvas, [this](double value) { m_canvas->setBrushWidth(value); });
+
+    // Span the form: the passive readout must not change the width field or the Inspector minimum.
+    auto* inkRow = new QWidget(panel);
+    inkRow->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    auto* inkLayout = new QHBoxLayout(inkRow);
+    inkLayout->setContentsMargins(0, 0, 0, 0);
+    auto* inkLabel = new ElidedLabel(inkRow);
+    inkLabel->setTextFormat(Qt::PlainText);
+    inkLabel->setWidthMode(ElidedLabel::WidthMode::Readout);
+    inkLabel->setFullText(tr("Stroke ink"));
+    auto* swatch = new StageInkSwatch(inkRow);
+    swatch->setObjectName(QStringLiteral("BoardStrokeInkSwatch"));
+    swatch->setAccessibleName(tr("Stroke ink"));
+    auto* opacity = new QLabel(inkRow);
+    opacity->setObjectName(QStringLiteral("BoardStrokeInkOpacity"));
+    opacity->setTextFormat(Qt::PlainText);
+    inkLayout->addWidget(inkLabel);
+    inkLayout->addWidget(swatch);
+    inkLayout->addWidget(opacity);
+    inkLayout->addStretch(1);
+    form->addRow(inkRow);
+
+    auto const updateInk = [this, inkRow, swatch, opacity] {
+        bool const shown = m_canvas->tool() == Canvas::Pencil || m_canvas->tool() == Canvas::Brush;
+        if (!shown) {
+            dismissLabelHelp(*swatch);
+            dismissLabelHelp(*opacity);
+        } else {
+            QColor const colour = m_canvas->strokeInkColour();
+            int const alpha = colour.alpha();
+            QString const percent = tr("%1%").arg(QLocale().toString(100.0 * alpha / 255.0, 'f', alpha == 0 || alpha == 255 ? 0 : 1));
+            QString const help = tr("Stroke ink: %1. Alpha %2/255 (%3 opacity).")
+                .arg(colour.name(QColor::HexRgb).toUpper(), QString::number(alpha), percent);
+            swatch->setColour(colour);
+            opacity->setText(percent);
+            for (QLabel* const part : {static_cast<QLabel*>(swatch), opacity})
+                if (part->toolTip() != help) {
+                    dismissLabelHelp(*part);
+                    part->setToolTip(help);
+                    part->setAccessibleDescription(help);
+                }
+        }
+        inkRow->setVisible(shown);
+    };
+    connect(m_canvas, &Canvas::toolChanged, panel, updateInk);
+    connect(m_canvas, &BoardCameraCanvas::strokeInkColourChanged, panel, updateInk);
+    updateInk();
     return panel;
 }
 

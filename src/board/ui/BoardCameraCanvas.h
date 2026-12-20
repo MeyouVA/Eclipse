@@ -20,10 +20,18 @@ public:
     void setCameraGuide(bool on);
     void setCameraFrame(QSize size, BoardCameraPose const& pose, bool hasKeys, int frame);
     bool cameraTool() const { return m_cameraTool; }
-    void setStrokeInkColour(QColor const& colour) { m_strokeInkColour = colour; }
+    QColor strokeInkColour() const { return m_strokeInkColour; }
+    void setStrokeInkColour(QColor const& colour)
+    {
+        if (m_strokeInkColour == colour)
+            return;
+        m_strokeInkColour = colour;
+        emit strokeInkColourChanged();
+    }
 
 signals:
     void cameraEdited(BoardCameraPose const& pose);
+    void strokeInkColourChanged();
 
 protected:
     QColor unlinkedStrokeColour() const override { return m_strokeInkColour; }
