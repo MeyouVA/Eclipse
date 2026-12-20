@@ -98,6 +98,12 @@ public:
         });
     }
 
+    void watchTimelineOptions(QToolButton& button)
+    {
+        m_timelineOptions = &button;
+        button.installEventFilter(this);
+    }
+
     void watchTitle(QDockWidget& dock, BoardDockTitle& title)
     {
         auto* const menu = title.menu();
@@ -120,6 +126,16 @@ public:
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override
     {
+        if (event->type() == QEvent::ShortcutOverride && m_timelineOptions && watched == m_timelineOptions.data()
+            && m_timelineOptions->hasFocus() && m_timelineOptions->isEnabled() && !m_timelineOptions->visibleRegion().isEmpty()
+            && !QApplication::activePopupWidget() && !QApplication::activeModalWidget()) {
+            auto const* key = static_cast<QKeyEvent const*>(event);
+            if (key->key() == Qt::Key_Space && key->modifiers() == Qt::NoModifier) {
+                // Let Space open the focused timeline options before a project shortcut can use it.
+                event->accept();
+                return true;
+            }
+        }
         if (watched == m_window) {
             if (event->type() == QEvent::ChildAdded || event->type() == QEvent::Show)
                 watchBarsSoon();
@@ -423,6 +439,7 @@ private:
 
     QMainWindow* const m_window;
     QList<QPointer<QDockWidget>> m_docks;
+    QPointer<QToolButton> m_timelineOptions;
     bool m_pending = false;
 };
 }
@@ -522,6 +539,8 @@ void BoardWindow::buildViewMenus()
     }));
     auto* const tabs = new BoardDockTabContext(this, {m_thumbnailDock, m_layerDock, m_objectsDock, m_captionDock, m_timelineDock});
     tabs->watchTimelinePanFocus(*m_timelineDock, *m_timeline->horizontalScrollBar());
+    if (auto* const title = qobject_cast<BoardDockTitle*>(m_timelineDock->titleBarWidget()))
+        tabs->watchTimelineOptions(*title->menuButton());
     for (auto const& entry : viewDocks) {
         QDockWidget* dock = dockFor(QLatin1String(entry.view));
         if (auto* title = qobject_cast<BoardDockTitle*>(dock->titleBarWidget()))
