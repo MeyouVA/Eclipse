@@ -2,6 +2,7 @@
 #include "actions/manager/ActionManager.h"
 #include "launcher/BoardFormatPicker.h"
 
+#include <QApplication>
 #include <QButtonGroup>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -13,9 +14,13 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QRadioButton>
+#include <QScreen>
+#include <QScrollArea>
 #include <QSpinBox>
+#include <QStyle>
 #include <QTabWidget>
 #include <QVBoxLayout>
+#include <QWindow>
 
 namespace {
 QRadioButton* choice(QWidget* parent, QButtonGroup* group, char const* id, QString const& text, int value)
@@ -24,6 +29,43 @@ QRadioButton* choice(QWidget* parent, QButtonGroup* group, char const* id, QStri
     button->setObjectName(QLatin1String(id));
     group->addButton(button, value);
     return button;
+}
+
+void fitResolutionTab(QDialog& dialog, QTabWidget& tabs, QWidget* page, QScreen const* display)
+{
+    if (!display)
+        return;
+    dialog.ensurePolished();
+    QSize const preferred = dialog.sizeHint();
+    dialog.winId();
+    auto const* const handle = dialog.windowHandle();
+    QSize const room = display->availableGeometry().marginsRemoved(handle ? handle->frameMargins() : QMargins()).size();
+    if (room.isEmpty() || preferred == preferred.boundedTo(room))
+        return;
+
+    int const index = tabs.indexOf(page);
+    QString const title = tabs.tabText(index);
+    tabs.removeTab(index);
+    auto* const scroll = new QScrollArea(&tabs);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setWidgetResizable(true);
+    scroll->setFocusPolicy(Qt::NoFocus);
+    scroll->setWidget(page);
+    tabs.insertTab(index, scroll, title);
+    tabs.updateGeometry();
+    dialog.layout()->activate();
+
+    // Qt can enter the scroll area with its new focus completely out of view.
+    QWidget* const viewport = scroll->viewport();
+    QObject::connect(qApp, &QApplication::focusChanged, scroll, [scroll, viewport, &dialog](QWidget* previous, QWidget* current) {
+        if (current && current->window() == &dialog && scroll->isVisible() && viewport->isAncestorOf(current)
+            && (!previous || !viewport->isAncestorOf(previous))
+            && !viewport->rect().intersects(QRect(current->mapTo(viewport, QPoint()), current->size())))
+            scroll->ensureWidgetVisible(current);
+    });
+
+    int const rail = dialog.style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, &dialog);
+    dialog.resize((preferred + QSize(preferred.height() > room.height() ? rail : 0, 0)).boundedTo(room));
 }
 }
 
@@ -158,6 +200,7 @@ void BoardWindow::editProjectSettings()
         }
         dialog.accept();
     });
+    fitResolutionTab(dialog, *tabs, formatTab, screen());
     if (dialog.exec() != QDialog::Accepted)
         return;
     BoardFormat const next = format();
