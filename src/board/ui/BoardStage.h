@@ -29,6 +29,7 @@ public:
     bool commitTextForPanel(int shot, int panel);
     int textLayerForPanel(int shot, int panel) const;
     void chooseLayer(int layer);
+    int activeLayer() const { return m_layer; }
     void chooseTool(QString const& tool);
     void fit();
     void zoom(bool in);

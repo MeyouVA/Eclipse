@@ -232,6 +232,27 @@ void BoardWindow::buildWorkspace()
     m_layerDock->raise();
     connect(m_objects, &ObjectsPanel::message, this, [this](QString const& text) { statusBar()->showMessage(text, 4000); });
     connect(m_layers, &BoardLayers::layerSelected, this, [this](int layer) {
+        int const previous = m_stage->activeLayer();
+        auto* const canvas = m_stage->canvas();
+        if (layer != previous && canvas->textEntryActive()) {
+            // Settle against the old Stage layer before changing the owner used by the artwork callback.
+            auto const [shot, panel] = m_selected;
+            auto const* target = m_document.panel(shot, panel);
+            QPointer<QWidget> const focus = QApplication::focusWidget();
+            bool const playing = m_playback->playing();
+            bool const composing = canvas->textEntryComposing();
+            if (!target || layer < 0 || layer >= target->layers.size() || playing || composing
+                || !m_stage->commitTextForPanel(shot, panel)) {
+                m_layers->restoreLayerSelection(previous);
+                QString const hint = playing ? tr("Stop playback, then use Go to Stage to finish or cancel the text.")
+                    : composing ? tr("Use Go to Stage to finish composing the text before changing layers.")
+                    : tr("Stage text was kept. Use Go to Stage to copy or cancel it before changing layers.");
+                statusBar()->showMessage(hint, 4000);
+                return;
+            }
+            if (focus && m_layers->isAncestorOf(focus) && focus->isVisible() && focus->isEnabled())
+                focus->setFocus(Qt::OtherFocusReason);
+        }
         m_stage->chooseLayer(layer);
         m_library->setPanel(m_selected.first, m_selected.second, layer);
     });
@@ -248,7 +269,7 @@ void BoardWindow::refreshWorkspace()
         return;
     if (m_stage->writingArtwork()) {
         m_thumbnails->refreshPanel(m_selected.first, m_selected.second);
-        m_layers->refreshSelectedPreview();
+        m_layers->refreshLayerPreview(m_stage->activeLayer());
         return;
     }
     int const previousStart = m_timeline->panelStart(m_selected.first, m_selected.second);

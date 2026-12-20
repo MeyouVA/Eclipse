@@ -15,6 +15,7 @@
 #include <QStyledItemDelegate>
 #include <QToolBar>
 #include <QToolButton>
+#include <QTimer>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -137,8 +138,8 @@ BoardLayers::BoardLayers(BoardDocument* document, QWidget* parent)
         updateActions();
         emit layerSelected(row());
     });
-    connect(m_list, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem*, int column) {
-        if (column == 0)
+    connect(m_list, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item, int column) {
+        if (column == 0 && item == m_list->currentItem())
             editLayer(QStringLiteral("rename"));
     });
     connect(m_list, &QTreeWidget::itemChanged, this, [this](QTreeWidgetItem* item, int column) {
@@ -176,7 +177,22 @@ int BoardLayers::showPanel(int shot, int panel, bool keepLayer)
     return row();
 }
 
-void BoardLayers::refreshSelectedPreview() { updatePreview(row()); }
+void BoardLayers::restoreLayerSelection(int layer)
+{
+    QPersistentModelIndex const rejected = m_list->currentIndex();
+    QSignalBlocker const block(m_list);
+    m_list->setCurrentItem(m_list->topLevelItem(layer), m_list->currentColumn());
+    updateActions();
+    QPersistentModelIndex const restored = m_list->currentIndex();
+    // A native mouse press can finish selecting its row after currentItemChanged returns.
+    QTimer::singleShot(0, m_list, [list = m_list, rejected, restored] {
+        auto* const selection = list->selectionModel();
+        if (restored.isValid() && list->currentIndex() == restored && selection->isSelected(rejected))
+            selection->select(restored, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+    });
+}
+
+void BoardLayers::refreshLayerPreview(int layer) { updatePreview(layer); }
 
 void BoardLayers::populateMenu(QMenu* menu)
 {

@@ -14,7 +14,8 @@ class BoardLayers : public QWidget {
 public:
     explicit BoardLayers(BoardDocument* document, QWidget* parent = nullptr);
     int showPanel(int shot, int panel, bool keepLayer = false);
-    void refreshSelectedPreview();
+    void restoreLayerSelection(int layer);
+    void refreshLayerPreview(int layer);
     void populateMenu(QMenu* menu);
 
 signals:
