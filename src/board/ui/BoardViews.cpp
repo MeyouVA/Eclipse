@@ -70,6 +70,34 @@ public:
         watchBarsSoon();
     }
 
+    void watchTimelinePanFocus(QDockWidget& dock, QScrollBar& rail)
+    {
+        connect(&dock, &QDockWidget::visibilityChanged, this, [this, source = &dock, pan = QPointer<QScrollBar>(&rail)](bool exposed) {
+            if (exposed || !pan || !pan->hasFocus())
+                return;
+            auto const from = placement(*source);
+            // A pointer tab switch can park the old focused widget instead of changing focus.
+            QTimer::singleShot(0, this, [this, from, pan] {
+                if (!pan || !pan->hasFocus() || !pan->visibleRegion().isEmpty())
+                    return;
+                if (QApplication::activeWindow() == m_window && !QApplication::activePopupWidget()
+                    && !QApplication::activeModalWidget() && !from.floating && samePlacement(from)) {
+                    for (auto* tabs : m_window->findChildren<QTabBar*>(QString(), Qt::FindDirectChildrenOnly)) {
+                        if (!tabs->isEnabled() || tabs->visibleRegion().isEmpty())
+                            continue;
+                        auto const group = liveGroup(*tabs);
+                        auto const* front = group.value(tabs->currentIndex());
+                        if (group.contains(from.dock) && front && front != from.dock && isFront(*front)) {
+                            tabs->setFocus(Qt::TabFocusReason);
+                            return;
+                        }
+                    }
+                }
+                pan->clearFocus();
+            });
+        });
+    }
+
     void watchTitle(QDockWidget& dock, BoardDockTitle& title)
     {
         auto* const menu = title.menu();
@@ -493,6 +521,7 @@ void BoardWindow::buildViewMenus()
         addActions(menu, {nullptr, "BoardPanelDuration", "BoardSoundImport"});
     }));
     auto* const tabs = new BoardDockTabContext(this, {m_thumbnailDock, m_layerDock, m_objectsDock, m_captionDock, m_timelineDock});
+    tabs->watchTimelinePanFocus(*m_timelineDock, *m_timeline->horizontalScrollBar());
     for (auto const& entry : viewDocks) {
         QDockWidget* dock = dockFor(QLatin1String(entry.view));
         if (auto* title = qobject_cast<BoardDockTitle*>(dock->titleBarWidget()))

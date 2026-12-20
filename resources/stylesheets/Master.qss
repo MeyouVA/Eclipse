@@ -404,6 +404,9 @@ QScrollBar::handle:vertical {
 QScrollBar::handle:hover {
     background-color: $[hover];
 }
+QScrollBar#BoardTimelinePanRail::handle:horizontal:focus {
+    background-color: $[accent];
+}
 QScrollBar::add-line, QScrollBar::sub-line {
     width: 0;
     height: 0;

@@ -3,6 +3,7 @@
 #include "board/model/BoardProject.h"
 
 #include <QCursor>
+#include <QDockWidget>
 #include <QGuiApplication>
 #include <QHelpEvent>
 #include <QKeyEvent>
@@ -36,8 +37,26 @@ BoardTimeline::BoardTimeline(QWidget* parent) : QAbstractScrollArea(parent)
     setMinimumHeight(125);
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
     setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    connect(horizontalScrollBar(), &QScrollBar::sliderPressed, this, &BoardTimeline::clearPixelWheel);
-    connect(horizontalScrollBar(), &QScrollBar::valueChanged, this, [this] {
+    auto* const rail = horizontalScrollBar();
+    rail->setObjectName(QStringLiteral("BoardTimelinePanRail"));
+    rail->setAccessibleName(tr("Timeline horizontal scroll"));
+    QString const help = tr("Browse the timeline without moving the playhead.");
+    rail->setToolTip(help);
+    rail->setAccessibleDescription(help);
+    rail->installEventFilter(this);
+    setTabOrder(this, rail);
+    auto const updateRailFocus = [rail](bool exposed) {
+        rail->setFocusPolicy(exposed && rail->minimum() < rail->maximum() ? Qt::TabFocus : Qt::NoFocus);
+    };
+    connect(rail, &QScrollBar::rangeChanged, this, [this, updateRailFocus] {
+        updateRailFocus(!viewport()->visibleRegion().isEmpty());
+    });
+    // Qt can keep an inactive dock visible but parked outside its native tab group's viewport.
+    if (auto* const dock = qobject_cast<QDockWidget*>(parent))
+        connect(dock, &QDockWidget::visibilityChanged, this, updateRailFocus);
+    updateRailFocus(!viewport()->visibleRegion().isEmpty());
+    connect(rail, &QScrollBar::sliderPressed, this, &BoardTimeline::clearPixelWheel);
+    connect(rail, &QScrollBar::valueChanged, this, [this] {
         m_pixelWheelRemainder = 0.0;
         hideTrackToolTip();
         updateResizeCursor(m_resizeHover);
@@ -344,6 +363,36 @@ bool BoardTimeline::event(QEvent* event)
     if (type == QEvent::Hide || type == QEvent::ParentAboutToChange || type == QEvent::WindowDeactivate)
         hideResizePreview();
     return QAbstractScrollArea::event(event);
+}
+
+bool BoardTimeline::eventFilter(QObject* watched, QEvent* event)
+{
+    auto* const rail = horizontalScrollBar();
+    auto const type = event->type();
+    if (watched == rail && rail->hasFocus() && rail->isEnabled() && !rail->visibleRegion().isEmpty()
+        && (type == QEvent::ShortcutOverride || type == QEvent::KeyPress)) {
+        auto* const key = static_cast<QKeyEvent*>(event);
+        if ((key->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier) {
+            int const code = key->key();
+            bool const lateral = code == Qt::Key_Left || code == Qt::Key_Right;
+            bool const scroll = lateral || code == Qt::Key_Up || code == Qt::Key_Down
+                || code == Qt::Key_PageUp || code == Qt::Key_PageDown || code == Qt::Key_Home || code == Qt::Key_End;
+            if (scroll && type == QEvent::ShortcutOverride) {
+                // These keys scroll the focused rail rather than moving the project playhead.
+                key->accept();
+                return true;
+            }
+            if (lateral && type == QEvent::KeyPress) {
+                // Qt's inverted controls are useful for wheel input, but invert the horizontal arrow keys too.
+                bool const increasesToRight = (rail->layoutDirection() == Qt::LeftToRight) != rail->invertedAppearance();
+                rail->triggerAction((code == Qt::Key_Right) == increasesToRight
+                        ? QAbstractSlider::SliderSingleStepAdd : QAbstractSlider::SliderSingleStepSub);
+                key->accept();
+                return true;
+            }
+        }
+    }
+    return QAbstractScrollArea::eventFilter(watched, event);
 }
 
 bool BoardTimeline::viewportEvent(QEvent* event)
