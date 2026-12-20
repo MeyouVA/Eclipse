@@ -5,6 +5,7 @@
 
 #include "model/document/CommandsPrivate.h"
 #include "model/document/CommandsCellsShared.h"
+#include "model/document/ExposureEntry.h"
 
 using namespace commands_cells_shared;
 
@@ -48,19 +49,16 @@ bool Document::exposeDrawing(int layer, int frame, QString const& label)
         return false;
     Layer const& l = m_scene.layers[layer];
     QString const clean = label.trimmed();
-    if (clean.isEmpty()) {
-        if (l.cells[frame] == Layer::kNoDrawing)
-            return false;
+    int const target = exposure_entry::drawingTarget(l, clean);
+    if (l.cells[frame] == target)
+        return false;
+    if (target == Layer::kNoDrawing) {
         clearCell(layer, frame);
         return true;
     }
-    for (int i = 0; i < l.drawings.size(); ++i) {
-        if (l.drawingLabel(i) != clean)
-            continue;
-        if (l.cells[frame] == i)
-            return false;
+    if (target < l.drawings.size()) {
         apply(tr("Type Exposure"), [&](Scene& s) {
-            s.layers[layer].cells[frame] = i;
+            s.layers[layer].cells[frame] = target;
             s.layers[layer].compact();
         });
         return true;

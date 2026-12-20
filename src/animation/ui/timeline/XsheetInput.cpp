@@ -12,6 +12,7 @@
 
 #include "canvas/Canvas.h"
 #include "model/document/Commands.h"
+#include "model/document/ExposureEntry.h"
 #include "animation/ui/timeline/Timeline.h"
 
 void Xsheet::pick(QPoint pos)
@@ -324,6 +325,14 @@ void Xsheet::keyPressEvent(QKeyEvent* event)
     switch (event->key()) {
     case Qt::Key_Return:
     case Qt::Key_Enter:
+        // The line edit has already tried to submit this key. Do not reopen it and lose a refused value.
+        if (m_entry && m_editingExposure && m_entry->hasFocus() && functionOfColumn(m_column) < 0
+            && (event->modifiers() == Qt::NoModifier || event->modifiers() == Qt::KeypadModifier)
+            && typedExposureWouldChangeTextOwner(m_entry->text())) {
+            event->accept();
+            return;
+        }
+        [[fallthrough]];
     case Qt::Key_F2:
         if (m_layer >= 0 && m_layer < scene.layers.size() && scene.layers[m_layer].kind == Layer::Annotation && functionOfColumn(m_column) < 0)
             beginNote();
@@ -412,10 +421,42 @@ void Xsheet::beginTyping(QString const& start)
     m_entry->setFocus();
 }
 
+bool Xsheet::typedExposureWouldChangeTextOwner(QString const& text) const
+{
+    if (!m_exposureTextFrames)
+        return false;
+    Scene const& scene = m_document->scene();
+    if (m_layer < 0 || m_layer >= scene.layers.size() || m_frame < 0 || m_frame >= scene.frameCount())
+        return false;
+    Layer const& track = scene.layers[m_layer];
+    if (!track.holdsDrawings())
+        return false;
+    QVector<int> const owners = m_exposureTextFrames(m_layer);
+    if (owners.isEmpty())
+        return false;
+
+    int firstAffected = m_frame;
+    int lastAffected = scene.frameCount() - 1;    // Insert shifts the remaining exposures.
+    if (!m_insert) {
+        lastAffected = m_frame + std::min(m_defaultHold, scene.frameCount() - m_frame) - 1;
+        int const target = exposure_entry::drawingTarget(track, text.trimmed());
+        // Until the first actual overwrite, even a held entry with the same drawing does nothing.
+        while (firstAffected <= lastAffected && track.drawingAt(firstAffected) == target)
+            ++firstAffected;
+    }
+    return std::any_of(owners.cbegin(), owners.cend(), [=](int frame) {
+        return frame >= firstAffected && frame <= lastAffected;
+    });
+}
+
 void Xsheet::endTyping(bool keep)
 {
     if (!m_entry)
         return;
+    if (keep && m_editingExposure && functionOfColumn(m_column) < 0 && typedExposureWouldChangeTextOwner(m_entry->text())) {
+        emit message(tr("The Xsheet exposure was not changed. Finish or cancel the active text in Camera or Drawing, then try again."));
+        return;
+    }
     QLineEdit* const entry = m_entry;
     m_entry = nullptr;
     m_editingExposure = false;

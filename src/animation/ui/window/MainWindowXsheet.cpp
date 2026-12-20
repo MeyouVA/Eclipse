@@ -66,6 +66,16 @@ private:
 void MainWindow::createXsheetView()
 {
     m_xsheet = new Xsheet(m_document, this);
+    m_xsheet->setExposureTextFrames([this](int layer) {
+        QVector<int> frames;
+        auto const appendOwner = [&](Canvas const* canvas) {
+            if (canvas && canvas->document() == m_document && canvas->textEntryActive() && canvas->currentLayer() == layer)
+                frames.append(canvas->currentFrame());
+        };
+        appendOwner(m_canvas);
+        appendOwner(drawingWindowView());
+        return frames;
+    });
     QWidget* const panel = new QWidget(this);
     QVBoxLayout* const layout = new QVBoxLayout(panel);
     layout->setContentsMargins(0, 0, 0, 0);

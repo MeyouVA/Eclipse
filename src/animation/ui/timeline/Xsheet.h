@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <functional>
 #include <optional>
+#include <utility>
 
 class Document;
 class QLineEdit;
@@ -174,6 +175,8 @@ public:
     int rowHeaderWidth() const { return kRowHeaderWidth; }
     void beginTyping(QString const& start = QString());
     void endTyping(bool keep);
+    // Current draft-owner frames within a layer of the sheet's document.
+    void setExposureTextFrames(std::function<QVector<int>(int)> frames) { m_exposureTextFrames = std::move(frames); }
     // What a frame is called in the frame column: its number, or feet and frames (16 frames to a foot).
     QString frameLabel(int frame) const;
 
@@ -225,6 +228,7 @@ private:
     void paintTempo(QPainter& p, int firstRow, int lastRow);
     QColor columnColour(Layer const& layer, int function) const;
     QString functionText(int layer, int function, int frame) const;
+    bool typedExposureWouldChangeTextOwner(QString const& text) const;
     // Typing into a function column: a keyframe of that value here.
     void setFunctionValue(int layer, int function, int frame, double value);
     // Gestural drag.
@@ -266,6 +270,7 @@ private:
     int m_contentWidth = 0;
     QLineEdit* m_entry = nullptr;
     bool m_editingExposure = false;
+    std::function<QVector<int>(int)> m_exposureTextFrames;
     struct PlaybackCell { int layer, frame; };
     std::optional<PlaybackCell> m_deferredPlaybackCell;
     QPlainTextEdit* m_note = nullptr;
