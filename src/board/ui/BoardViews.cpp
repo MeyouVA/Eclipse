@@ -659,7 +659,7 @@ void BoardWindow::revealView(QString const& view, bool focus)
                 m_cameraPreview = false;
                 m_actions->setChecked(QStringLiteral("BoardCameraPreview"), false);
             }
-            m_stage->focusCanvas(stopped);
+            m_stage->focusView(stopped);
         }
     } else if (view == QLatin1String("layers")) {
         reveal(m_layerDock, m_layers);

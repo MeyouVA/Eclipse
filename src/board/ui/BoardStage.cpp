@@ -465,16 +465,21 @@ void BoardStage::applyView(BoardView const& view)
     emit viewChanged();
 }
 
-void BoardStage::focusCanvas(bool resumeText)
+void BoardStage::focusView(bool editing)
 {
+    if (!editing) {
+        // Showing Stage during playback must not uncover the editor between ticks.
+        if (m_stack->currentWidget() == m_preview)
+            m_preview->setFocus(Qt::OtherFocusReason);
+        return;
+    }
+
     hidePreview();
-    if (resumeText) {
-        auto* const editor = m_canvas->textEntryEditor();
-        if (editor && editor->isVisible() && editor->isEnabled()
-            && textLayerForPanel(m_panel.first, m_panel.second) >= 0) {
-            editor->setFocus(Qt::OtherFocusReason);
-            return;
-        }
+    auto* const editor = m_canvas->textEntryEditor();
+    if (editor && editor->isVisible() && editor->isEnabled()
+        && textLayerForPanel(m_panel.first, m_panel.second) >= 0) {
+        editor->setFocus(Qt::OtherFocusReason);
+        return;
     }
     m_canvas->setFocus(Qt::OtherFocusReason);
 }
