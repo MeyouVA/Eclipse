@@ -961,6 +961,7 @@ protected:
     void wheelEvent(QWheelEvent*) override;
     void keyPressEvent(QKeyEvent*) override;
     void keyReleaseEvent(QKeyEvent*) override;
+    virtual QColor unlinkedStrokeColour() const { return Qt::black; }
 
 private:
     void pasteWithPlacement(bool inPlace);

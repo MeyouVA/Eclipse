@@ -364,7 +364,7 @@ void Canvas::penDownTool(QPointF widgetPos, float pressure, bool panning, Qt::Ke
         m_drag = DragDraw;
         m_stroke = Stroke();
         m_stroke.swatch = m_swatch;
-        m_stroke.color = scene.resolve(m_swatch, Qt::black);
+        m_stroke.color = scene.resolve(m_swatch, unlinkedStrokeColour());
         m_stroke.width = m_tool == StrokeTool ? 0.0f : float(tipWidth());
         m_stroke.join = m_join;
         m_stroke.capStart = m_capStart;

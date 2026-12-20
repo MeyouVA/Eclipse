@@ -20,11 +20,13 @@ public:
     void setCameraGuide(bool on);
     void setCameraFrame(QSize size, BoardCameraPose const& pose, bool hasKeys, int frame);
     bool cameraTool() const { return m_cameraTool; }
+    void setStrokeInkColour(QColor const& colour) { m_strokeInkColour = colour; }
 
 signals:
     void cameraEdited(BoardCameraPose const& pose);
 
 protected:
+    QColor unlinkedStrokeColour() const override { return m_strokeInkColour; }
     bool eventFilter(QObject* object, QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
@@ -41,6 +43,7 @@ private:
     QPointF rotationHandle(QPolygonF const& frame) const;
     void cancelDrag();
     QPointer<QAction> m_projectSaveAction;
+    QColor m_strokeInkColour = Qt::black;
     BoardCameraPose m_pose;
     BoardCameraPose m_startPose;
     QSize m_frameSize;

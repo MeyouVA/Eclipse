@@ -147,6 +147,16 @@ BoardStage::BoardStage(BoardDocument* document, QWidget* parent)
     connect(m_canvas, &Canvas::textEntryOpened, this, [this] {
         m_textSource = TextSource{m_panel, m_layer, m_scratchScene};
     });
+    connect(m_canvas, &Canvas::colourPicked, m_canvas, [canvas = m_canvas](int, QColor const& colour) {
+        if (colour.isValid()) {
+            // The Stage has no project palette: keep the sampled colour itself, not its swatch number.
+            canvas->setSwatch(Scene::kNoSwatch);
+            canvas->setStrokeInkColour(colour);
+        }
+    });
+    connect(m_board, &BoardDocument::projectAboutToReset, m_canvas, [canvas = m_canvas] {
+        canvas->setStrokeInkColour(Qt::black);
+    });
     connect(m_canvas, &Canvas::message, this, &BoardStage::message);
     connect(m_canvas, &Canvas::zoomChanged, this, &BoardStage::updateViewLabels);
     connect(m_canvas, &BoardCameraCanvas::cameraEdited, this, [this](BoardCameraPose const& pose) {
