@@ -18,6 +18,7 @@
 #include <QVBoxLayout>
 
 #include "actions/manager/ActionManager.h"
+#include "actions/dialogs/ShortcutDialogPlacement.h"
 #include "actions/dialogs/ShortcutsDialog.h"
 #include "audio/sound/Sound.h"
 #include "model/document/Commands.h"
@@ -263,7 +264,7 @@ void MainWindow::stepUndo(bool redo)
 void MainWindow::onActionEditShortcuts()
 {
     ShortcutsDialog dialog(m_actions, this);
-    dialog.exec();
+    ShortcutDialogPlacement::exec(dialog);
 }
 
 void MainWindow::stepColour(int direction)

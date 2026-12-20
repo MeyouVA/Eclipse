@@ -1,5 +1,6 @@
 #include "board/ui/BoardWindow.h"
 #include "board/ui/BoardCaptions.h"
+#include "actions/dialogs/ShortcutDialogPlacement.h"
 #include "actions/dialogs/ShortcutsDialog.h"
 #include "actions/manager/ActionManager.h"
 #include "actions/theme/AppSettings.h"
@@ -76,5 +77,5 @@ void BoardWindow::editShortcuts()
 {
     ShortcutsDialog dialog(m_actions, this);
     dialog.setObjectName(QStringLiteral("BoardShortcutsDialog"));
-    dialog.exec();
+    ShortcutDialogPlacement::exec(dialog);
 }
