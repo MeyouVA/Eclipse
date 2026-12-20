@@ -565,7 +565,8 @@ void BoardStage::updateViewLabels()
 
     m_title->setText(m_board->path().isEmpty() ? tr("No project open") : tr("Stage View"));
     updateViewHelp({});
-    m_zoomLabel->setText(tr("%1%").arg(qRound(m_canvas->zoomPercent())));
+    double const zoom = m_canvas->zoomPercent();
+    m_zoomLabel->setText(tr("%1%").arg(zoom < 2.0 ? QLocale().toString(zoom, 'f', 1) : QString::number(qRound(zoom))));
     m_zoomLabel->setAccessibleName({});
     QStringList parts;
     double const turn = m_canvas->viewRotation();

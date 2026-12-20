@@ -381,7 +381,7 @@ void Canvas::fitToWindow()
     Scene const& scene = m_document->scene();
     double const zx = (width() - 2 * m_fitMargin) / scene.width;
     double const zy = (height() - 2 * m_fitMargin) / scene.height;
-    m_zoom = std::max(0.02, std::min(zx, zy));
+    m_zoom = std::max(m_fitZoomFloor, std::min(zx, zy));
     emit zoomChanged();
     m_pan = QPointF();
     m_viewRotation = 0.0;

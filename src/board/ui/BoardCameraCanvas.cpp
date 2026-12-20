@@ -84,6 +84,13 @@ void BoardCameraCanvas::setCameraGuide(bool on)
 void BoardCameraCanvas::setCameraFrame(QSize size, BoardCameraPose const& pose, bool hasKeys, int frame)
 {
     cancelDrag();
+    if (size != m_frameSize) {
+        // Only large formats that cannot fit at the usual limit in a compact Stage need a lower view floor.
+        constexpr double usualFloor = 0.02;
+        bool const needsSmallFit = size.width() * usualFloor > minimumWidth() - 2 * m_fitMargin
+            || size.height() * usualFloor > minimumHeight() - 2 * m_fitMargin;
+        setFrameZoomFloor(needsSmallFit ? 0.001 : usualFloor);
+    }
     m_frameSize = size;
     m_pose = pose;
     m_hasKeys = hasKeys;

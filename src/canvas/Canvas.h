@@ -947,6 +947,7 @@ signals:
 
 protected:
     void setFramePresentation(double fitMargin, QColor const& edge, bool drawingLabel);
+    void setFrameZoomFloor(double zoom) { m_fitZoomFloor = m_zoomMin = zoom; }
     void paintEvent(QPaintEvent*) override;
     void resizeEvent(QResizeEvent*) override;
     void mousePressEvent(QMouseEvent*) override;

@@ -437,6 +437,7 @@ public:
 
 protected:
     double m_fitMargin = 24.0;
+    double m_fitZoomFloor = 0.02;
     QColor m_frameEdge{70, 70, 70};
     bool m_drawingLabel = true;
     // A setting changed that shows: the view painted again.
