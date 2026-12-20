@@ -301,12 +301,14 @@ void Canvas::penDownTool(QPointF widgetPos, float pressure, bool panning, Qt::Ke
         emit pointPicked(pointThickness());
     } else if (m_tool == Text) {
         endText(true);
-        // On words written before: they are taken up again, in the font they have.
+        // Take up visible, unlocked words in the font they already have.
         int words = -1;
         if (Drawing const* const d = currentDrawing())
-            for (int i = int(d->fills.size()) - 1; i >= 0 && words < 0; --i)
-                if (!d->fills[i].text.isEmpty() && d->fills[i].bounds().contains(p))
+            for (int i = int(d->fills.size()) - 1; i >= 0 && words < 0; --i) {
+                Fill const& fill = d->fills[i];
+                if (!fill.hidden && !fill.locked && !fill.text.isEmpty() && fill.bounds().contains(p))
                     words = i;
+            }
         if (words >= 0) {
             Fill const& fill = currentDrawing()->fills[words];
             QFont font;
