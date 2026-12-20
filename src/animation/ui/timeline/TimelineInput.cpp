@@ -626,7 +626,7 @@ void Timeline::deleteSelection()
 void Timeline::mouseMoveEvent(QMouseEvent* event)
 {
     if (m_exposureLayer >= 0) {
-        moveExposureDrag(event->pos());
+        moveExposureDrag(frameAt(std::max(event->pos().x(), headerWidth())));
         return;
     }
     if (m_dragParamLayer >= 0) {

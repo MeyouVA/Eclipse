@@ -29,24 +29,28 @@ bool Timeline::beginExposureDrag(QPoint pos)
     while (end < scene.frameCount() && layer.drawingAt(end) == drawing && !layer.isKey(end))
         ++end;
     clearRange();
+    QScrollBar* const rail = horizontalScrollBar();
+    int const viewed = rail->value();
     setCurrentCell(l, start);
+    // The initial selection settles the editor, but revealing the hold's start must not retarget the drag.
+    rail->setValue(viewed);
     m_exposureLayer = l;
     m_exposureStart = start;
     m_exposureEnd = end;
     m_exposureCells = layer.cells;
     m_exposureBefore = std::make_shared<Scene>(scene);
     m_exposureBegun = false;
-    moveExposureDrag(pos);
+    moveExposureDrag(f);
     return true;
 }
 
-void Timeline::moveExposureDrag(QPoint pos)
+void Timeline::moveExposureDrag(int frame)
 {
     Scene const& scene = m_document->scene();
     if (m_exposureLayer < 0 || m_exposureLayer >= scene.layers.size() || !m_exposureBefore)
         return;
     // The exposure runs from its start to the frame under the pointer (at least its first frame).
-    int const last = std::clamp(frameAt(std::max(pos.x(), headerWidth())), m_exposureStart, scene.frameCount() - 1);
+    int const last = std::clamp(frame, m_exposureStart, scene.frameCount() - 1);
     int const drawing = m_exposureCells.value(m_exposureStart, Layer::kNoDrawing);
     int const through = std::max(last + 1, m_exposureEnd);
     QVector<int> cells = m_exposureCells;

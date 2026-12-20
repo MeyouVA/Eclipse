@@ -276,7 +276,7 @@ private:
     bool pressSwitch(QPoint pos);
     // Alt-drag in a drawing layer's cells: the exposure under the pointer made longer or shorter to where it is let go.
     bool beginExposureDrag(QPoint pos);
-    void moveExposureDrag(QPoint pos);
+    void moveExposureDrag(int frame);
     void endExposureDrag();
     int m_exposureLayer = -1;       // the layer whose exposure is dragged
     int m_exposureStart = 0, m_exposureEnd = 0;   // the exposure, as it was (its last frame + 1)
