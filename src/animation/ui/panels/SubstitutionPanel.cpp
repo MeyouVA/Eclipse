@@ -69,8 +69,27 @@ SubstitutionPanel::SubstitutionPanel(Document* document, QWidget* parent) : QWid
     m_moveDown->setToolTip(tr("Move Drawing Down: the drawing chosen one place later in the layer's list."));
     auto move = [this](int direction) {
         int const drawing = drawingForReorder();
-        if (drawing >= 0)
-            m_document->moveDrawing(m_layer, drawing, direction);
+        if (drawing < 0)
+            return;
+
+        int const layer = m_layer, frame = m_frame;
+        auto const& layers = m_document->scene().layers;
+        if (layer < 0 || layer >= layers.size() || drawing >= layers[layer].drawings.size())
+            return;
+        int const owner = layers[layer].id;
+        auto const identity = layers[layer].drawings[drawing].editIdentity;
+        if (!m_document->moveDrawing(layer, drawing, direction) || m_layer != layer || m_frame != frame)
+            return;
+
+        // The change rebuilds the list around the on-frame exposure. Keep the
+        // exact drawing just moved selected for another deliberate order step.
+        auto const& current = m_document->scene().layers;
+        int const moved = drawing + direction;
+        if (layer >= current.size() || current[layer].id != owner || moved < 0
+            || moved >= current[layer].drawings.size() || current[layer].drawings[moved].editIdentity != identity)
+            return;
+        if (auto* const tile = m_list->item(moved + 1); tile && !tile->isHidden() && tile->data(Qt::UserRole).toInt() == moved)
+            m_list->setCurrentItem(tile);
     };
     connect(m_moveUp, &QToolButton::clicked, this, [move] { move(-1); });
     connect(m_moveDown, &QToolButton::clicked, this, [move] { move(+1); });
