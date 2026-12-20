@@ -6,8 +6,10 @@
 #include "canvas/Canvas.h"
 
 #include <QActionGroup>
+#include <QApplication>
 #include <QHBoxLayout>
 #include <QMenu>
+#include <QPlainTextEdit>
 #include <QSettings>
 #include <QSignalBlocker>
 #include <QToolButton>
@@ -112,6 +114,22 @@ void SnapControls::setButtonIconSize(QSize size)
 {
     for (QToolButton* b : {m_move, m_angle})
         b->setIconSize(size);
+}
+
+void SnapControls::keepCanvasTextFocusOnClick()
+{
+    // A view aid should not send the next typed character to a window shortcut.
+    // Explicit keyboard traversal and clicks outside the active editor stay native.
+    auto const syncPolicy = [this](QWidget*, QWidget* focused) {
+        if (!m_canvas)
+            return;
+        bool const editing = focused && focused == m_canvas->textEntryEditor()
+            && focused->isVisible() && focused->isEnabled();
+        for (QToolButton* button : {m_move, m_moveStep, m_angle, m_angleStep})
+            button->setFocusPolicy(editing ? Qt::TabFocus : Qt::StrongFocus);
+    };
+    connect(qApp, &QApplication::focusChanged, this, syncPolicy);
+    syncPolicy(nullptr, QApplication::focusWidget());
 }
 
 QToolButton* SnapControls::toggle(QString const& name, QString const& icon, QString const& tip)

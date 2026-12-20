@@ -15,6 +15,7 @@ class ECLIPSE_CANVAS_API SnapControls : public QWidget {
 public:
     explicit SnapControls(Canvas* canvas, QWidget* parent = nullptr);
     void setButtonIconSize(QSize size);
+    void keepCanvasTextFocusOnClick();
     static QList<double> moveSteps();
     static QList<double> angleSteps();
 

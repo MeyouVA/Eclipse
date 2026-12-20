@@ -151,6 +151,7 @@ BoardStage::BoardStage(BoardDocument* document, QWidget* parent)
     auto* heading = new QHBoxLayout;
     auto* snapping = new SnapControls(m_canvas, this);
     snapping->setButtonIconSize(QSize(16, 16));
+    snapping->keepCanvasTextFocusOnClick();
     heading->addWidget(snapping);
     heading->addWidget(m_editPosition, 1);
     heading->addWidget(m_previewPosition, 1);
