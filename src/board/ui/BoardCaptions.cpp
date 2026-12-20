@@ -553,6 +553,7 @@ void BoardCaptions::rebuildFields(QStringList const& fields)
     m_editors.clear();
     m_fields = fields;
     QString const resources = ActionManager::defaultDirectory();
+    auto const defaults = Storyboard::defaultCaptionFields();
     for (auto const& field : m_fields) {
         auto* section = new QWidget(m_scroll->widget());
         auto* sectionLayout = new QVBoxLayout(section);
@@ -563,8 +564,14 @@ void BoardCaptions::rebuildFields(QStringList const& fields)
         auto* row = new QHBoxLayout(header);
         row->setContentsMargins(10, 1, 3, 1);
         row->setSpacing(3);
-        auto* label = new QLabel(field, header);
+        // A custom field name must not push the commands out of the shared caption viewport.
+        auto* const custom = defaults.contains(field, Qt::CaseInsensitive) ? nullptr : new ElidedLabel(header);
+        QLabel* const label = custom ? custom : new QLabel(field, header);
         label->setTextFormat(Qt::PlainText);
+        if (custom) {
+            custom->setWidthMode(ElidedLabel::WidthMode::Readout);
+            custom->setFullText(field, QStringLiteral("<qt>%1</qt>").arg(field.toHtmlEscaped()));
+        }
         auto* editor = new QPlainTextEdit(section);
         editor->setObjectName(QStringLiteral("BoardCaptionEditor"));
         editor->setAccessibleName(field);
