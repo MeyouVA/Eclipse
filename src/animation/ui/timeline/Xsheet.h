@@ -197,6 +197,7 @@ signals:
     void removeFramesRequested(int first, int last);
 
 protected:
+    bool event(QEvent*) override;
     void paintEvent(QPaintEvent*) override;
     void resizeEvent(QResizeEvent*) override;
     void mousePressEvent(QMouseEvent*) override;
@@ -233,6 +234,7 @@ private:
     void setFunctionValue(int layer, int function, int frame, double value);
     // Gestural drag.
     bool beginGesture(QPoint pos);
+    void blockDropLayers(QVector<int> const& across, QVector<int>& from, QVector<int>& to) const;
     void moveGesture(QPoint pos);
     void endGesture(bool keep);
 
@@ -287,6 +289,7 @@ private:
     QPoint m_dragFrom;
     int m_dragColumn = -1, m_dragTarget = -1, m_dragWidth = 0;
     int m_dragRows = 0, m_dragFrames = 0;
+    bool m_dragCopy = false;
     int m_exposureLayer = -1, m_exposureStart = 0, m_exposureEnd = 0;
     QVector<int> m_exposureCells;
     bool m_exposureBegun = false;

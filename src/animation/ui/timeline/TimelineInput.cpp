@@ -8,6 +8,7 @@
 #include <QDragEnterEvent>
 #include <QGuiApplication>
 #include <QHelpEvent>
+#include <QKeyEvent>
 #include <QMouseEvent>
 #include <QRegion>
 #include <QToolTip>
@@ -80,6 +81,17 @@ bool Timeline::panPixelWheel(QWheelEvent* wheel)
     // A late pixel packet cannot pan via its angle after the local gesture ended.
     wheel->accept();
     return true;
+}
+
+bool Timeline::event(QEvent* event)
+{
+    if (m_moving && (event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease)
+        && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Control) {
+        m_moveCopy = event->type() == QEvent::KeyPress;
+        if (m_moveRows || m_moveFrames)
+            viewport()->update();
+    }
+    return QAbstractScrollArea::event(event);
 }
 
 bool Timeline::viewportEvent(QEvent* event)
@@ -548,6 +560,7 @@ void Timeline::mousePressEvent(QMouseEvent* event)
                 m_moveRow = row;
                 m_moveFrame = frame;
                 m_moveRows = m_moveFrames = 0;
+                m_moveCopy = event->modifiers() & Qt::ControlModifier;
                 return;
             }
             if (event->modifiers() == Qt::NoModifier && !allowExplicitCellNavigation(m_rows[row], frame, window()))
@@ -697,6 +710,7 @@ void Timeline::mouseMoveEvent(QMouseEvent* event)
         m_moveRows = row < 0 ? 0 : row - m_moveRow;
         m_moveFrames = frameAt(std::max(event->pos().x(), headerWidth())) - m_moveFrame;
         clampMove(m_moveRows, m_moveFrames);
+        m_moveCopy = event->modifiers() & Qt::ControlModifier;
         viewport()->update();
         return;
     }

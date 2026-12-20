@@ -28,6 +28,17 @@ void Xsheet::pick(QPoint pos)
         emit cellPicked(m_layer, row);
 }
 
+bool Xsheet::event(QEvent* event)
+{
+    if (m_drag == DragBlock && (event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease)
+        && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Control) {
+        m_dragCopy = event->type() == QEvent::KeyPress;
+        if (m_dragRows || m_dragFrames)
+            viewport()->update();
+    }
+    return QAbstractScrollArea::event(event);
+}
+
 void Xsheet::mousePressEvent(QMouseEvent* event)
 {
     QPoint const pos = event->pos();
@@ -79,8 +90,11 @@ void Xsheet::mousePressEvent(QMouseEvent* event)
             m_drag = event->modifiers() & Qt::ControlModifier ? DragErase : DragInk;
             return;
         }
-        if (m_gestural && !shift && beginGesture(pos))
+        if (m_gestural && !shift && beginGesture(pos)) {
+            if (m_drag == DragBlock)
+                m_dragCopy = event->modifiers() & Qt::ControlModifier;
             return;
+        }
         if (shift) {
             extendSelectionToColumn(row, column);     // from the current cell to this one
             return;
@@ -150,6 +164,7 @@ void Xsheet::mouseMoveEvent(QMouseEvent* event)
         int const from = columnAt(m_dragFrom.x());
         m_dragRows = over >= 0 && from >= 0 ? std::clamp(over - from, -across.first(), int(m_columns.size()) - 1 - across.last()) : m_dragRows;
         m_dragFrames = std::clamp(frameAt(pos.y()) - frameAt(m_dragFrom.y()), -selectionFirstFrame(), scene.frameCount() - 1 - selectionLastFrame());
+        m_dragCopy = event->modifiers() & Qt::ControlModifier;
         viewport()->update();
         return;
     }
@@ -227,13 +242,7 @@ void Xsheet::mouseReleaseEvent(QMouseEvent*)
             break;
         QVector<int> const across = selectedColumns();
         QVector<int> from, to;
-        for (int c : across) {
-            if (m_columns[c].function >= 0)
-                continue;
-            int const t = c + m_dragRows;
-            from.push_back(m_columns[c].layer);
-            to.push_back(t >= 0 && t < m_columns.size() && m_columns[t].function < 0 && scene.layers[m_columns[t].layer].holdsDrawings() ? m_columns[t].layer : -1);
-        }
+        blockDropLayers(across, from, to);
         if (from.isEmpty())
             break;
         int const first = selectionFirstFrame(), last = selectionLastFrame();
@@ -590,6 +599,18 @@ bool Xsheet::eventFilter(QObject* watched, QEvent* event)
 }
 
 // ---- gestural drag ----
+
+void Xsheet::blockDropLayers(QVector<int> const& across, QVector<int>& from, QVector<int>& to) const
+{
+    Scene const& scene = m_document->scene();
+    for (int c : across) {
+        if (m_columns[c].function >= 0)
+            continue;
+        int const t = c + m_dragRows;
+        from.push_back(m_columns[c].layer);
+        to.push_back(t >= 0 && t < m_columns.size() && m_columns[t].function < 0 && scene.layers[m_columns[t].layer].holdsDrawings() ? m_columns[t].layer : -1);
+    }
+}
 
 bool Xsheet::beginGesture(QPoint pos)
 {

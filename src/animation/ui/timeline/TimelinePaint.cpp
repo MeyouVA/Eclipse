@@ -1,5 +1,6 @@
 // Eclipse - the Timeline painted: what it is painted with, and its cells.
 #include "animation/ui/timeline/Timeline.h"
+#include "animation/ui/timeline/CellDropPreview.h"
 #include "animation/ui/timeline/TimelinePaintSpace.h"
 #include "actions/theme/InterfaceColours.h"
 
@@ -256,13 +257,18 @@ void Timeline::paintCells(QPainter& p, TimelinePaintSpace const& space)
     }
     // where the block being dragged would land
     if (int const row = rowOfLayer(m_layer); m_moving && row >= 0 && (m_moveRows || m_moveFrames)) {
-        int const r0 = (m_extentRow < 0 ? row : std::min(row, m_extentRow)) + m_moveRows;
-        int const r1 = (m_extentRow < 0 ? row : std::max(row, m_extentRow)) + m_moveRows;
-        QRect const block(header + (selectionFirstFrame() + m_moveFrames) * cw - sx, kRulerHeight + rowTop(r0) - sy,
-                          (selectionLastFrame() - selectionFirstFrame() + 1) * cw, rowTop(r1) + rowHeight(r1) - rowTop(r0));
-        p.setPen(QPen(Qt::white, 1, Qt::DashLine));
-        p.setBrush(Qt::NoBrush);
-        p.drawRect(block.adjusted(0, 0, -1, -1));
+        int rows = m_moveRows, frameShift = m_moveFrames;
+        clampMove(rows, frameShift);
+        if (rows || frameShift) {
+            int const r0 = (m_extentRow < 0 ? row : std::min(row, m_extentRow)) + rows;
+            int const r1 = (m_extentRow < 0 ? row : std::max(row, m_extentRow)) + rows;
+            QRect const block(header + (selectionFirstFrame() + frameShift) * cw - sx, kRulerHeight + rowTop(r0) - sy,
+                              (selectionLastFrame() - selectionFirstFrame() + 1) * cw, rowTop(r1) + rowHeight(r1) - rowTop(r0));
+            QVector<int> from, to;
+            blockDropLayers(rows, from, to);
+            paintCellDropPreview(p, block.adjusted(0, 0, -1, -1), viewport()->visibleRegion().boundingRect(),
+                                 m_document->cellDropEditsLockedLayer(from, to, m_moveCopy));
+        }
     }
     // the selected cell
     if (int const row = rowOfLayer(m_layer); row >= 0) {

@@ -1,5 +1,6 @@
 // Eclipse - the Xsheet: painting the cells, the frame numbers and the column headers.
 #include "animation/ui/timeline/Xsheet.h"
+#include "animation/ui/timeline/CellDropPreview.h"
 
 #include <QPainter>
 #include <QPainterPath>
@@ -126,16 +127,18 @@ void Xsheet::paintEvent(QPaintEvent*)
         }
     }
     // a block being dragged
-    if (m_drag == DragBlock) {
+    if (m_drag == DragBlock && !m_columns.isEmpty()) {
         QVector<int> const across = selectedColumns();
         int const first = std::clamp(across.isEmpty() ? m_column : across.first() + m_dragRows, 0, int(m_columns.size()) - 1);
         int const last = std::clamp(across.isEmpty() ? m_column : across.last() + m_dragRows, 0, int(m_columns.size()) - 1);
         if (first >= 0 && last >= 0) {
             QRect const to(kRowHeaderWidth + m_columns[first].x - sx, hh + (selectionFirstFrame() + m_dragFrames) * rh - sy,
                            m_columns[last].x + m_columns[last].width - m_columns[first].x, (selectionLastFrame() - selectionFirstFrame() + 1) * rh);
-            p.setPen(QPen(Qt::white, 1, Qt::DashLine));
-            p.setBrush(Qt::NoBrush);
-            p.drawRect(to.adjusted(0, 0, -2, -1));
+            QVector<int> from, toLayers;
+            if (m_dragRows || m_dragFrames)
+                blockDropLayers(across, from, toLayers);
+            paintCellDropPreview(p, to.adjusted(0, 0, -2, -1), viewport()->visibleRegion().boundingRect(),
+                                 m_document->cellDropEditsLockedLayer(from, toLayers, m_dragCopy));
         }
     }
     // the current cell

@@ -53,6 +53,18 @@ void Timeline::clampMove(int& rows, int& frames) const
     frames = std::clamp(frames, -selectionFirstFrame(), m_document->scene().frameCount() - 1 - selectionLastFrame());
 }
 
+void Timeline::blockDropLayers(int rows, QVector<int>& from, QVector<int>& to) const
+{
+    int const here = rowOfLayer(m_layer);
+    int const r0 = m_extentRow < 0 ? here : std::min(here, m_extentRow), r1 = m_extentRow < 0 ? here : std::max(here, m_extentRow);
+    for (int r = r0; r <= r1; ++r) {
+        if (isParamRow(r))
+            continue;       // the rows of parameters go with their layer
+        from.push_back(m_rows[r]);
+        to.push_back(isParamRow(r + rows) ? -1 : m_rows[r + rows]);
+    }
+}
+
 void Timeline::moveSelection(int rows, int frames, bool copy, bool alt)
 {
     int const here = rowOfLayer(m_layer);
@@ -61,14 +73,8 @@ void Timeline::moveSelection(int rows, int frames, bool copy, bool alt)
     clampMove(rows, frames);
     if (rows == 0 && frames == 0)
         return;
-    int const r0 = m_extentRow < 0 ? here : std::min(here, m_extentRow), r1 = m_extentRow < 0 ? here : std::max(here, m_extentRow);
     QVector<int> from, to;
-    for (int r = r0; r <= r1; ++r) {
-        if (isParamRow(r))
-            continue;       // the rows of parameters go with their layer
-        from.push_back(m_rows[r]);
-        to.push_back(isParamRow(r + rows) ? -1 : m_rows[r + rows]);
-    }
+    blockDropLayers(rows, from, to);
     if (m_document->cellDropEditsLockedLayer(from, to, copy)) {
         emit message(tr("Cells were not changed. This drop would edit a locked layer."));
         return;

@@ -232,6 +232,7 @@ signals:
     void templateDropped(QString const& path, int frame, bool onCells);
 
 protected:
+    bool event(QEvent*) override;
     bool viewportEvent(QEvent*) override;
     void paintEvent(QPaintEvent*) override;
     void resizeEvent(QResizeEvent*) override;
@@ -362,6 +363,7 @@ private:
     bool m_moving = false;     // the block selected is being dragged somewhere else
     int m_moveRow = 0, m_moveFrame = 0;     // the cell it was taken by
     int m_moveRows = 0, m_moveFrames = 0;   // how far it has been dragged
+    bool m_moveCopy = false;
     bool m_waveforms = true;
     mutable QHash<int, QPair<quint64, std::shared_ptr<SoundData>>> m_symbolSounds;  // by layer id: what it was worked out for, and the sound
     bool m_onionOn = false;
@@ -370,6 +372,7 @@ private:
     QVector<int> m_extraLayers;             // picked with Ctrl, besides the block
     // How far the block may go without leaving the rows or the scene.
     void clampMove(int& rows, int& frames) const;
+    void blockDropLayers(int rows, QVector<int>& from, QVector<int>& to) const;
     bool m_scrubbing = false;  // the ruler is being dragged through
     int m_endFrames = 0;       // and the scene would be this long
     std::function<bool(std::optional<int>, QWidget*)> m_canLockLayers;
