@@ -288,6 +288,8 @@ void BoardThumbnails::setVertical(bool vertical)
     setFlow(vertical ? QListView::TopToBottom : QListView::LeftToRight);
     bool const grid = m_overview;
     setWrapping(grid);
+    // Overview has no horizontal scrollbar: reflow its cards when the viewport gets narrower.
+    setResizeMode(grid ? QListView::Adjust : QListView::Fixed);
     // A horizontal strip is always tall enough for a whole card, its margins and the scroll bar.
     int const strip = gridSize().height() + viewportMargins().top() + viewportMargins().bottom()
         + style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, this) + 2 * frameWidth();
