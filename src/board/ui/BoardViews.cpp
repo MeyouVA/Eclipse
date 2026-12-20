@@ -669,6 +669,19 @@ void BoardWindow::revealView(QString const& view, bool focus)
         reveal(m_timelineDock, m_timeline);
     } else if (view == QLatin1String("thumbnails")) {
         reveal(m_thumbnailDock, m_thumbnails);
+        if (focus) {
+            QModelIndex const current = m_thumbnails->currentIndex();
+            if (current.isValid() && m_thumbnails->selectionModel()->isSelected(current)
+                && m_thumbnails->panelAddress(current) == m_selected
+                && !m_thumbnails->viewport()->rect().intersects(m_thumbnails->visualRect(current))) {
+                // The explicit Show command locates the selected card, without reselection.
+                bool const strip = m_thumbnails->flow() == QListView::LeftToRight && !m_thumbnails->isWrapping();
+                auto* const cross = strip ? m_thumbnails->verticalScrollBar() : m_thumbnails->horizontalScrollBar();
+                int const pan = cross->value();
+                m_thumbnails->scrollTo(current);
+                cross->setValue(pan);
+            }
+        }
     } else if (view == QLatin1String("inspector")) {
         // Reopening the container is not a request to switch its current page.
         reveal(m_captionDock, m_inspectorTabs->currentWidget());
