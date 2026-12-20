@@ -503,6 +503,7 @@ private:
         ConnectionIssue issue;
         QPointF hintAt;
     };
+    bool connectionPointVisible(QPointF at) const;
     bool connectionOverlayCovers(QPointF at) const;
     ConnectionDrop connectionDrop(QPointF at) const;
     ConnectionIssue connectionError(GraphCable const& cable, bool grow) const;

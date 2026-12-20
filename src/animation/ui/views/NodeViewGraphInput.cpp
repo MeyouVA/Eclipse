@@ -73,6 +73,15 @@ void NodeView::graphPress(QMouseEvent* event)
     if (port.node) {
         m_portPress = {port.node, port.port, port.out};
         m_selectionPressModifiers = event->modifiers();
+        if (connectionPointVisible(m_pressPos)
+            && !connectionPointVisible(port.out ? graphOutPort(port.node, port.port) : graphInPort(port.node, port.port))) {
+            // Keep the native press/release and plain card click, but don't start
+            // a wire (or turn a rejected wire gesture into a node move).
+            m_drag = DragWire;
+            m_wireFrom = 0;
+            m_unplugged = -1;
+            return;
+        }
     }
     if (port.node && port.out) {
         // Out of an output: a cable pulled to an input.
@@ -150,13 +159,15 @@ void NodeView::graphRelease(QMouseEvent* event)
         if (m_drag == DragWire && QLineF(m_pressPos, at).length() < kWireClickDistance) {
             int body = 0;
             double const scaledReach = kGraphPortRadius * m_zoom;
-            if (!m_moved && scaledReach < kGraphPortFloor
-                && !connectionOverlayCovers(m_pressPos) && !connectionOverlayCovers(at)) {
+            bool const clippedSource = !m_wireFrom;
+            bool const cardClick = clippedSource ? connectionPointVisible(m_pressPos) && connectionPointVisible(at)
+                                                 : scaledReach < kGraphPortFloor;
+            if (!m_moved && cardClick && !connectionOverlayCovers(m_pressPos) && !connectionOverlayCovers(at)) {
                 auto const& pin = m_portPress;
                 QPointF const centre = pin.out ? graphOutPort(pin.node, pin.port) : graphInPort(pin.node, pin.port);
                 // Let the added screen-space halo grab a wire, but not steal a click on the card.
                 // Allow one logical pixel for rounding when a real pin is smaller than a pixel.
-                if (QLineF(m_pressPos, centre).length() > std::max(1.0, scaledReach)) {
+                if (clippedSource || QLineF(m_pressPos, centre).length() > std::max(1.0, scaledReach)) {
                     int const hit = graphNodeAt(m_pressPos);
                     QRectF const card = graphNodeRect(hit);
                     if (hit && card.contains(m_pressPos) && card.contains(at)
@@ -167,7 +178,7 @@ void NodeView::graphRelease(QMouseEvent* event)
             clearConnectionDrag();
             if (body)
                 pickGraphBody(body, m_selectionPressModifiers);
-            else
+            else if (!clippedSource)
                 pickPort(m_portPress, event->modifiers() & Qt::ControlModifier);
             update();
         } else {

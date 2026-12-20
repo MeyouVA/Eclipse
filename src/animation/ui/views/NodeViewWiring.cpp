@@ -32,6 +32,13 @@ NodeView::ConnectionIssue NodeView::connectionError(GraphCable const& c, bool gr
     return {};
 }
 
+bool NodeView::connectionPointVisible(QPointF at) const
+{
+    // Hit halos can extend beyond the picture painted in the parent viewport.
+    return at.x() >= 0 && at.x() < width() && at.y() >= 0 && at.y() < height()
+        && visibleRegion().contains(QPoint(int(at.x()), int(at.y())));
+}
+
 bool NodeView::connectionOverlayCovers(QPointF at) const
 {
     return (m_navigation->isVisible() && QRectF(m_navigation->geometry()).contains(at))
@@ -43,7 +50,7 @@ NodeView::ConnectionDrop NodeView::connectionDrop(QPointF at) const
 {
     ConnectionDrop drop;
     drop.tip = at;
-    if (!m_printing && connectionOverlayCovers(at))
+    if ((m_drag == DragWire && !m_wireFrom) || (!m_printing && connectionOverlayCovers(at)))
         return drop;
 
     auto reject = [&drop](QPointF anchor, ConnectionIssue issue) {
@@ -60,7 +67,12 @@ NodeView::ConnectionDrop NodeView::connectionDrop(QPointF at) const
     };
 
     // Snapped pin positions are in the live view's coordinate system only outside the lens or print rendering.
-    auto const coveredPin = [this](QPointF pin) { return !m_printing && !m_inLens && connectionOverlayCovers(pin); };
+    // A halo reaching into the drawable view does not make its socket visible.
+    // Outside pointer gestures, including letting go in space to detach, keep their existing meaning.
+    bool const inside = !m_printing && !m_inLens && connectionPointVisible(at);
+    auto const coveredPin = [this, inside](QPointF pin) {
+        return !m_printing && !m_inLens && (connectionOverlayCovers(pin) || (inside && !connectionPointVisible(pin)));
+    };
     Scene const& scene = m_document->scene();
     NodeGraph const& g = scene.graph;
     if (m_drag == DragPeg) {

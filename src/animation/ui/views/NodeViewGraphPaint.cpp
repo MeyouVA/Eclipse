@@ -540,7 +540,8 @@ NodeView::ConnectionDrop NodeView::paintGraphMode(QPainter& p)
     // A node being dragged is drawn where the pointer has it, cables and all.
     QPointF const dragBy = m_drag == DragGraphNode && m_moved ? nodeDragDelta(m_dragNow) * m_zoom : QPointF();
     auto shift = [&](int id) { return id == m_graphNode || m_graphPicked.contains(id) ? dragBy : QPointF(); };
-    bool const wiring = m_drag == DragWire || m_drag == DragPeg;
+    bool const imageWire = m_drag == DragWire && m_wireFrom;
+    bool const wiring = imageWire || m_drag == DragPeg;
     ConnectionDrop const drop = wiring ? connectionDrop(m_dragNow) : ConnectionDrop{};
     // ---- cables ----
     for (int c = 0; c < g.cables.size(); ++c) {
@@ -557,7 +558,7 @@ NodeView::ConnectionDrop NodeView::paintGraphMode(QPainter& p)
         }
         cable(from, to, c == m_graphCable ? picked : imageCable, c == m_graphCable ? 2.6 : 1.8);
     }
-    if (m_drag == DragWire) {
+    if (imageWire) {
         if (m_wireReverse)
             cable(drop.tip, graphInPort(m_wireFrom, m_wireFromPort), picked, 1.8);
         else
