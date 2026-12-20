@@ -24,14 +24,15 @@ public:
         updateGeometry();
         refit();
     }
-    // Show as much as fits, with optional explanatory help in place of the automatic tooltip.
-    void setFullText(QString const& text, QString const& help = {}, QString const& minimumText = {})
+    // A readout may provide separate native sizing text so extra detail never widens its pane.
+    void setFullText(QString const& text, QString const& help = {}, QString const& minimumText = {},
+                     QString const& layoutText = {})
     {
         m_full = text;
         m_help = help;
         m_minimumText = minimumText;
         if (isReadout())
-            QLabel::setText(m_full);
+            QLabel::setText(layoutText.isNull() ? m_full : layoutText);
         if (m_widthMode != WidthMode::Message)
             setAccessibleName(m_full);
         updateGeometry();
@@ -81,7 +82,7 @@ public:
 protected:
     void paintEvent(QPaintEvent* event) override
     {
-        if (!isReadout() || m_painted == m_full) {
+        if (!isReadout() || (m_painted == m_full && QLabel::text() == m_full)) {
             QLabel::paintEvent(event);
             return;
         }

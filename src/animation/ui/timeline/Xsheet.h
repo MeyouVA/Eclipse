@@ -136,6 +136,7 @@ public:
 
     // What the status strip under the sheet says.
     QString statusText() const;
+    QString statusText(bool includeSelectionRange) const;
 
 public slots:
     // Follows the timeline; does not signal back.

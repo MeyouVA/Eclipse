@@ -104,9 +104,14 @@ void MainWindow::createXsheetView()
     layout->addWidget(status);
     addView(tr("Xsheet"), QStringLiteral("XsheetDock"), panel, Qt::RightDockWidgetArea);
 
-    connect(m_xsheet, &Xsheet::statusChanged, status, [this, status] {
+    connect(m_xsheet, &Xsheet::statusChanged, status, [this, status, feet = m_xsheet->feetAndFrames()]() mutable {
         QString const text = m_xsheet->statusText();
-        status->setFullText(text, text.isEmpty() ? QString() : QStringLiteral("<qt>%1</qt>").arg(text.toHtmlEscaped()));
+        bool const unitsChanged = feet != m_xsheet->feetAndFrames();
+        feet = m_xsheet->feetAndFrames();
+        // The extra time span and a display-only unit switch must not squeeze the grid or its scrollbars.
+        QString const layoutText = unitsChanged ? status->text() : m_xsheet->statusText(false);
+        status->setFullText(text, text.isEmpty() ? QString() : QStringLiteral("<qt>%1</qt>").arg(text.toHtmlEscaped()),
+                            {}, layoutText);
     });
     connect(m_xsheet, &Xsheet::columnsChanged, this, &MainWindow::refreshXsheetList);
     connect(m_xsheetList, &QListWidget::itemChanged, this, [this](QListWidgetItem* item) {

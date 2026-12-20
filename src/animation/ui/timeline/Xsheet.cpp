@@ -268,8 +268,11 @@ void Xsheet::setLineThreshold(int frames)
 
 void Xsheet::setFeetAndFrames(bool on)
 {
+    if (m_feet == on)
+        return;
     m_feet = on;
     viewport()->update();
+    emit statusChanged();
 }
 
 QString Xsheet::frameLabel(int frame) const
@@ -510,6 +513,11 @@ void Xsheet::selectAll()
 
 QString Xsheet::statusText() const
 {
+    return statusText(true);
+}
+
+QString Xsheet::statusText(bool includeSelectionRange) const
+{
     Scene const& scene = m_document->scene();
     if (m_layer < 0 || m_layer >= scene.layers.size())
         return QString();
@@ -517,12 +525,17 @@ QString Xsheet::statusText() const
     int const function = functionOfColumn(m_column);
     QString text = function >= 0 ? tr("%1: %2").arg(layer.name, Timeline::parameterName(Timeline::Parameter(function))) : layer.name;
     text += tr("   Frame %1").arg(frameLabel(m_frame));
+    int const first = selectionFirstFrame();
+    int const last = selectionLastFrame();
+    bool const showRange = includeSelectionRange && hasSelection() && first < last;
+    if (showRange)
+        text += tr("   %1\u2013%2 selected (%n frames)", nullptr, last - first + 1).arg(frameLabel(first), frameLabel(last));
     if (function >= 0)
         text += tr("   Value %1").arg(functionText(m_layer, function, m_frame));
     else if (layer.holdsDrawings() && layer.drawingAt(m_frame) != Layer::kNoDrawing)
         text += tr("   Drawing %1").arg(layer.drawingLabel(layer.drawingAt(m_frame)));
-    if (hasSelection())
-        text += tr("   %n frame(s) selected", nullptr, selectionLastFrame() - selectionFirstFrame() + 1);
+    if (hasSelection() && !showRange)
+        text += tr("   %n frame(s) selected", nullptr, last - first + 1);
     if (m_insert)
         text += tr("   Insert");
     return text;
