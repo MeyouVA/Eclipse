@@ -15,10 +15,10 @@ void Canvas::penDown(QPointF widgetPos, float pressure, bool panning, Qt::Keyboa
     if (m_drawingPressGuard && !panning && !m_spaceDown && !m_bending
         && canEditDrawing() && scene.layers[m_layer].visible) {
         Tool const tool = m_leader && m_tabletTool < 0 ? m_leader->m_tool : m_tool;
-        bool const freehand = tool == Pencil || tool == Brush;
+        bool const artStroke = tool == Pencil || tool == Brush || tool == Eraser;
         // Ask the host before a rejected art press can bake an interpolated drawing.
         // A direct guide handle still has its existing meaning, not a stroke.
-        if ((tool == Text || (freehand && guideHandleAt(widgetPos) < 0)) && !m_drawingPressGuard(tool))
+        if ((tool == Text || (artStroke && guideHandleAt(widgetPos) < 0)) && !m_drawingPressGuard(tool))
             return;
     }
     if (!panning && !m_spaceDown && !m_playing && !m_morphMacro && !looking.contains(m_tool)

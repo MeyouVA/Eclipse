@@ -829,9 +829,14 @@ void MainWindow::setDrawingWindowShown(bool on)
         view->setDrawingPressGuard([this, notice](Canvas::Tool tool) {
             if (!m_playTimer.isActive())
                 return true;
-            notice->showPlaybackReason(tool == Canvas::Text
-                ? tr("Pause playback before adding or editing text in Drawing.")
-                : tr("Pause playback before drawing."));
+            QString reason;
+            if (tool == Canvas::Text)
+                reason = tr("Pause playback before adding or editing text in Drawing.");
+            else if (tool == Canvas::Eraser)
+                reason = tr("Pause playback before erasing.");
+            else
+                reason = tr("Pause playback before drawing.");
+            notice->showPlaybackReason(reason);
             return false;
         });
         if (QAction* const play = m_actions->action(QStringLiteral("PlayToggle")))
