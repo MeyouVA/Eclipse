@@ -5,11 +5,13 @@
 
 #include <QHBoxLayout>
 #include <QItemSelectionModel>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMouseEvent>
 #include <QPersistentModelIndex>
+#include <QScopedValueRollback>
 #include <QScrollBar>
 #include <QSlider>
 #include <QPainter>
@@ -49,6 +51,12 @@ class SubstitutionTiles final : public QListWidget {
 public:
     using QListWidget::QListWidget;
 
+    bool takeReturnActivation(QListWidgetItem const* item)
+    {
+        auto const intended = std::exchange(m_returnTile, QPersistentModelIndex{});
+        return intended.isValid() && intended == currentIndex() && item == currentItem();
+    }
+
     void restorePressSelection()
     {
         if (!m_press || (m_press->hadCurrent && !m_press->current.isValid()))
@@ -66,6 +74,30 @@ public:
     }
 
 protected:
+    bool event(QEvent* event) override
+    {
+        if (event->type() == QEvent::ShortcutOverride && ownsReturn(*static_cast<QKeyEvent*>(event))) {
+            event->accept();    // Confirm a tile instead of arming the window's playback shortcut.
+            return true;
+        }
+        return QListWidget::event(event);
+    }
+
+    void keyPressEvent(QKeyEvent* event) override
+    {
+        if (!ownsReturn(*event)) {
+            QListWidget::keyPressEvent(event);
+            return;
+        }
+        auto const* tile = currentItem();
+        if (!event->isAutoRepeat() && tile && tile->isSelected() && !tile->isHidden()
+            && tile->flags().testFlag(Qt::ItemIsEnabled) && viewport()->visibleRegion().intersects(visualItemRect(tile))) {
+            QScopedValueRollback const confirming(m_returnTile, QPersistentModelIndex(currentIndex()));
+            QListWidget::keyPressEvent(event);
+        }
+        event->accept();
+    }
+
     void mousePressEvent(QMouseEvent* event) override
     {
         if (event->type() == QEvent::MouseButtonPress)
@@ -87,6 +119,13 @@ protected:
     }
 
 private:
+    bool ownsReturn(QKeyEvent const& event) const
+    {
+        return hasFocus() && viewport()->isVisible() && !viewport()->visibleRegion().isEmpty()
+               && (event.key() == Qt::Key_Return || event.key() == Qt::Key_Enter)
+               && (event.modifiers() == Qt::NoModifier || event.modifiers() == Qt::KeypadModifier);
+    }
+
     void rememberPress(QMouseEvent const& event)
     {
         if (event.button() == Qt::LeftButton) {
@@ -108,6 +147,7 @@ private:
         bool hadCurrent = false;
     };
     std::optional<PressSelection> m_press;
+    QPersistentModelIndex m_returnTile;
 };
 }
 
@@ -120,7 +160,7 @@ SubstitutionPanel::SubstitutionPanel(Document* document, QWidget* parent) : QWid
     m_list->setResizeMode(QListView::Adjust);
     m_list->setMovement(QListView::Static);
     m_list->setSpacing(4);
-    m_list->setToolTip(tr("Click a drawing to show it on the current frame."));
+    m_list->setToolTip(tr("Click a drawing or select it and press Enter to show it on the current frame."));
     m_search = new QLineEdit(this);
     m_search->setObjectName(QStringLiteral("SubstitutionSearch"));
     m_search->setPlaceholderText(tr("Search"));
@@ -183,7 +223,7 @@ SubstitutionPanel::SubstitutionPanel(Document* document, QWidget* parent) : QWid
         m_list->setIconSize(QSize(kThumbWidth * percent / 100, kThumbHeight * percent / 100));
     });
 
-    connect(m_list, &QListWidget::itemClicked, this, [this, tiles](QListWidgetItem* item) {
+    auto const exposeTile = [this, tiles](QListWidgetItem* item, bool pointer) {
         if (m_rebuilding || !item || item->isHidden())
             return;
         bool valid = false;
@@ -195,13 +235,21 @@ SubstitutionPanel::SubstitutionPanel(Document* document, QWidget* parent) : QWid
         if (drawing < Layer::kNoDrawing || drawing >= track.drawings.size() || drawing == track.drawingAt(m_frame))
             return;
         if (m_allowsExposureEdit && !m_allowsExposureEdit(m_layer, m_frame)) {
-            tiles->restorePressSelection();
+            if (pointer)
+                tiles->restorePressSelection();
             return;
         }
         if (drawing >= 0)
             m_document->substituteDrawing(m_layer, m_frame, drawing);
         else
             m_document->clearCell(m_layer, m_frame);    // No Exposure: nothing is shown on the frame
+    };
+    connect(tiles, &QListWidget::itemClicked, this, [exposeTile](QListWidgetItem* item) {
+        exposeTile(item, true);
+    });
+    connect(tiles, &QListWidget::itemActivated, this, [tiles, exposeTile](QListWidgetItem* item) {
+        if (tiles->takeReturnActivation(item))
+            exposeTile(item, false);
     });
     connect(m_document, &Document::changed, this, &SubstitutionPanel::rebuild);
     rebuild();
