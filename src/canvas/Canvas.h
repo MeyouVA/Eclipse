@@ -130,7 +130,7 @@ public:
     void cancelPlaneInput();
     bool planeInputActive() const { return m_drag != DragNone || m_bending || m_polyActive; }
     // Optional host preflight for new Text presses, before any automatic drawing conversion.
-    void setTextEntryGuard(std::function<bool()> allow) { m_textEntryGuard = std::move(allow); }
+    void setDrawingPressGuard(std::function<bool(Tool)> allow) { m_drawingPressGuard = std::move(allow); }
     bool textEntryActive() const { return m_textEntry != nullptr; }
     QPlainTextEdit* textEntryEditor() const;
     // Hosts may accept text while the current drawing is still bound. False leaves an uneditable entry intact.
