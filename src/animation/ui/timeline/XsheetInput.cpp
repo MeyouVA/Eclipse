@@ -546,6 +546,16 @@ void Xsheet::setFunctionValue(int layer, int function, int frame, double value)
 bool Xsheet::eventFilter(QObject* watched, QEvent* event)
 {
     if (watched == m_entry && m_entry) {
+        if (event->type() == QEvent::ShortcutOverride && m_editingExposure) {
+            auto const* const key = static_cast<QKeyEvent const*>(event);
+            // The focused drawing entry already knows how to submit. Do not arm Play on plain Return.
+            if (key->key() == Qt::Key_Return && key->modifiers() == Qt::NoModifier
+                && m_entry->hasFocus() && m_entry->isVisible() && !m_entry->visibleRegion().isEmpty()
+                && m_column >= 0 && layerOfColumn(m_column) == m_layer && functionOfColumn(m_column) < 0) {
+                event->accept();
+                return true;
+            }
+        }
         if (event->type() == QEvent::KeyPress && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape) {
             endTyping(false);
             return true;
