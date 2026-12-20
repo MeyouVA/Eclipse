@@ -127,23 +127,30 @@ void NodeView::onActionInvertSelection()
 void NodeView::onActionCentreOnSelection()
 {
     QRectF selected;
-    if (graphMode()) {
+    bool const wired = graphMode();
+    if (wired) {
         for (int id : m_graphPicked)
             selected = selected.united(graphNodeRect(id));
-        if (selected.isEmpty() && m_layer >= 0 && m_layer < m_document->scene().layers.size()) {
-            int const id = m_document->scene().graph.layerNode(m_document->scene().layers[m_layer].id);
-            if (GraphNode const* node = m_document->scene().graph.node(id)) {
-                if (node->group != m_graphGroup)
-                    enterGraphGroup(node->group);
-                pickGraphNode(id);
-                selected = graphNodeRect(id);
-            }
-        }
     } else {
         for (int layer : pickedLayers())
             selected = selected.united(nodeRect(layer));
-        if (selected.isEmpty() && nodeShown(m_layer))
-            selected = nodeRect(m_layer);
+    }
+
+    // A backdrop-only selection belongs to this group, before any implicit Timeline target.
+    if (selected.isEmpty() && m_drag == DragNone)
+        for (int index : m_backdropPicked)
+            selected = selected.united(backdropRect(index));
+
+    if (selected.isEmpty() && wired && m_layer >= 0 && m_layer < m_document->scene().layers.size()) {
+        int const id = m_document->scene().graph.layerNode(m_document->scene().layers[m_layer].id);
+        if (GraphNode const* node = m_document->scene().graph.node(id)) {
+            if (node->group != m_graphGroup)
+                enterGraphGroup(node->group);
+            pickGraphNode(id);
+            selected = graphNodeRect(id);
+        }
+    } else if (selected.isEmpty() && !wired && nodeShown(m_layer)) {
+        selected = nodeRect(m_layer);
     }
     if (!selected.isEmpty()) {
         m_pan += graphPlacement(selected.size() / m_zoom, m_zoom, false).centre - selected.center();
