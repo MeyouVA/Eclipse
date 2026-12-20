@@ -86,13 +86,23 @@ void BoardWindow::editCamera(QString const& operation)
         auto* y = spin("BoardCameraY", tr("Vertical Offset (px)"), pose.offset.y(), -BoardCamera::offsetLimit, BoardCamera::offsetLimit);
         auto* zoom = spin("BoardCameraZoom", tr("Zoom (%)"), pose.zoom * 100, BoardCamera::minZoom * 100, BoardCamera::maxZoom * 100);
         auto* angle = spin("BoardCameraRotation", tr("Rotation (°)"), pose.rotation, -BoardCamera::rotationLimit, BoardCamera::rotationLimit);
+        // The editor displays two decimals; preserve the exact pose for fields left unchanged.
+        double const shownX = x->value(), shownY = y->value();
+        double const shownZoom = zoom->value(), shownAngle = angle->value();
         auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
         layout->addRow(buttons);
         connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
         connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
         if (dialog.exec() != QDialog::Accepted)
             return;
-        pose = {{x->value(), y->value()}, zoom->value() / 100.0, angle->value()};
+        if (x->value() != shownX)
+            pose.offset.setX(x->value());
+        if (y->value() != shownY)
+            pose.offset.setY(y->value());
+        if (zoom->value() != shownZoom)
+            pose.zoom = zoom->value() / 100.0;
+        if (angle->value() != shownAngle)
+            pose.rotation = angle->value();
     }
     m_document.setCameraKey(shot, panel, frame, pose);
     if (operation == QLatin1String("start") || operation == QLatin1String("end"))
