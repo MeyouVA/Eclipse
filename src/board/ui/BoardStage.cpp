@@ -13,6 +13,7 @@
 #include <QScopedValueRollback>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLocale>
 #include <QMenu>
@@ -148,6 +149,7 @@ BoardStage::BoardStage(BoardDocument* document, QWidget* parent)
     m_toolLabel->setFullText(tr("Brush"));
     m_viewMenu->setAutoRaise(true);
     m_viewMenu->setPopupMode(QToolButton::InstantPopup);
+    m_viewMenu->installEventFilter(this);
     auto* heading = new QHBoxLayout;
     auto* snapping = new SnapControls(m_canvas, this);
     snapping->setButtonIconSize(QSize(16, 16));
@@ -214,6 +216,16 @@ bool BoardStage::editingViewShown() const
 
 bool BoardStage::eventFilter(QObject* watched, QEvent* event)
 {
+    if (watched == m_viewMenu && event->type() == QEvent::ShortcutOverride && m_viewMenu->menu()
+        && m_viewMenu->hasFocus() && m_viewMenu->isEnabled() && !m_viewMenu->visibleRegion().isEmpty()
+        && !QApplication::activePopupWidget() && !QApplication::activeModalWidget()) {
+        auto const* key = static_cast<QKeyEvent const*>(event);
+        if (key->key() == Qt::Key_Space && key->modifiers() == Qt::NoModifier) {
+            // Let Space open the focused Stage options before a project shortcut can use it.
+            event->accept();
+            return true;
+        }
+    }
     if (watched == m_editPosition && m_stack->currentWidget() == m_canvas
         && (event->type() == QEvent::Resize || event->type() == QEvent::FontChange))
         updateEditPosition();
