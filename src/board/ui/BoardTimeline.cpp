@@ -203,6 +203,16 @@ int BoardTimeline::frameAt(double x, int gutter) const
     return int(std::clamp(frame, 0.0, double(std::max(0, m_length - 1))));
 }
 
+int BoardTimeline::scrubFrameAt(QPointF pos, int gutter) const
+{
+    int const frame = frameAt(pos.x(), gutter);
+    // The rounded leading pixel of the soundtrack can be left of its
+    // fractional origin. Scrubbing that painted pixel should reach the cue.
+    if (frame < m_sound.start && soundClipHitRect(gutter).contains(pos.toPoint()))
+        return m_sound.start;
+    return frame;
+}
+
 int BoardTimeline::visibleFrames() const { return std::max(1, int((viewport()->width() - rulerGutter()) / m_scale)); }
 
 void BoardTimeline::updateScrollBar()
@@ -240,6 +250,17 @@ std::optional<QRectF> BoardTimeline::soundClipRect(int gutter) const
     if (right <= left)
         return std::nullopt;
     return QRectF(left, rulerHeight + panelHeight + 3, right - left - 1, audioHeight - 6);
+}
+
+QRect BoardTimeline::soundClipHitRect(int gutter) const
+{
+    auto const clip = soundClipRect(gutter);
+    if (!clip)
+        return {};
+    QRectF const fill = clip->normalized();
+    // Round both fill edges, rather than the width, so a one-pixel stripe has exactly one hit pixel.
+    return QRect(fill.topLeft().toPoint(), fill.bottomRight().toPoint() - QPoint(1, 1))
+        .intersected(viewport()->rect().adjusted(gutter, 0, 0, 0));
 }
 
 QString BoardTimeline::soundClipToolTip() const
@@ -356,16 +377,11 @@ bool BoardTimeline::viewportEvent(QEvent* event)
             }
         }
         if (m_resizing.first < 0 && QGuiApplication::mouseButtons() == Qt::NoButton) {
-            if (auto const clip = soundClipRect(gutter)) {
-                QRectF const fill = clip->normalized();
-                // Round both fill edges, rather than the width, so a one-pixel stripe has exactly one hit pixel.
-                QRect const painted = QRect(fill.topLeft().toPoint(), fill.bottomRight().toPoint() - QPoint(1, 1))
-                    .intersected(viewport()->rect().adjusted(gutter, 0, 0, 0));
-                if (painted.contains(pos)) {
-                    m_trackToolTip = soundClipToolTip();
-                    QToolTip::showText(help->globalPos(), m_trackToolTip, viewport(), painted);
-                    return true;
-                }
+            QRect const painted = soundClipHitRect(gutter);
+            if (painted.contains(pos)) {
+                m_trackToolTip = soundClipToolTip();
+                QToolTip::showText(help->globalPos(), m_trackToolTip, viewport(), painted);
+                return true;
             }
         }
         hideTrackToolTip();
@@ -553,7 +569,7 @@ void BoardTimeline::mousePressEvent(QMouseEvent* event)
         }
     }
     updateResizeCursor({-1, -1});
-    emit seek(key.value_or(frameAt(pos.x(), gutter)));
+    emit seek(key ? *key : scrubFrameAt(pos, gutter));
     if (m_resizePreview) {
         updateFrameDescription();
         viewport()->update();
@@ -578,7 +594,7 @@ void BoardTimeline::mouseMoveEvent(QMouseEvent* event)
         }
         viewport()->update();
     } else {
-        emit seek(frameAt(event->position().x(), gutter));
+        emit seek(scrubFrameAt(event->position(), gutter));
     }
 }
 

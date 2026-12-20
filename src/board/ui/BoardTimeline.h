@@ -48,11 +48,13 @@ private:
     int rulerGutter() const;
     double xAt(qint64 frame, int gutter) const;
     int frameAt(double x, int gutter) const;
+    int scrubFrameAt(QPointF pos, int gutter) const;
     int visibleFrames() const;
     void updateScrollBar();
     void clearPixelWheel();
     bool panPixelWheel(QWheelEvent* event);
     std::optional<QRectF> soundClipRect(int gutter) const;
+    QRect soundClipHitRect(int gutter) const;
     QString soundClipToolTip() const;
     void hideTrackToolTip();
     std::optional<int> cameraKeyAt(QPointF pos, int gutter) const;
