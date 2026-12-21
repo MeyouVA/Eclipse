@@ -6,6 +6,8 @@
 #include <QPointer>
 #include <QWidget>
 
+#include <functional>
+
 #include "actions/manager/ActionManager.h"
 #include "model/scene/Keyframe.h"
 #include "animation/ui/timeline/Timeline.h"
@@ -213,6 +215,7 @@ public:
     explicit FunctionView(Document* document, QWidget* parent = nullptr);
 
     FunctionGraph* graph() const { return m_graph; }
+    void setEasePresetEditBlocker(std::function<QString()> blocker);
     // Gives the strip over the graph its buttons, and the graph its keys.
     void setActions(ActionManager* actions);
     // Auto Load Selection: the list follows the layers selected (on to begin with).
@@ -233,6 +236,7 @@ public slots:
     void onActionCut() { m_graph->cutSelection(); }
     void onActionCopy() { m_graph->copySelection(); }
     void onActionPaste() { m_graph->pasteAtCurrentFrame(); }
+    void onActionEasePresets();
     void onActionDelete() { m_graph->deleteSelection(); }
     void onActionSelectLeftHandle() { m_graph->selectHandle(1); }
     void onActionSelectRightHandle() { m_graph->selectHandle(2); }
@@ -289,6 +293,9 @@ private:
     bool m_autoLoad = true;
     QVector<int> m_loaded;                      // ids
     QVector<int> m_loadedColumns;               // ids
+    // Ordered names and normalized handle offsets, local to this Animation window.
+    QVector<QPair<QString, ValueCurve>> m_easePresets;
+    std::function<QString()> m_easePresetEditBlocker;
     int m_current = 0;                          // the layer and the layers the Timeline has selected (places)
     QVector<int> m_timelineSelection;
     bool m_filling = false;

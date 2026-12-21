@@ -2086,6 +2086,7 @@
    <item id="FunctionCut" icon="edit/cut" text="Cut" responder="functionView" slot="onActionCut()"/>
    <item id="FunctionCopy" icon="edit/copy" text="Copy" responder="functionView" slot="onActionCopy()"/>
    <item id="FunctionPaste" icon="edit/paste" text="Paste" responder="functionView" slot="onActionPaste()"/>
+   <item id="FunctionEasePresets" text="Position X Ease Presets..." responder="functionView" slot="onActionEasePresets()"/>
    <item id="FunctionDelete" icon="edit/delete" text="Delete" responder="functionView" slot="onActionDelete()"/>
    <separator/>
    <item id="FunctionSelectLeftHandle" text="Select Left Handle" responder="functionView" slot="onActionSelectLeftHandle()"/>
@@ -2131,6 +2132,7 @@
   <item id="FunctionCut"/>
   <item id="FunctionCopy"/>
   <item id="FunctionPaste"/>
+  <item id="FunctionEasePresets"/>
   <item id="FunctionDelete"/>
   <separator/>
   <item id="FunctionSelectNextKey"/>

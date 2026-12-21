@@ -268,6 +268,15 @@ void MainWindow::createWindowsMenuViews()
     // Function: the animated values of the current layer as curves.
     FunctionView* const function = new FunctionView(m_document, this);
     function->setObjectName(QStringLiteral("FunctionView"));
+    function->setEasePresetEditBlocker([this]() -> QString {
+        if (m_playTimer.isActive())
+            return tr("Pause playback before applying an ease preset.");
+        if (hasSceneTextEditor())
+            return tr("Finish or cancel the active text in Camera or Drawing before applying an ease preset.");
+        if (m_dbReadOnly || editingTemplate() || m_document->insideSymbol())
+            return tr("Apply ease presets in an editable scene, outside templates and symbols.");
+        return {};
+    });
     connect(m_timeline, &Timeline::currentCellChanged, function, [this, function](int layer, int frame) {
         // (Another current layer changes what is selected without the Timeline saying so.)
         if (layer != function->graph()->currentLayer())
