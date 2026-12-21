@@ -267,6 +267,7 @@ public slots:
     void onActionRecalculateAll();
     void onActionFindAndInsert();
     void onActionSearchNodes();
+    void onActionTraceToDisplay();
     void cut();
     void copy();
     void paste();
