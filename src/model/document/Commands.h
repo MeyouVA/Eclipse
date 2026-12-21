@@ -113,6 +113,22 @@ public:
     ArtworkColourReview inspectArtworkColour(ArtworkColourSelection const& choice) const;
     bool replaceArtworkColour(ArtworkColourSelection const& choice, int source, int destination);
 
+    // Exact authored binding targets; drawing is a zero-based bank position, not an exposure cell.
+    struct PaletteRemapUse {
+        int layerId = 0, drawing = -1, sheet = -1;
+        quint64 drawingIdentity = 0;
+        int strokes = 0, fills = 0;
+        bool operator==(PaletteRemapUse const&) const = default;
+    };
+    struct PaletteRemapReview {
+        QString issue;
+        QVector<int> destinations;
+        QVector<PaletteRemapUse> uses;
+    };
+    enum : int { minPaletteRemapRows = 2, maxPaletteRemapRows = 12, maxPaletteRemapMarks = 16384 };
+    PaletteRemapReview inspectPaletteRemap(int source, QVector<PaletteRemapUse> const& targets) const;
+    bool remapPaletteUses(int source, int replacement, QVector<PaletteRemapUse> const& reviewed);
+
     // ---- palette ------------------------------------------------------------------------
     int addSwatch(QString const& name, QColor const& color, int palette = 0);
     // Another palette of the scene, with one colour to start with.  Returns its place.
@@ -696,5 +712,6 @@ private:
     };
     QVector<EditGroup> m_editGroups;
     QString m_editKey;
+    QString paletteRemapHistoryBlock() const;
     void pushUndo(QUndoCommand* command);
 };

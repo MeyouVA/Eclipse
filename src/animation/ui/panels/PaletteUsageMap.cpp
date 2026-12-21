@@ -1,10 +1,13 @@
 // Eclipse - a read-only census of exact authored swatch bindings and exposure holds.
 #include "animation/ui/panels/PalettePanel.h"
 
+#include "animation/ui/window/ElidedLabel.h"
+#include "canvas/Canvas.h"
 #include "model/document/Commands.h"
 
 #include <QAction>
 #include <QApplication>
+#include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QHeaderView>
@@ -13,6 +16,8 @@
 #include <QMenu>
 #include <QMetaObject>
 #include <QPersistentModelIndex>
+#include <QPixmap>
+#include <QPointer>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScreen>
@@ -41,6 +46,7 @@ struct Row {
     int layer = 0;
     int drawing = 0;
     int sheet = 0;
+    quint64 drawingIdentity = 0;
     QString path;
     QString layerName;
     QString drawingName;
@@ -166,6 +172,7 @@ Report scan(Scene const& scene, int swatchId)
                 row.layer = layer.id;
                 row.drawing = index + 1;
                 row.sheet = sheet;
+                row.drawingIdentity = drawing.editIdentity;
                 auto const count = [&](auto const& marks, int& hits) {
                     for (auto const& mark : marks) {
                         if (mark.swatch != swatchId)
@@ -302,9 +309,284 @@ QString detail(Report const& report, int at)
     return text + coverage(report);
 }
 
+struct ArtworkPick {
+    QPointer<Canvas> view;
+    int layer = -1, frame = -1, layerId = 0;
+    quint64 drawingId = 0;
+    Canvas::Tool tool;
+    Canvas::Art art;
+    QVector<DrawingObjects::Ref> marks;
+};
+
+quint64 drawingIdentity(Scene const& scene, int layer, int frame)
+{
+    if (layer < 0 || layer >= scene.layers.size())
+        return 0;
+    Layer const& owner = scene.layers[layer];
+    int const index = owner.drawingAt(frame);
+    return index >= 0 && index < owner.drawings.size() ? owner.drawings[index].editIdentity : 0;
+}
+
+void showRemapDialog(QDialog& map, PalettePanel& panel, Document& document, Report const& report,
+                     PalettePanel::RemapBlock const& block)
+{
+    using Use = Document::PaletteRemapUse;
+    QString const role = QStringLiteral("PaletteUsageRemapDialog");
+    if (auto* const active = map.findChild<QDialog*>(role, Qt::FindDirectChildrenOnly); active && active->isVisible()) {
+        active->raise();
+        active->activateWindow();
+        return;
+    }
+
+    QVector<Use> targets;
+    targets.reserve(report.rows.size());
+    for (Row const& row : report.rows)
+        if (block(row.layer).isEmpty())
+            targets.append({row.layer, row.drawing - 1, row.sheet, row.drawingIdentity});
+    int const source = report.swatchId;
+    auto const review = document.inspectPaletteRemap(source, targets);
+
+    auto* const dialog = new QDialog(&map);
+    dialog->setObjectName(role);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setWindowTitle(Text::tr("Remap Selected Palette Uses"));
+    auto* const column = new QVBoxLayout(dialog);
+    auto const plain = [dialog](QString const& text) {
+        auto* const label = new QLabel(text, dialog);
+        label->setTextFormat(Qt::PlainText);
+        label->setWordWrap(true);
+        return label;
+    };
+    auto* const warning = plain(Text::tr("Only checked drawing/art rows change. Every held or repeated exposure of a checked drawing uses its new binding."));
+    column->addWidget(warning);
+    auto* const origin = new ElidedLabel(dialog);
+    origin->setTextFormat(Qt::PlainText);
+    origin->setWidthMode(ElidedLabel::WidthMode::Readout);
+    QString const sourceLabel = Text::tr("From swatch %1: %2 / %3")
+        .arg(QString::number(source), report.palette, report.swatch);
+    auto const safeTip = [](QString const& literal) {
+        return QStringLiteral("<span>%1</span>").arg(literal.toHtmlEscaped());
+    };
+    origin->setFullText(sourceLabel, safeTip(sourceLabel), Text::tr("Source swatch"), Text::tr("Source swatch"));
+    column->addWidget(origin);
+
+    auto* const choice = new QComboBox(dialog);
+    choice->setObjectName(QStringLiteral("PaletteUsageRemapDestination"));
+    choice->setAccessibleName(Text::tr("Different swatch in the same palette"));
+    choice->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    choice->setMinimumContentsLength(12);
+    choice->addItem(Text::tr("Choose a replacement swatch"), Scene::kNoSwatch);
+    QSet<int> const destinationIds(review.destinations.cbegin(), review.destinations.cend());
+    for (Swatch const& swatch : document.scene().palette) {
+        if (!destinationIds.contains(swatch.id))
+            continue;
+        QString const label = Text::tr("Swatch %1: %2").arg(QString::number(swatch.id), swatch.name);
+        QPixmap tile(18, 14);
+        tile.fill(swatch.color);
+        choice->addItem(QIcon(tile), label, swatch.id);
+        choice->setItemData(choice->count() - 1, safeTip(label + QStringLiteral(" / ") + swatch.color.name(QColor::HexArgb)), Qt::ToolTipRole);
+    }
+    column->addWidget(choice);
+
+    auto* const table = new QTreeWidget(dialog);
+    table->setObjectName(QStringLiteral("PaletteUsageRemapRows"));
+    table->setAccessibleName(Text::tr("Check exact drawing and art rows to remap"));
+    table->setRootIsDecorated(false);
+    table->setUniformRowHeights(true);
+    table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    table->setHeaderLabels({Text::tr("Drawing"), Text::tr("Art sheet"), Text::tr("Exposure holds"), Text::tr("Marks")});
+    table->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+    table->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    table->header()->setSectionResizeMode(2, QHeaderView::Stretch);
+    table->header()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+    table->header()->setStretchLastSection(false);
+    column->addWidget(table, 2);
+    auto* const details = new QPlainTextEdit(dialog);
+    details->setObjectName(QStringLiteral("PaletteUsageRemapDetails"));
+    details->setAccessibleName(Text::tr("Exact drawing, frame holds, and eligible mark counts"));
+    details->setReadOnly(true);
+    details->setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+    column->addWidget(details, 1);
+
+    int next = 0;  // the model preserves the existing report's target order
+    for (Row const& row : report.rows) {
+        if (next >= review.uses.size())
+            break;
+        Use const& use = review.uses[next];
+        if (row.layer != use.layerId || row.drawing - 1 != use.drawing || row.sheet != use.sheet
+            || row.drawingIdentity != use.drawingIdentity)
+            continue;
+        auto* const item = new QTreeWidgetItem(table, {rowName(row), artName(row.sheet),
+            exposureText(row.holds, true), QString::number(use.strokes + use.fills)});
+        item->setData(0, Qt::UserRole, next++);
+        item->setCheckState(0, Qt::Unchecked);
+        QString const description = Text::tr("%1\nDrawing %2: %3\n%4\nFrames (inclusive): %5\n"
+            "Eligible strokes: %6; fills: %7. Other mapped marks on this sheet: %8 (unchanged).")
+            .arg(row.path, QString::number(row.drawing), row.drawingName, artName(row.sheet), exposureText(row.holds, false),
+                 QString::number(use.strokes), QString::number(use.fills), QString::number(row.strokes + row.fills - use.strokes - use.fills));
+        item->setData(0, Qt::UserRole + 1, description);
+        item->setData(0, Qt::AccessibleDescriptionRole, description);
+        item->setToolTip(0, safeTip(row.path + QStringLiteral(" / ") + row.drawingName));
+    }
+    QObject::connect(table, &QTreeWidget::currentItemChanged, dialog, [details](QTreeWidgetItem* item) {
+        details->setPlainText(item ? item->data(0, Qt::UserRole + 1).toString() : QString());
+    });
+
+    auto* const status = plain({});
+    status->setObjectName(QStringLiteral("PaletteUsageRemapStatus"));
+    column->addWidget(status);
+    auto* const buttons = new QDialogButtonBox(QDialogButtonBox::Cancel, dialog);
+    column->addWidget(buttons);
+    auto* const apply = buttons->addButton(Text::tr("Apply Remap"), QDialogButtonBox::ApplyRole);
+    apply->setObjectName(QStringLiteral("PaletteUsageRemapApply"));
+    apply->setAutoDefault(false);
+    buttons->button(QDialogButtonBox::Cancel)->setAutoDefault(false);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+    QObject::connect(&map, &QDialog::finished, dialog, &QDialog::reject);
+    QObject::connect(dialog, &QDialog::finished, &map, [parent = &map] {
+        // After the child closes, restore the existing report instead of stranding its keyboard focus.
+        QPointer<QWidget> const expected(QApplication::activeWindow());
+        QMetaObject::invokeMethod(parent, [parent, expected] {
+            QWidget* const active = QApplication::activeWindow();
+            if (!parent->isVisible() || QApplication::activeModalWidget()
+                || (active && active != parent && active != expected.data()))
+                return;
+            parent->raise();
+            parent->activateWindow();
+            auto* next = parent->findChild<QPushButton*>(QStringLiteral("PaletteUsageRemap"));
+            if (!next || !next->isEnabled())
+                if (auto* const box = parent->findChild<QDialogButtonBox*>())
+                    next = box->button(QDialogButtonBox::Close);
+            if (next)
+                next->setFocus(Qt::OtherFocusReason);
+        }, Qt::QueuedConnection);
+    });
+
+    auto const gather = [table, uses = review.uses] {
+        QVector<Use> selected;
+        for (int i = 0; i < table->topLevelItemCount(); ++i) {
+            auto const* const item = table->topLevelItem(i);
+            if (item->checkState(0) == Qt::Checked)
+                selected.append(uses[item->data(0, Qt::UserRole).toInt()]);
+        }
+        return selected;
+    };
+    auto const stale = std::make_shared<bool>(false);
+    QString const expired = Text::tr("The scene or source swatch changed. Close this dialog and reopen the usage map.");
+    QString const unavailable = !review.issue.isEmpty() ? review.issue
+        : next < Document::minPaletteRemapRows
+            ? Text::tr("Fewer than two eligible rows. Hidden, locked, linked, overridden and unsupported art stays unchanged.") : QString();
+    auto const refresh = [=] {
+        choice->setToolTip(choice->currentData(Qt::ToolTipRole).toString());
+        if (*stale || !unavailable.isEmpty()) {
+            status->setText(*stale ? expired : unavailable);
+            apply->setEnabled(false);
+            return;
+        }
+        auto const selected = gather();
+        int strokes = 0, fills = 0;
+        for (auto const& use : selected) {
+            strokes += use.strokes;
+            fills += use.fills;
+        }
+        bool const enough = selected.size() >= Document::minPaletteRemapRows && selected.size() <= Document::maxPaletteRemapRows;
+        bool const fits = strokes + fills <= Document::maxPaletteRemapMarks;
+        QString line = Text::tr("Checked rows: %1. Strokes: %2. Fills: %3.").arg(selected.size()).arg(strokes).arg(fills);
+        if (!enough)
+            line += Text::tr(" Check %1 to %2 rows.").arg(Document::minPaletteRemapRows).arg(Document::maxPaletteRemapRows);
+        else if (!fits)
+            line += Text::tr(" Check fewer rows; at most %1 marks can change at once.").arg(Document::maxPaletteRemapMarks);
+        else if (choice->currentIndex() < 1)
+            line += Text::tr(" Choose a different swatch.");
+        status->setText(line);
+        apply->setEnabled(enough && fits && choice->currentIndex() >= 1);
+    };
+    auto const invalidate = [=] {
+        *stale = true;
+        table->setEnabled(false);
+        choice->setEnabled(false);
+        refresh();
+    };
+    QObject::connect(table, &QTreeWidget::itemChanged, dialog, [table, refresh](QTreeWidgetItem* row, int column) {
+        if (column == 0)
+            table->setCurrentItem(row);
+        refresh();
+    });
+    QObject::connect(choice, &QComboBox::currentIndexChanged, dialog, refresh);
+    QObject::connect(&document, &Document::changed, dialog, invalidate);
+    QObject::connect(&document, &Document::resetDone, dialog, invalidate);
+    QObject::connect(&document, &Document::levelChanged, dialog, invalidate);
+    QObject::connect(&panel, &PalettePanel::currentSwatchChanged, dialog, invalidate);
+    QPointer<QLabel> const mapSummary(map.findChild<QLabel*>(QStringLiteral("PaletteUsageSummary")));
+    QObject::connect(apply, &QPushButton::clicked, dialog, [=, &panel, &document] {
+        if (!dialog->isVisible() || !apply->isEnabled() || *stale || panel.currentSwatch() != source)
+            return;
+        QString why = block(0);
+        auto const checked = gather();
+        for (auto const& use : checked)
+            if (why.isEmpty())
+                why = block(use.layerId);
+        if (!why.isEmpty()) {
+            status->setText(why);
+            return;
+        }
+        // The ordinary document refresh may clear a view's first artwork selection despite unchanged geometry.
+        QWidget const* workspace = &panel;
+        while (workspace->parentWidget())
+            workspace = workspace->parentWidget();
+        QVector<ArtworkPick> picks;
+        for (Canvas* view : workspace->findChildren<Canvas*>()) {
+            if (view->document() != &document || !view->hasSelection())
+                continue;
+            auto marks = view->selectedObjects();
+            if (marks.isEmpty())
+                continue;
+            int const layer = view->currentLayer(), frame = view->currentFrame();
+            quint64 const drawing = drawingIdentity(document.scene(), layer, frame);
+            if (!drawing || marks.size() > Document::maxPaletteRemapMarks) {
+                status->setText(Text::tr("The current artwork selection cannot be preserved. No bindings were changed."));
+                return;
+            }
+            picks.append({view, layer, frame, document.scene().layers[layer].id, drawing, view->tool(), view->art(), std::move(marks)});
+        }
+
+        if (!document.remapPaletteUses(source, choice->currentData().toInt(), checked)) {
+            invalidate();  // no partial writes or re-binding an old selection to new art
+            return;
+        }
+        for (ArtworkPick const& pick : std::as_const(picks)) {
+            Canvas* const view = pick.view.data();
+            auto const& current = document.scene();
+            if (view && view->document() == &document && view->currentLayer() == pick.layer && view->currentFrame() == pick.frame
+                && view->tool() == pick.tool && view->art() == pick.art && drawingIdentity(current, pick.layer, pick.frame) == pick.drawingId
+                && current.layers[pick.layer].id == pick.layerId && view->selectedObjects() != pick.marks)
+                view->selectObjects(pick.marks);
+        }
+        if (mapSummary)
+            mapSummary->setText(Text::tr("Remapped %n drawing/art row(s). Reopen the usage map for current results.", nullptr, int(checked.size())));
+        dialog->accept();
+    });
+
+    refresh();
+    if (next > 0) {
+        table->setCurrentItem(table->topLevelItem(0));
+        table->setFocus();
+    } else {
+        table->hide();
+        details->hide();
+        choice->setEnabled(false);
+        buttons->button(QDialogButtonBox::Cancel)->setFocus();
+    }
+    QRect const work = map.screen()->availableGeometry();
+    dialog->resize(QSize(650, next > 0 ? 465 : 185).boundedTo(work.size() - QSize(28, 38)));
+    dialog->show();
+    dialog->raise();
+    dialog->activateWindow();
+}
+
 } // namespace
 
-void PalettePanel::addUsageMapAction(QMenu& menu)
+void PalettePanel::addUsageMapAction(QMenu& menu, RemapBlock block)
 {
     QPersistentModelIndex const entry(m_list->currentIndex());
     int const swatch = m_current;
@@ -315,22 +597,22 @@ void PalettePanel::addUsageMapAction(QMenu& menu)
     connect(m_document, &Document::changed, action, [action] { action->setEnabled(false); });
     connect(m_document, &Document::resetDone, action, [action] { action->setEnabled(false); });
     connect(this, &PalettePanel::currentSwatchChanged, action, [action] { action->setEnabled(false); });
-    connect(action, &QAction::triggered, this, [this, &menu, entry, swatch] {
+    connect(action, &QAction::triggered, this, [this, &menu, entry, swatch, block = std::move(block)] {
         // Hide the exact Options popup before focusing a separate window. Do not wait
         // for the enclosing native exec() to unwind to make this modeless report usable.
         auto* const popup = qobject_cast<QMenu*>(menu.parentWidget());
         if (!popup)
             return;
         popup->hide();
-        QMetaObject::invokeMethod(this, [this, entry, swatch] {
+        QMetaObject::invokeMethod(this, [this, entry, swatch, block] {
             if (!QApplication::activePopupWidget() && !QApplication::activeModalWidget()
                 && entry.isValid() && entry == m_list->currentIndex() && swatch == m_current)
-                showUsageMap(swatch);
+                showUsageMap(swatch, block);
         }, Qt::QueuedConnection);
     });
 }
 
-void PalettePanel::showUsageMap(int swatch)
+void PalettePanel::showUsageMap(int swatch, RemapBlock const& block)
 {
     QWidget* const host = window();
     QString const role = QStringLiteral("PaletteUsageMapDialog");
@@ -405,7 +687,25 @@ void PalettePanel::showUsageMap(int swatch)
         }
     }
 
-    auto const invalidate = [report, table, details, summary, close] {
+    QPushButton* remap = nullptr;
+    if (report->rows.size() >= Document::minPaletteRemapRows) {
+        remap = buttons->addButton(tr("Remap Uses..."), QDialogButtonBox::ActionRole);
+        remap->setObjectName(QStringLiteral("PaletteUsageRemap"));
+        remap->setAutoDefault(false);
+        connect(remap, &QPushButton::clicked, dialog, [this, dialog, report, summary, block] {
+            if (report->rows.isEmpty() || report->swatchId != currentSwatch())
+                return;
+            if (QString const why = block(0); !why.isEmpty()) {
+                summary->setText(why);
+                return;
+            }
+            showRemapDialog(*dialog, *this, *m_document, *report, block);
+        });
+    }
+
+    auto const invalidate = [report, table, details, summary, close, remap] {
+        if (remap)
+            remap->setEnabled(false);
         table->clear();
         table->setEnabled(false);
         details->clear();

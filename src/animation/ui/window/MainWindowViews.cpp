@@ -513,7 +513,30 @@ void MainWindow::createViews()
                     syncNodeViewChecks();
                 QMenu* const menu = m_actions->createMenu(own, this);
                 if (menu && own == QLatin1String("menu.colourView"))
-                    m_palette->addUsageMapAction(*menu);
+                    m_palette->addUsageMapAction(*menu, [this](int layerId) -> QString {
+                        if (layerId) {
+                            int const index = m_document->scene().layerIndex(layerId);
+                            if (index < 0 || m_canvas->hiddenInView(index)
+                                || (drawingWindowView() && drawingWindowView()->hiddenInView(index)))
+                                return tr("A checked layer is hidden in Camera or Drawing. Show it before remapping.");
+                            return {};
+                        }
+                        if (m_playTimer.isActive() || m_shuttleTimer.isActive())
+                            return tr("Pause playback or stop shuttling before remapping palette uses.");
+                        if (m_dbReadOnly || !m_dbScene.isEmpty() || editingTemplate() || m_document->insideSymbol())
+                            return tr("Use Remap Selected Palette Uses in a standalone editable Animation scene.");
+                        if (hasSceneTextEditor())
+                            return tr("Finish or cancel the text in Camera or Drawing first. Return finishes it; Escape cancels it.");
+                        for (Canvas const* view : findChildren<Canvas*>())
+                            if (view->document() == m_document && (view->textEntryActive() || view->planeInputActive()))
+                                return tr("Finish or cancel the current drawing edit before remapping palette uses.");
+                        if ((m_timeline && m_timeline->findChild<QLineEdit*>(QStringLiteral("ParameterEntry")))
+                            || (m_xsheet && m_xsheet->findChild<QLineEdit*>(QStringLiteral("XsheetEntry"))))
+                            return tr("Finish or cancel the active Timeline or Xsheet entry before remapping palette uses.");
+                        if (QApplication::activeModalWidget())
+                            return tr("Close the active dialog before remapping palette uses.");
+                        return {};
+                    });
                 bool const timeline = own == QLatin1String("menu.timeline");
                 if (menu && timeline) {
                     // Bring the current track back without searching the view modes or clicking a different row.
