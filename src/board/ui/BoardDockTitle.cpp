@@ -10,6 +10,11 @@
 #include <QScopedValueRollback>
 #include <QToolButton>
 
+void BoardDockTitle::addLeadingControl(QWidget& control)
+{
+    static_cast<QHBoxLayout*>(layout())->insertWidget(0, &control);
+}
+
 namespace {
 class BoardDockOptionsMenu final : public QMenu {
 public:

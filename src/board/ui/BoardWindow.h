@@ -7,6 +7,8 @@
 #include <QMainWindow>
 #include <QPointer>
 #include <optional>
+#include <array>
+#include <QImage>
 
 class ActionManager;
 class BoardCaptions;
@@ -173,6 +175,8 @@ private:
     void updatePlaybackActions();
     void navigateBoard(QString const& operation);
     void buildCameraPoseButton();
+    void buildPanelComparisonControls();
+    void showPanelComparison(QWidget& source);
     void updateCameraActions();
     void importBoardSound(bool relink);
     ActionManager* m_actions;
@@ -224,6 +228,14 @@ private:
     };
     QVector<CameraPosePreset> m_cameraPosePresets;
     QToolButton* m_cameraPoseButton = nullptr;
+    struct PanelSnapshot {
+        QImage image;
+        QString identity;
+        QString timing;
+        QString note;
+    };
+    std::array<PanelSnapshot, 2> m_panelSnapshots;
+    bool m_comparingPanels = false;
     bool m_customPanelNames = false;
     bool m_exporting = false;
     bool m_sizeDefaultOnMaximize = false;

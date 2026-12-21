@@ -18,6 +18,7 @@ public:
     QToolButton* menuButton() const { return m_menuButton; }
     QMenu* menu() const { return m_menu; }
     bool confirmingWithKeyboard() const;
+    void addLeadingControl(QWidget& control);
 
     struct DockActions {
         QAction* floating;
