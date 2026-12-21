@@ -26,6 +26,16 @@ then binds those marks to another swatch without editing the palette or other dr
 <h2 id="gradients">Gradients</h2>
 <p>A colour can be a gradient, in a line or round. The <b>Edit Gradient</b> tool places it in a painted area by dragging across the area.</p>
 <h2 id="seeing-colours">Seeing colours</h2>
+<h2>Palette Usage Map</h2>
+<p>Select a swatch. In the Colour panel, open <b>Options</b>,
+then choose <b>Palette Usage Map</b>. This read-only report lists the layers, drawings and art sheets
+with strokes or fills authored in that exact swatch. It distinguishes lookalike swatches and drawings
+by ID or bank position. Pick a row to see its full layer path, object counts, and all one-based inclusive
+exposure holds. Drawings never exposed in the scene are marked Unexposed, and hidden or locked art can
+still appear. A new scene or edit makes the report stale; reopen it to refresh.</p>
+<p>The map is not a rendered colour search. It does not follow palette substitutions, retimed output,
+bitmap pictures, linked assets, textured marks, cloned or synced art, or symbols and unsupported rigs.
+The map never changes a colour, selection, or scene frame.</p>
 <p><b>View &gt; Show &gt; Highlight Selected Colour</b> shows everything that is not the colour in hand faintly. <b>Backlight</b> shows all
 artwork as a dark shape, to check for unpainted spots.</p>
 <p><a href="index.html">Contents</a></p>

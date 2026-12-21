@@ -511,6 +511,8 @@ void MainWindow::createViews()
                 if (nodeView)
                     syncNodeViewChecks();
                 QMenu* const menu = m_actions->createMenu(own, this);
+                if (menu && own == QLatin1String("menu.colourView"))
+                    m_palette->addUsageMapAction(*menu);
                 bool const timeline = own == QLatin1String("menu.timeline");
                 if (menu && timeline) {
                     // Bring the current track back without searching the view modes or clicking a different row.

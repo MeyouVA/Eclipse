@@ -61,6 +61,7 @@ public:
     void setSelectedLayers(std::function<QVector<int>()> source) { m_selectedLayers = std::move(source); }
     // The colours selected in the list (the current one first).
     QVector<int> selectedSwatches() const;
+    void addUsageMapAction(QMenu& menu);
     // The colours put aside by Copy (shared by every Colour view).
     static QVector<Swatch> copiedColours();
     // The colours as rows with their values (R, G, B, A) beside their names.
@@ -140,6 +141,7 @@ private:
     QWidget* createPaletteHeader();
     QWidget* createColourBar();
     void showInHand();
+    void showUsageMap(int swatch);
     void rebuild();
     void addSwatch();
     void removeSwatch();
