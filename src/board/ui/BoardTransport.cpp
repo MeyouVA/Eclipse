@@ -48,6 +48,7 @@ void BoardWindow::buildTimeline()
     m_timeline->addSoundtrackSlipControl();
     m_timeline->addPanelReviewControl();
     connect(m_timeline, &BoardTimeline::panelReviewRequested, this, &BoardWindow::showPanelReview);
+    connect(m_timeline, &BoardTimeline::illustratedReviewMenuRequested, this, &BoardWindow::showIllustratedReviewMenu);
     connect(m_timeline, &BoardTimeline::soundtrackSlipRequested, this, &BoardWindow::showSoundtrackSlip);
     connect(m_timeline, &BoardTimeline::soundtrackWavMenuRequested, this, &BoardWindow::showSoundtrackWavMenu);
     connect(m_timeline, &BoardTimeline::seek, m_playback, [this](int frame) { m_playback->seek(frame); });

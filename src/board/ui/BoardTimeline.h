@@ -37,6 +37,7 @@ signals:
     void soundtrackSlipRequested();
     void soundtrackWavMenuRequested(QWidget* source);
     void panelReviewRequested(QWidget* source);
+    void illustratedReviewMenuRequested(QWidget* source);
 
 protected:
     bool event(QEvent* event) override;

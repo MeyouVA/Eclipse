@@ -173,6 +173,7 @@ private:
     void dropPanel(int sourceShot, int sourcePanel, int targetShot, int targetPanel, bool after, bool wholeScene);
     void buildTimeline();
     void showPanelReview(QWidget* source);
+    void showIllustratedReviewMenu(QWidget* source);
     void showPlaybackFrame(int frame);
     void updatePlaybackActions();
     void navigateBoard(QString const& operation);

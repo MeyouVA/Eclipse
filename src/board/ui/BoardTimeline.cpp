@@ -15,7 +15,9 @@
 #include <QToolTip>
 #include <QWheelEvent>
 #include <cmath>
+#include <functional>
 #include <limits>
+#include <utility>
 
 namespace {
 constexpr int rulerHeight = 25;
@@ -26,6 +28,59 @@ constexpr int rulerInset = 6;
 constexpr int resizePreviewPadding = 5;
 constexpr int cameraKeyY = rulerHeight + panelHeight - 8;
 constexpr int cameraKeyRadius = 4;
+
+class ReviewGutterButton final : public QToolButton {
+public:
+    ReviewGutterButton(QWidget* parent, std::function<void()> context)
+        : QToolButton(parent), m_context(std::move(context)) {}
+
+protected:
+    bool event(QEvent* event) override
+    {
+        auto const type = event->type();
+        if (type == QEvent::Hide || type == QEvent::UngrabMouse || type == QEvent::EnabledChange)
+            m_contextPressed = false;
+        if (isEnabled() && !visibleRegion().isEmpty()) {
+            if (type == QEvent::MouseButtonPress || type == QEvent::MouseButtonRelease || type == QEvent::MouseButtonDblClick) {
+                auto const* const mouse = static_cast<QMouseEvent const*>(event);
+                if (mouse->button() == Qt::RightButton && mouse->modifiers() == Qt::NoModifier) {
+                    bool const inside = rect().contains(mouse->position().toPoint());
+                    if (type != QEvent::MouseButtonRelease)
+                        m_contextPressed = inside;
+                    else {
+                        bool const requested = std::exchange(m_contextPressed, false) && inside;
+                        if (requested)
+                            m_context();
+                    }
+                    event->accept();
+                    return true;
+                }
+            }
+            if (type == QEvent::ContextMenu) {
+                // The exact press/release and focused context keys already handle this request.
+                event->accept();
+                return true;
+            }
+            if (hasFocus() && (type == QEvent::ShortcutOverride || type == QEvent::KeyPress)) {
+                auto const* const key = static_cast<QKeyEvent const*>(event);
+                bool const contextKey = (key->key() == Qt::Key_Menu && key->modifiers() == Qt::NoModifier)
+                    || (key->key() == Qt::Key_F10 && key->modifiers() == Qt::ShiftModifier);
+                if (contextKey) {
+                    event->accept();
+                    if (type == QEvent::KeyPress && !key->isAutoRepeat())
+                        m_context();
+                    return true;
+                }
+            }
+        }
+        return QToolButton::event(event);
+    }
+
+private:
+    std::function<void()> m_context;
+    bool m_contextPressed = false;
+};
+
 }
 
 BoardTimeline::BoardTimeline(QWidget* parent) : QAbstractScrollArea(parent)
@@ -126,10 +181,10 @@ void BoardTimeline::addPanelReviewControl()
         return;
     // It sits in the paint-only panel gutter, but as a dock child it does
     // not take the viewport's click-to-focus path and submit an Inspector edit.
-    m_panelReview = new QToolButton(dock);
+    m_panelReview = new ReviewGutterButton(dock, [this] { emit illustratedReviewMenuRequested(m_panelReview); });
     m_panelReview->setObjectName(QStringLiteral("BoardPanelReviewButton"));
     m_panelReview->setAccessibleName(tr("Panel Review"));
-    m_panelReview->setToolTip(tr("Panel Review: browse, filter and mark storyboard panels."));
+    m_panelReview->setToolTip(tr("Panel Review: browse, filter and mark storyboard panels. Right-click, or focus it and use Menu or Shift+F10, to export a Review Sheet with optional artwork."));
     m_panelReview->setAccessibleDescription(m_panelReview->toolTip());
     m_panelReview->setAutoRaise(true);
     m_panelReview->setStyleSheet(QStringLiteral("QToolButton { padding: 0px 3px; border: 1px solid transparent; }"

@@ -5,6 +5,7 @@
 
 class BoardDocument;
 class QMainWindow;
+class QWidget;
 struct BoardProject;
 namespace StoryboardPdf { struct Profile; }
 
@@ -20,5 +21,6 @@ void selectedAnimationScene(QMainWindow& owner, BoardDocument const& document, i
                             std::function<bool()> const& canExport);
 void selectedAnimationRange(QMainWindow& owner, BoardDocument const& document, int currentShot,
                             std::function<bool()> const& canExport);
-void reviewSheet(QMainWindow& owner, BoardDocument const& document, int shot, int panel);
+void reviewSheet(QMainWindow& owner, BoardDocument const& document, int shot, int panel,
+                 std::function<QString()> const& illustratedBlock = {}, QWidget* host = nullptr);
 }

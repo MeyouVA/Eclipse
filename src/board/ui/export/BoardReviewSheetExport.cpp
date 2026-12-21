@@ -1,7 +1,10 @@
 #include "board/ui/export/BoardExport.h"
+#include "board/ui/export/BoardReviewIllustrations.h"
 #include "board/model/BoardDocument.h"
 #include "board/ui/BoardFrameNumbers.h"
 
+#include <QBuffer>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QDateTime>
@@ -65,7 +68,7 @@ void authoredText(QXmlStreamWriter& html, QString const& element, QString const&
 }
 
 void writeSheet(QXmlStreamWriter& html, BoardProject const& project, QVector<BoardSpan> const& spans,
-                Range range, QString const& scope)
+                Range range, QString const& scope, QVector<board_review_art::Still> const* stills = nullptr)
 {
     QString const& title = project.title.trimmed().isEmpty() ? project.name : project.title;
     html.setAutoFormatting(true);
@@ -76,20 +79,25 @@ void writeSheet(QXmlStreamWriter& html, BoardProject const& project, QVector<Boa
     html.writeAttribute(QStringLiteral("charset"), QStringLiteral("utf-8"));
     html.writeEmptyElement(QStringLiteral("meta"));
     html.writeAttribute(QStringLiteral("http-equiv"), QStringLiteral("Content-Security-Policy"));
-    html.writeAttribute(QStringLiteral("content"),
-        QStringLiteral("default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"));
+    html.writeAttribute(QStringLiteral("content"), stills
+        ? QStringLiteral("default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'")
+        : QStringLiteral("default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"));
     html.writeEmptyElement(QStringLiteral("meta"));
     html.writeAttribute(QStringLiteral("name"), QStringLiteral("viewport"));
     html.writeAttribute(QStringLiteral("content"), QStringLiteral("width=device-width, initial-scale=1"));
     html.writeTextElement(QStringLiteral("title"), tr("%1 — Review Sheet").arg(title));
-    html.writeTextElement(QStringLiteral("style"), QStringLiteral(
+    QString style = QStringLiteral(
         "body{margin:2rem auto;padding:0 1rem;max-width:54rem;background:#fff;color:#181b20;"
         "font:1rem/1.5 system-ui,sans-serif;overflow-wrap:anywhere}"
         "header{border-bottom:2px solid #40536b}"
         "section{margin:2rem 0}article{border:1px solid #a5aeb9;border-radius:.4rem;padding:1rem;margin:.75rem 0;"
         "break-inside:avoid}h1,h2,h3{line-height:1.2;margin:.4rem 0}h1,h2,h3,dt,dd{white-space:pre-wrap}"
         "p{margin:.4rem 0}header p{white-space:pre-wrap}dt{font-weight:600;margin-top:.6rem}dd{margin:0}"
-        "@media print{body{max-width:none;margin:0}article{border-color:#777}}"));
+        "@media print{body{max-width:none;margin:0}article{border-color:#777}}");
+    if (stills)
+        style += QStringLiteral("figure{margin:.65rem 0}img{display:block;max-width:100%;height:auto;background:#eee}"
+                                "figcaption{font-size:.9rem;margin-top:.25rem}");
+    html.writeTextElement(QStringLiteral("style"), style);
     html.writeEndElement(); // head
 
     html.writeStartElement(QStringLiteral("body"));
@@ -101,6 +109,8 @@ void writeSheet(QXmlStreamWriter& html, BoardProject const& project, QVector<Boa
     html.writeTextElement(QStringLiteral("p"), tr("%1 · %2 · %3 fps")
         .arg(scope, rangeSummary(project, spans, range),
              QString::number(project.fps, 'g', QLocale::FloatingPointShortest)));
+    if (stills)
+        html.writeTextElement(QStringLiteral("p"), tr("Illustrations show the first frame of each panel, with its authored camera and any in-scope dissolve. No audio is included."));
     html.writeEndElement(); // header
 
     QStringList captionKeys;
@@ -136,6 +146,22 @@ void writeSheet(QXmlStreamWriter& html, BoardProject const& project, QVector<Boa
         authoredText(html, QStringLiteral("h3"), panel.name.isEmpty() ? heading : tr("%1 — %2").arg(heading, panel.name));
         QString const duration = span.length == 1 ? tr("Duration: 1 frame") : tr("Duration: %1 frames").arg(span.length);
         html.writeTextElement(QStringLiteral("p"), tr("%1 · %2").arg(frameRange(first, last), duration));
+
+        if (stills) {
+            auto const& still = (*stills)[i - range.first];
+            html.writeStartElement(QStringLiteral("figure"));
+            html.writeAttribute(QStringLiteral("data-sampled-frame"), QString::number(first));
+            html.writeAttribute(QStringLiteral("data-panel-frame"), QStringLiteral("1"));
+            html.writeEmptyElement(QStringLiteral("img"));
+            html.writeAttribute(QStringLiteral("src"), QStringLiteral("data:image/png;base64,") + QString::fromLatin1(still.png64));
+            html.writeAttribute(QStringLiteral("width"), QString::number(still.size.width()));
+            html.writeAttribute(QStringLiteral("height"), QString::number(still.size.height()));
+            html.writeAttribute(QStringLiteral("alt"), tr("Scene %1, panel %2 at project frame %3").arg(sceneNumber).arg(panelNumber).arg(first));
+            html.writeTextElement(QStringLiteral("figcaption"), still.dissolve
+                ? tr("Project frame %1 (panel frame 1, incoming dissolve)").arg(first)
+                : tr("Project frame %1 (panel frame 1)").arg(first));
+            html.writeEndElement(); // figure
+        }
 
         QHash<QString, QString> captions;
         for (auto const& caption : panel.captions)
@@ -186,8 +212,10 @@ std::optional<Destination> destination(QString const& path)
 }
 }
 
-void BoardExport::reviewSheet(QMainWindow& owner, BoardDocument const& document, int shot, int panel)
+void BoardExport::reviewSheet(QMainWindow& owner, BoardDocument const& document, int shot, int panel,
+                              std::function<QString()> const& illustratedBlock, QWidget* host)
 {
+    QWidget& parent = host ? *host : static_cast<QWidget&>(owner);
     BoardProject const project = document.project();
     QVector<BoardSpan> const spans = project.spans();
     if (spans.isEmpty())
@@ -196,7 +224,7 @@ void BoardExport::reviewSheet(QMainWindow& owner, BoardDocument const& document,
     QString const projectPath = document.path();
     QString const packPath = document.packPath();
     bool changed = false;
-    QDialog chooser(&owner);
+    QDialog chooser(&parent);
     chooser.setObjectName(QStringLiteral("BoardReviewSheetOptions"));
     chooser.setWindowTitle(tr("Export Review Sheet"));
     auto const noticeChange = [&] { changed = true; };
@@ -251,8 +279,46 @@ void BoardExport::reviewSheet(QMainWindow& owner, BoardDocument const& document,
     updateRange(scopes->currentIndex());
 
     auto* const buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &chooser);
-    buttons->button(QDialogButtonBox::Ok)->setText(tr("Next"));
+    auto* const next = buttons->button(QDialogButtonBox::Ok);
+    next->setText(tr("Next"));
+    QCheckBox* includeArt = nullptr;
+    std::optional<board_review_art::Source> source;
+    if (illustratedBlock) {
+        if (packPath.isEmpty() && !document.isLegacyProject())
+            source = board_review_art::localSource(projectPath);
+        includeArt = new QCheckBox(tr("Include panel &artwork"), &chooser);
+        includeArt->setObjectName(QStringLiteral("BoardReviewIncludeArtwork"));
+        includeArt->setEnabled(source.has_value());
+        layout->addWidget(includeArt);
+        auto* const help = new QLabel(&chooser);
+        help->setObjectName(QStringLiteral("BoardReviewArtworkStatus"));
+        help->setTextFormat(Qt::PlainText);
+        help->setWordWrap(true);
+        layout->addWidget(help);
+        auto const refreshArt = [&, help] {
+            int const row = scopes->currentIndex();
+            QString const issue = includeArt->isChecked() && row >= 0 && row < ranges.size()
+                ? board_review_art::scopeProblem(project, spans, ranges[row].first, ranges[row].end) : QString{};
+            QSize const size = board_review_art::imageSize(project);
+            next->setEnabled(issue.isEmpty());
+            help->setText(!source ? tr("Artwork requires a plain storyboard in a local Windows NTFS folder.")
+                : !issue.isEmpty() ? issue
+                : tr("Artwork: each panel's first project frame at its authored camera (%1 × %2 pixels). Up to %3 panels and 24 MiB of embedded data. Dissolves use only panels in this scope.")
+                    .arg(size.width()).arg(size.height()).arg(board_review_art::maxPanels));
+            includeArt->setAccessibleDescription(help->text());
+        };
+        QObject::connect(includeArt, &QCheckBox::toggled, &chooser, refreshArt);
+        QObject::connect(scopes, &QComboBox::currentIndexChanged, &chooser, refreshArt);
+        refreshArt();
+    }
     layout->addWidget(buttons);
+    if (includeArt) {
+        // Keep the established Scope > Next > Cancel route. Backtab from Scope reaches the optional art check.
+        QWidget::setTabOrder(scopes, next);
+        QWidget::setTabOrder(next, buttons->button(QDialogButtonBox::Cancel));
+        QWidget::setTabOrder(buttons->button(QDialogButtonBox::Cancel), includeArt);
+        QWidget::setTabOrder(includeArt, scopes);
+    }
     QObject::connect(buttons, &QDialogButtonBox::accepted, &chooser, &QDialog::accept);
     QObject::connect(buttons, &QDialogButtonBox::rejected, &chooser, &QDialog::reject);
     scopes->setFocus();
@@ -263,14 +329,52 @@ void BoardExport::reviewSheet(QMainWindow& owner, BoardDocument const& document,
         return;
     Range const range = ranges[row];
     QString const scope = scopes->itemText(row);
+    bool const illustrated = includeArt && includeArt->isChecked();
+    auto const currentArt = [&] {
+        if (!sameProject())
+            return false;
+        if (QString const reason = illustratedBlock(); !reason.isEmpty()) {
+            owner.statusBar()->showMessage(reason, 6000);
+            return false;
+        }
+        return true;
+    };
+    QByteArray picturedPage;
+    if (illustrated) {
+        if (!currentArt())
+            return;
+        if (!source || board_review_art::localSource(projectPath) != source) {
+            warning(parent, tr("The source storyboard file changed or is unavailable. Close and reopen the review export."));
+            return;
+        }
+        QString issue;
+        auto const stills = board_review_art::capture(project, spans, range.first, range.end, issue);
+        if (stills.size() != range.end - range.first) {
+            warning(parent, issue);
+            return;
+        }
+        QBuffer buffer(&picturedPage);
+        if (!buffer.open(QIODevice::WriteOnly)) {
+            warning(parent, tr("Could not prepare the illustrated sheet."));
+            return;
+        }
+        QXmlStreamWriter html(&buffer);
+        writeSheet(html, project, spans, range, scope, &stills);
+        if (html.hasError() || picturedPage.size() > board_review_art::maxSheet) {
+            warning(parent, tr("The illustrated sheet could not be encoded within its file limit."));
+            return;
+        }
+    }
 
     QDir const directory = QFileInfo(packPath.isEmpty() ? projectPath : packPath).dir();
-    QFileDialog save(&owner, tr("Save Review Sheet"), directory.absolutePath(), tr("Review Sheet (*.html)"));
+    QFileDialog save(&parent, illustrated ? tr("Save Illustrated Review Sheet") : tr("Save Review Sheet"),
+                     directory.absolutePath(), tr("Review Sheet (*.html)"));
     save.setAcceptMode(QFileDialog::AcceptSave);
     save.setFileMode(QFileDialog::AnyFile);
     save.setOption(QFileDialog::DontConfirmOverwrite);
     save.setDefaultSuffix(QStringLiteral("html"));
-    save.selectFile(project.name + QStringLiteral(" - ") + tr("Review Sheet") + QStringLiteral(".html"));
+    save.selectFile(project.name + QStringLiteral(" - ")
+                    + (illustrated ? tr("Illustrated Review Sheet") : tr("Review Sheet")) + QStringLiteral(".html"));
     if (save.exec() != QDialog::Accepted || !sameProject())
         return;
     QString const path = save.selectedFiles().value(0);
@@ -283,6 +387,16 @@ void BoardExport::reviewSheet(QMainWindow& owner, BoardDocument const& document,
 #endif
     ) {
         warning(owner, tr("Choose a filename ending in .html."));
+        return;
+    }
+    if (illustrated) {
+        QString issue;
+        if (!board_review_art::publishNew(path, picturedPage, *source, currentArt, issue)) {
+            if (!issue.isEmpty())
+                warning(parent, issue);
+            return;
+        }
+        owner.statusBar()->showMessage(tr("Illustrated Review Sheet exported to %1").arg(QDir::toNativeSeparators(path)), 6000);
         return;
     }
     auto const original = destination(path);
