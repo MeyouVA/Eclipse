@@ -22,6 +22,12 @@ Clipping distances are measured from the camera's eye in scene units. A near val
 a far value of zero is unlimited. Artwork crossing a clipping plane is trimmed at the plane. These settings are saved with the scene.</p>
 <p><b>View &gt; Snapshots</b> keeps five rendered compositions for comparison. Take a snapshot in a slot, show that slot,
 then choose <b>Show Scene</b> to return to the current frame. Snapshots stay in memory during the session.</p>
+<p>To compare two frozen renders, choose <b>Compare Camera Frames</b> in Camera Options or <b>View &gt; Snapshots</b>.
+Pause playback, capture A, then close the comparison to keep working. Reopen it to capture B on another frame or after editing the
+same frame. The Wipe shows A from the left and B from the right. <b>Changed pixels</b> marks exact 8-bit colour or opacity changes in gold.
+The captures last only in this window and scene; nothing is saved or exported. Clear the captures before comparing at a new output size.
+This comparison supports ordinary local 2D layer stacks, up to 4096 pixels per side and 8,388,608 pixels per frame.
+Linked pictures, colour-managed renders, custom graphs, effects and pose drivers are not captured.</p>
 <h2 id="depth">Depth</h2>
 <p><b>Scene &gt; Scene Settings &gt; Projection</b> can be Orthographic: depth then only puts layers in front of and behind one another.</p>
 <p>Every layer has a depth (Z). Nearer layers look bigger and slide by faster when the camera moves. The <b>Top</b>, <b>Side</b> and

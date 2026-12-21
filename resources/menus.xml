@@ -195,6 +195,8 @@
     <item id="ShowSnapshot4" text="Show Snapshot 4" responder="camera" slot="onActionShowSnapshot(QString)" itemParameter="4"/>
     <item id="ShowSnapshot5" text="Show Snapshot 5" responder="camera" slot="onActionShowSnapshot(QString)" itemParameter="5"/>
     <item id="HideSnapshot" text="Show Scene" responder="camera" slot="onActionHideSnapshot()"/>
+    <separator/>
+    <item id="CompareCameraFrames" text="Compare Camera Frames..." responder="window" slot="onActionCompareCameraFrames()" tooltip="Compare two frozen renders of this scene with a wipe or a pixel change map."/>
    </menu>
    <item id="NextColour" icon="misc/nextcolour" text="Next C&amp;olour" shortcut="shortcut.nextColour" responder="window" slot="onActionNextColour()"/>
    <item id="PreviousColour" icon="misc/prevcolour" text="Previous Colo&amp;ur" shortcut="shortcut.prevColour" responder="window" slot="onActionPreviousColour()"/>

@@ -689,6 +689,10 @@ void MainWindow::createCameraView()
             }
         }
 
+        if (menu) {
+            if (QAction* const compare = m_actions->action(QStringLiteral("CompareCameraFrames")))
+                menu->addAction(compare);
+        }
         return menu;
     });
     auto updateCameraSolo = [this, bar, clearSolo, playbackSolo, play] {

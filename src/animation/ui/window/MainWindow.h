@@ -48,6 +48,7 @@ class ColourEditor;
 class ViewTitleBar;
 class WorkspaceShelf;
 struct WindowRigPoseShelf;
+struct WindowFrameComparison;
 
 struct MovieChoices {
     int first = 0;
@@ -440,6 +441,7 @@ public slots:
     // View: Normal View or Render View; the Render View's rendering; the Camera view's time limits.
     void onActionCameraViewMode(QString const& mode);
     void onActionRenderCurrentFrame();
+    void onActionCompareCameraFrames();
     void onActionViewAutoRender(bool on);
     void onActionProgressiveRender(bool on);
     void onActionViewTimeoutOff(bool on);
@@ -1277,6 +1279,7 @@ private:     // while a template is being edited: the scene put aside
     QComboBox* m_workspaceBox = nullptr;
     WorkspaceShelf* m_workspaceShelf = nullptr;
     std::shared_ptr<WindowRigPoseShelf> m_rigPoseShelf;
+    std::shared_ptr<WindowFrameComparison> m_frameComparison;
     Xsheet* m_xsheet = nullptr;
     // Inside symbols: for each one entered, the cells of the layer showing it and the frame of the scene around it.
     struct GlobalFrame {
