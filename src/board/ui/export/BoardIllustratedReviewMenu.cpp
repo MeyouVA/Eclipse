@@ -64,8 +64,10 @@ void BoardWindow::showIllustratedReviewMenu(QWidget* source)
     if ((chosen != review && chosen != pictures) || !owner || !block().isEmpty())
         return;
     QScopedValueRollback<bool> const exporting(m_exporting, true);
-    if (chosen == pictures)
+    if (chosen == pictures) {
+        QScopedValueRollback<bool> const packedPictures(m_exportingPackedPictures, !packed.isEmpty());
         BoardExport::pictureRange(*this, *owner->window(), m_document, selected.first, selected.second, block);
-    else
+    } else {
         BoardExport::reviewSheet(*this, m_document, selected.first, selected.second, block, owner->window());
+    }
 }

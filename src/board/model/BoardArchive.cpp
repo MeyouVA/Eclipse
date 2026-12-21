@@ -1,8 +1,11 @@
 #include "board/model/BoardArchive.h"
 #include "board/model/BoardProject.h"
+#include "board/model/BoardProjectFolder.h"
+#include "board/model/BoardSoundtrackReference.h"
 #include "formats/archive/Zip.h"
 
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -81,7 +84,7 @@ struct Staged {
     QString name;
 };
 
-Staged stage(QString const& archive, QDir const& parent, QString* error)
+Staged stage(QString const& archive, QDir const& parent, QString* error, BoardArchive::CacheEvidence* evidence = nullptr)
 {
     auto none = [error](QString const& message) {
         fail(error, message);
@@ -113,16 +116,33 @@ Staged stage(QString const& archive, QDir const& parent, QString* error)
     if (!result.folder->isValid())
         return none(tr("Could not prepare the restore folder: %1").arg(result.folder->errorString()));
     QDir const working(result.folder->path());
-    if (!project.save(working.filePath(result.filename), error))
+    if (evidence) {
+        QByteArray const bytes = project.toBytes(error);
+        if (bytes.isEmpty() || !BoardProjectFolder::save(working.filePath(result.filename), bytes, error, {}, {}, &evidence->project))
+            return {};
+    } else if (!project.save(working.filePath(result.filename), error)) {
         return {};
+    }
     if (hasAudio && !writeFile(working.filePath(audioEntry), *audioBytes, error))
         return {};
+    if (evidence && hasAudio && project.sound.asset.endsWith(u".wav", Qt::CaseInsensitive)
+        && audioBytes->size() <= BoardSoundtrackReference::maxPcmBytes) {
+        evidence->audioAsset = project.sound.asset;
+        evidence->audio = QCryptographicHash::hash(*audioBytes, QCryptographicHash::Sha256);
+    }
     return result;
 }
 }
 
 QString BoardArchive::extract(QString const& archive, QString const& directory, QString* error)
 {
+    return extract(archive, directory, error, nullptr);
+}
+
+QString BoardArchive::extract(QString const& archive, QString const& directory, QString* error, CacheEvidence* evidence)
+{
+    if (evidence)
+        *evidence = {};
     if (error)
         error->clear();
     auto reject = [error](QString const& message) {
@@ -132,7 +152,7 @@ QString BoardArchive::extract(QString const& archive, QString const& directory, 
     QDir parent(directory);
     if (directory.isEmpty() || !parent.exists())
         return reject(tr("Choose an existing folder in which to unpack the project."));
-    Staged staged = stage(archive, parent, error);
+    Staged staged = stage(archive, parent, error, evidence);
     if (!staged.folder)
         return {};
     if (QFileInfo::exists(parent.filePath(staged.name)) || QFileInfo(parent.filePath(staged.name)).isSymLink())

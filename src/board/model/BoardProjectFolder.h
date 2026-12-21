@@ -5,6 +5,7 @@
 #include <QSet>
 #include <QJsonObject>
 #include <QRegularExpression>
+#include <QStringList>
 #include <functional>
 
 namespace BoardProjectFolder {
@@ -13,8 +14,12 @@ inline constexpr char saveLockName[] = ".eclipse-board-save.lock";
 inline constexpr char copyLockName[] = ".eclipse-board-copy.lock";
 QRegularExpression const& drawingAssetPattern();
 QRegularExpression const& pictureAssetPattern();
+struct Published {
+    QByteArray manifest;
+    QStringList artwork;
+};
 bool save(QString const& path, QByteArray const& embedded, QString* error, QString const& assetRoot = {},
-          std::function<bool()> const& publishBeforeManifest = {});
+          std::function<bool()> const& publishBeforeManifest = {}, Published* published = nullptr);
 bool assemble(QString const& path, QJsonObject& manifest, QString* error);
 bool referencedArtwork(QJsonObject const& manifest, QSet<QString>& used);
 bool matchesDigest(QFileInfo const& info, QString const& digest);

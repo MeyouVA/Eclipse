@@ -101,7 +101,7 @@ struct Input {
     }
 };
 
-Input openSource(BoardProject const& project, QString const& projectPath)
+Input openSource(BoardProject const& project, QString const& projectPath, QByteArrayView expectedContent = {})
 {
     auto const denied = [](char const* problem) {
         Input unavailable;
@@ -139,6 +139,8 @@ Input openSource(BoardProject const& project, QString const& projectPath)
     input.bytes = Local::read(input.wav, wav->size);
     if (quint64(input.bytes.size()) != wav->size || !input.sameDisk())
         return denied("The storyboard or its WAV changed during inspection. Review it again.");
+    if (!expectedContent.isEmpty() && QByteArrayView(QCryptographicHash::hash(input.bytes, QCryptographicHash::Sha256)) != expectedContent)
+        return denied("The working soundtrack no longer matches the WAV from the opened pack.");
     auto const parsed = waveInfo(input.bytes);
     if (!parsed.format.rate)
         return denied("The soundtrack is not a complete mono or stereo 16-bit PCM WAV.");
@@ -354,6 +356,19 @@ Source inspect(BoardProject const& project, QString const& projectPath)
     Q_UNUSED(projectPath);
     return {{}, {}, say("Soundtrack WAV export currently requires a local Windows NTFS folder.")};
 #endif
+}
+
+Source inspectUnpacked(BoardProject const& project, QString const& projectPath, QByteArrayView content)
+{
+#ifdef Q_OS_WIN
+    if (content.size() == QCryptographicHash::hashLength(QCryptographicHash::Sha256))
+        return openSource(project, projectPath, content).description;
+#else
+    Q_UNUSED(project);
+    Q_UNUSED(projectPath);
+    Q_UNUSED(content);
+#endif
+    return {{}, {}, say("This pack's working soundtrack could not be verified.")};
 }
 
 bool saveNew(BoardProject const& project, QString const& projectPath, Source const& reviewedSource,

@@ -72,7 +72,7 @@ QString soundSummary(Reference::Plan const& plan)
 }
 
 std::optional<Choice> choose(QWidget& host, BoardProject const& project, QVector<BoardSpan> const& spans,
-                             qsizetype panelRow, QString const& path, std::function<QString()> const& block)
+                             qsizetype panelRow, Pictures::Source const& source, std::function<QString()> const& block)
 {
     auto const& panel = spans[panelRow];
     qsizetype sceneFirst = panelRow, sceneLast = panelRow;
@@ -85,7 +85,9 @@ std::optional<Choice> choose(QWidget& host, BoardProject const& project, QVector
     dialog.setObjectName(QStringLiteral("BoardPictureRangeOptions"));
     dialog.setWindowTitle(tr("Export Picture Range"));
     auto* const layout = new QVBoxLayout(&dialog);
-    QString const picturesOnly = tr("Make a new folder of transparent full-size PNGs and a picture index. No audio is read or exported. The storyboard is not saved.");
+    QString const picturesOnly = source.packed
+        ? tr("Export transparent full-size PNGs from the open pack's working cut, including accepted edits. No audio is read. The pack is not saved.")
+        : tr("Make a new folder of transparent full-size PNGs and a picture index. No audio is read or exported. The storyboard is not saved.");
     auto* const description = plain(picturesOnly, dialog);
     layout->addWidget(description);
     auto* const audio = new QCheckBox(tr("Include aligned soundtrack &WAV"), &dialog);
@@ -134,7 +136,8 @@ std::optional<Choice> choose(QWidget& host, BoardProject const& project, QVector
         auto const scope = scopes->currentIndex();
         bool const withSoundtrack = audio->isChecked();
         description->setText(withSoundtrack
-            ? tr("Make one new folder of full-size transparent PNGs, an aligned soundtrack WAV and an index. The storyboard is not saved.")
+            ? (source.packed ? tr("Export pictures from the open pack's working cut and an aligned WAV from its verified soundtrack. The pack is not saved.")
+                             : tr("Make one new folder of full-size transparent PNGs, an aligned soundtrack WAV and an index. The storyboard is not saved."))
             : picturesOnly);
         sound->hide();
         bool const custom = scope == 2;
@@ -162,7 +165,7 @@ std::optional<Choice> choose(QWidget& host, BoardProject const& project, QVector
             Choice choice{range, {}};
             if (withSoundtrack) {
                 if (!inspected)
-                    inspected = Reference::inspect(project, path);
+                    inspected = Pictures::inspectSoundtrack(project, source);
                 issue = inspected->issue;
                 if (issue.isEmpty()) {
                     auto const plan = Reference::prepare(project.sound, project.fps, project.startFrame,
@@ -177,9 +180,14 @@ std::optional<Choice> choose(QWidget& host, BoardProject const& project, QVector
             }
             if (issue.isEmpty()) {
                 selected = std::move(choice);
-                problem->setText(withSoundtrack
-                    ? tr("Choose a parent outside the storyboard. No folder is replaced. Limits: 192 MiB of PNGs and 96 MiB of PCM.")
-                    : tr("Choose an existing parent folder outside the storyboard folder. Existing picture folders are never replaced. PNGs are limited to 192 MiB per export."));
+                if (source.packed)
+                    problem->setText(withSoundtrack
+                        ? tr("Choose a parent outside the pack's folder and working cache. Nothing is replaced. Limits: 192 MiB of PNGs and 96 MiB of PCM.")
+                        : tr("Choose a parent outside the pack's folder and working cache. Nothing is replaced. Limit: 192 MiB of PNGs."));
+                else
+                    problem->setText(withSoundtrack
+                        ? tr("Choose a parent outside the storyboard. No folder is replaced. Limits: 192 MiB of PNGs and 96 MiB of PCM.")
+                        : tr("Choose an existing parent folder outside the storyboard folder. Existing picture folders are never replaced. PNGs are limited to 192 MiB per export."));
             } else {
                 problem->setText(tr("%1 Uncheck Include aligned soundtrack WAV to export pictures only.").arg(issue));
             }
@@ -220,10 +228,11 @@ void BoardExport::pictureRange(QMainWindow& owner, QWidget& host, BoardDocument 
     };
     if (!reportBlock())
         return;
-    auto const source = !document.isLegacyProject() && document.packPath().isEmpty()
-        ? board_review_art::localSource(document.path()) : std::nullopt;
+    auto const source = Pictures::currentSource(document);
     if (!source) {
-        warning(host, tr("Picture ranges require a plain storyboard in a local Windows NTFS folder. Packed, legacy and linked boards are not supported."));
+        warning(host, document.packPath().isEmpty()
+            ? tr("Picture ranges require a storyboard in a local Windows NTFS folder. Legacy and linked boards are not supported.")
+            : tr("This pack's open working copy could not be verified. Picture ranges require a freshly unpacked project from ordinary local NTFS files. For recovered or unverified changes, save a separate Storyboard folder before exporting."));
         return;
     }
 
@@ -232,7 +241,7 @@ void BoardExport::pictureRange(QMainWindow& owner, QWidget& host, BoardDocument 
     auto const found = std::find_if(spans.cbegin(), spans.cend(), [=](BoardSpan const& at) { return at.shot == shot && at.panel == panel; });
     if (found == spans.cend())
         return;
-    auto const chosen = choose(host, project, spans, found - spans.cbegin(), source->path, block);
+    auto const chosen = choose(host, project, spans, found - spans.cbegin(), *source, block);
     if (!chosen || !reportBlock())
         return;
     auto const& range = chosen->picture;
@@ -241,12 +250,13 @@ void BoardExport::pictureRange(QMainWindow& owner, QWidget& host, BoardDocument 
         warning(host, issue);
         return;
     }
-    if (board_review_art::localSource(document.path()) != source) {
-        warning(host, tr("The source storyboard file changed or is unavailable. Open the picture export again."));
+    if (Pictures::currentSource(document) != source) {
+        warning(host, source->packed ? tr("The open pack, working copy or lock changed. Open the picture export again.")
+                                     : tr("The source storyboard file changed or is unavailable. Open the picture export again."));
         return;
     }
 
-    QDir startingFolder = QFileInfo(document.path()).absoluteDir();
+    QDir startingFolder = QFileInfo(source->packed ? document.packPath() : document.path()).absoluteDir();
     startingFolder.cdUp();
     QFileDialog picker(&host, tr("Choose Parent Folder for the Picture Range"), startingFolder.absolutePath());
     picker.setObjectName(QStringLiteral("BoardPictureRangeDestination"));

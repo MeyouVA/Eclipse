@@ -9,6 +9,8 @@
 #include <optional>
 
 class QLockFile;
+namespace BoardPackedPicture { struct Proof; }
+namespace BoardProjectFolder { struct Published; }
 namespace BoardReviewExchange { struct Packet; struct Preview; }
 
 class ECLIPSE_BOARD_MODEL_API BoardDocument : public QObject {
@@ -25,6 +27,8 @@ public:
     bool openPack(QString const& pack, bool keepCache, QString* error = nullptr);
     QString const& packPath() const { return m_pack; }
     bool isPackCommitted() const;
+    // Only the exact open native session owns this optional, in-memory export evidence.
+    std::shared_ptr<BoardPackedPicture::Proof const> packedPictureProof() const;
     bool commitPack(QString* error = nullptr);
     void close();
     bool save(QString* error = nullptr);
@@ -174,6 +178,9 @@ private:
     QString recoveryPath() const;
     void clearRecovery();
     void leavePack();
+    std::shared_ptr<BoardPackedPicture::Proof const> beforePackedPictureWrite() const;
+    void afterPackedPictureWrite(std::shared_ptr<BoardPackedPicture::Proof const> const& proof, bool packed,
+                                 BoardProjectFolder::Published const* published = nullptr);
     void resetProject(BoardProject project, QString path, bool legacy = false);
     void applyPanelArtwork(int shot, int panel, QVector<BoardLayer> layers);
     void renewPanelReviewIdentity(BoardPanel& panel) const;
@@ -186,6 +193,7 @@ private:
     std::unique_ptr<QLockFile> m_projectLock;
     std::unique_ptr<QLockFile> m_packLock;
     QString m_pack;
+    std::shared_ptr<BoardPackedPicture::Proof const> m_packedPicture;
     bool m_legacy = false;
     bool m_wroteRecovery = false;
 };

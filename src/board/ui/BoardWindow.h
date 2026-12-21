@@ -196,6 +196,7 @@ private:
     ActionManager* m_actions;
     BoardDocument m_document;
     QTimer* m_recoveryTimer = nullptr;
+    bool m_exportingPackedPictures = false;
     QByteArray m_defaultLayout;
     BoardStage* m_stage = nullptr;
     BoardThumbnails* m_thumbnails = nullptr;

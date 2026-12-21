@@ -119,6 +119,11 @@ BoardWindow::BoardWindow(QWidget* parent) : QMainWindow(parent), m_actions(new A
     connect(&m_document, &BoardDocument::projectChanged, m_recoveryTimer, scheduleRecovery);
     connect(&m_document, &BoardDocument::panelReviewStatusChanged, m_recoveryTimer, scheduleRecovery);
     connect(m_recoveryTimer, &QTimer::timeout, this, [this] {
+        if (m_exportingPackedPictures) {
+            if (!m_document.path().isEmpty() && !m_document.undoStack()->isClean())
+                m_recoveryTimer->start();
+            return;
+        }
         QString error;
         if (!m_document.writeRecovery(&error)) {
             statusBar()->showMessage(error, 5000);

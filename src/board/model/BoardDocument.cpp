@@ -1,5 +1,6 @@
 #include "board/model/BoardDocument.h"
 #include "board/model/BoardPackCache.h"
+#include "board/model/BoardProjectFolder.h"
 #include "board/model/BoardReviewExchange.h"
 
 #include <QFileInfo>
@@ -219,6 +220,7 @@ void BoardDocument::close()
 
 void BoardDocument::resetProject(BoardProject project, QString path, bool legacy)
 {
+    m_packedPicture.reset();
     emit projectAboutToReset();
     {
         QSignalBlocker const block(&m_undo);
@@ -239,13 +241,22 @@ bool BoardDocument::save(QString* error)
             *error = tr("Open or create a project before saving.");
         return false;
     }
-    if (!m_project.save(m_path, error))
+    auto const pictureProof = beforePackedPictureWrite();
+    BoardProjectFolder::Published published;
+    if (pictureProof) {
+        auto const bytes = m_project.toBytes(error);
+        if (bytes.isEmpty() || !BoardProjectFolder::save(m_path, bytes, error, {}, {}, &published))
+            return false;
+    } else if (!m_project.save(m_path, error)) {
         return false;
+    }
     m_legacy = false;
     clearRecovery();
     m_undo.setClean();
-    if (!m_pack.isEmpty())
-        BoardPackCache::setCommitted(m_path, false);
+    if (!m_pack.isEmpty()) {
+        if (BoardPackCache::setCommitted(m_path, false))
+            afterPackedPictureWrite(pictureProof, false, &published);
+    }
     return true;
 }
 

@@ -16,6 +16,7 @@
 #include <algorithm>
 
 #ifdef Q_OS_WIN
+#include "board/model/BoardPackedPictureSourceWindows.h"
 #include "board/ui/export/BoardLocalPictureSourceWindows.h"
 #include "platform/LocalFolderStagingWindows.h"
 #endif
@@ -51,6 +52,46 @@ bool blends(BoardProject const& project, BoardSpan const& span, int frame)
 }
 
 namespace board_picture_range {
+
+std::optional<Source> currentSource(BoardDocument const& document)
+{
+    if (document.isLegacyProject())
+        return std::nullopt;
+    if (document.packPath().isEmpty()) {
+        if (auto const plain = board_review_art::localSource(document.path()))
+            return Source{document.path(), plain, {}};
+    }
+#ifdef Q_OS_WIN
+    else if (auto const proof = document.packedPictureProof()) {
+        auto const held = BoardPackedPicture::pin(*proof);
+        if (held && held->unchanged())
+            return Source{proof->workingPath, {}, proof};
+    }
+#endif
+    return std::nullopt;
+}
+
+BoardSoundtrackReference::Source inspectSoundtrack(BoardProject const& project, Source const& source)
+{
+    if (source.plain)
+        return BoardSoundtrackReference::inspect(project, source.path);
+#ifdef Q_OS_WIN
+    if (project.sound.asset.isEmpty())
+        return {{}, {}, tr("This storyboard has no soundtrack to export.")};
+    if (source.packed && source.packed->audio) {
+        auto const held = BoardPackedPicture::pin(*source.packed);
+        auto const& member = *source.packed->audio;
+        if (held && held->unchanged()) {
+            auto const wav = BoardPackedPicture::pinAudio(held->work, project.sound.asset, &member);
+            if (wav && wav->unchanged())
+                return BoardSoundtrackReference::inspectUnpacked(project, source.path, member.content);
+        }
+    }
+#else
+    Q_UNUSED(project);
+#endif
+    return {{}, {}, tr("The current soundtrack is not the verified local PCM WAV from this open pack.")};
+}
 
 qint64 Plan::display(int frame) const
 {
@@ -121,7 +162,7 @@ QString artworkProblem(BoardProject const& project, QVector<BoardSpan> const& sp
 }
 
 Result publish(BoardProject const& project, QVector<BoardSpan> const& spans, Plan const& range,
-               board_review_art::Source const& source, QString const& parent,
+               Source const& source, QString const& parent,
                std::optional<Soundtrack> const& soundtrack, std::function<bool(int)> const& step, QString& issue)
 {
     auto const fail = [&](char const* text) { issue = tr(text); return Result::Failed; };
@@ -130,9 +171,14 @@ Result publish(BoardProject const& project, QVector<BoardSpan> const& spans, Pla
     issue.clear();
     if (!step(0))
         return Result::Cancelled;
-    auto const input = board_local_picture::pinSource(source.path);
-    if (!input || input->stamp != source)
+    auto const input = source.plain ? board_local_picture::pinSource(source.path) : std::nullopt;
+    auto const packed = source.packed ? BoardPackedPicture::pin(*source.packed) : std::nullopt;
+    if (source.packed) {
+        if (!packed || !packed->unchanged())
+            return fail("The open pack, working copy or lock changed. No picture folder was published.");
+    } else if (!input || input->stamp != source.plain) {
         return fail("The source storyboard file changed or is unavailable. Open the picture export again.");
+    }
 
     auto const path = Local::absolute(parent);
     if (!path || path->parts.isEmpty()
@@ -141,18 +187,26 @@ Result publish(BoardProject const& project, QVector<BoardSpan> const& spans, Pla
     auto const output = Local::directory(*path, FILE_TRAVERSE | FILE_ADD_SUBDIRECTORY);
     if (!output)
         return fail("The destination must be a writable local NTFS folder without links.");
-    if (std::find(output->ids.cbegin(), output->ids.cend(), input->parent.identity()) != output->ids.cend())
+    if (packed && !packed->outside(*output))
+        return fail("Choose a parent outside both the packed storyboard folder and its working cache.");
+    if (input && std::find(output->ids.cbegin(), output->ids.cend(), input->parent.identity()) != output->ids.cend())
         return fail("Choose a folder outside the source storyboard folder.");
     QString const folder = range.folderName(soundtrack.has_value());
     if (!Local::absent(output->leaf(), folder))
         return fail("That picture folder already exists or is unavailable. Choose another parent folder; nothing is replaced.");
 
     std::unique_ptr<BoardSoundtrackReference::PinnedWave> wave;
+    std::optional<BoardPackedPicture::AudioPin> packedWave;
     if (soundtrack) {
         auto const& audio = soundtrack->plan;
         if (audio.scope.first != range.first || audio.scope.end != range.end || audio.firstDisplay != range.display(range.first)
             || audio.lastDisplay != range.display(range.end - 1))
             return fail("The soundtrack no longer matches the reviewed picture boundaries.");
+        if (packed) {
+            auto const& expected = source.packed->audio;
+            if (!expected || !(packedWave = BoardPackedPicture::pinAudio(packed->work, project.sound.asset, &*expected)))
+                return fail("The pack's verified WAV changed or is unavailable. No picture folder was published.");
+        }
         wave = BoardSoundtrackReference::PinnedWave::open(project, source.path, soundtrack->source, audio, &issue);
         if (!wave)
             return Result::Failed;
@@ -238,11 +292,15 @@ Result publish(BoardProject const& project, QVector<BoardSpan> const& spans, Pla
         return fail("Could not write the picture range index. No picture folder was published.");
     if (!step(range.count() + (wave ? 1 : 0)))
         return Result::Cancelled;
-    if (wave && !wave->sourceUnchanged())
+    if ((wave && !wave->sourceUnchanged()) || (packedWave && !packedWave->unchanged()))
         return fail("The soundtrack changed during export. No picture folder was published.");
-    auto const latest = Local::inspect(input->handle, false);
-    if (!latest || board_local_picture::sourceStamp(source.path, *latest) != source)
-        return fail("The source storyboard file changed. No picture folder was published.");
+    if (packed && !packed->unchanged())
+        return fail("The open pack, working copy or lock changed. No picture folder was published.");
+    if (input) {
+        auto const latest = Local::inspect(input->handle, false);
+        if (!latest || board_local_picture::sourceStamp(source.path, *latest) != source.plain)
+            return fail("The source storyboard file changed. No picture folder was published.");
+    }
     if (!Local::inspect(output->leaf(), true) || !stage.publish(output->leaf(), folder))
         return fail("Could not publish the picture folder. Existing files were not replaced.");
     return Result::Published;

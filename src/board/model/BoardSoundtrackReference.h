@@ -67,6 +67,8 @@ private:
 
 ECLIPSE_BOARD_MODEL_API Plan prepare(BoardSound const& sound, double fps, int displayOffset, Scope scope, Format format);
 ECLIPSE_BOARD_MODEL_API Source inspect(BoardProject const& project, QString const& projectPath);
+// Reuse the PCM inspector only after the caller pins the current unpacked member.
+ECLIPSE_BOARD_MODEL_API Source inspectUnpacked(BoardProject const& project, QString const& projectPath, QByteArrayView content);
 ECLIPSE_BOARD_MODEL_API bool saveNew(BoardProject const& project, QString const& projectPath, Source const& reviewedSource,
     Plan const& reviewedPlan, QString const& destination, std::function<bool()> const& stillCurrent, QString* error);
 

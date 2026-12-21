@@ -10,8 +10,10 @@
 #include "board/model/BoardSoundtrackReference.h"
 #include "board/ui/export/BoardReviewIllustrations.h"
 
+class BoardDocument;
 struct BoardProject;
 struct BoardSpan;
+namespace BoardPackedPicture { struct Proof; }
 
 namespace board_picture_range {
 
@@ -36,6 +38,15 @@ struct Plan {
     QString folderName(bool withSoundtrack = false) const;
 };
 
+struct Source {
+    QString path;
+    std::optional<board_review_art::Source> plain;
+    std::shared_ptr<BoardPackedPicture::Proof const> packed;
+    bool operator==(Source const&) const = default;
+};
+std::optional<Source> currentSource(BoardDocument const& document);
+BoardSoundtrackReference::Source inspectSoundtrack(BoardProject const& project, Source const& source);
+
 struct Soundtrack {
     BoardSoundtrackReference::Source source;
     BoardSoundtrackReference::Plan plan;
@@ -46,7 +57,7 @@ std::optional<Plan> plan(BoardProject const& project, QVector<BoardSpan> const& 
 QString artworkProblem(BoardProject const& project, QVector<BoardSpan> const& spans, Plan const& plan);
 enum class Result { Published, Cancelled, Failed };
 Result publish(BoardProject const& project, QVector<BoardSpan> const& spans, Plan const& range,
-               board_review_art::Source const& source, QString const& parent,
+               Source const& source, QString const& parent,
                std::optional<Soundtrack> const& soundtrack, std::function<bool(int)> const& step, QString& issue);
 
 } // namespace board_picture_range

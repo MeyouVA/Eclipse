@@ -58,6 +58,8 @@ public:
     explicit Assets(QDir root, QString* error, bool trackNewFiles = false)
         : m_root(std::move(root)), m_error(error), m_trackNewFiles(trackNewFiles) {}
 
+    QStringList writtenFiles() const { return m_written.values(); }
+
     void removeNewFiles() const
     {
         if (m_created.isEmpty() || !localFolder(QFileInfo(m_root.filePath(QStringLiteral("elements")))))
@@ -184,8 +186,10 @@ QRegularExpression const& BoardProjectFolder::pictureAssetPattern()
 }
 
 bool BoardProjectFolder::save(QString const& path, QByteArray const& embedded, QString* error, QString const& assetRoot,
-                              std::function<bool()> const& publishBeforeManifest)
+                              std::function<bool()> const& publishBeforeManifest, Published* published)
 {
+    if (published)
+        *published = {};
     QDir const root = assetRoot.isEmpty() ? QFileInfo(path).absoluteDir() : QDir(assetRoot);
     QLockFile lock(root.filePath(QLatin1String(saveLockName)));
     lock.setStaleLockTime(0);
@@ -253,6 +257,11 @@ bool BoardProjectFolder::save(QString const& path, QByteArray const& embedded, Q
     if (!writeFile(path, manifestBytes, error, publishBeforeManifest))
         return false;
     removeUnpublished.dismiss();
+    if (published) {
+        published->manifest = QCryptographicHash::hash(manifestBytes, QCryptographicHash::Sha256);
+        published->artwork = assets.writtenFiles();
+        published->artwork.sort();
+    }
     return true;
 }
 

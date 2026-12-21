@@ -148,6 +148,11 @@ QVector<BoardPackCache::Entry> BoardPackCache::pending()
 
 QString BoardPackCache::unpack(QString const& pack, QString* error)
 {
+    return unpack(pack, error, nullptr);
+}
+
+QString BoardPackCache::unpack(QString const& pack, QString* error, BoardArchive::CacheEvidence* evidence)
+{
     if (error)
         error->clear();
     auto reject = [error](QString const& message) {
@@ -161,7 +166,7 @@ QString BoardPackCache::unpack(QString const& pack, QString* error)
         return reject(tr("This packed project is already unpacked in the cache."));
     if (!QDir().mkpath(folder))
         return reject(tr("Could not create the project cache folder."));
-    QString const projectFile = BoardArchive::extract(pack, folder, error);
+    QString const projectFile = BoardArchive::extract(pack, folder, error, evidence);
     if (projectFile.isEmpty() || !writeMarker(folder, pack, projectFile, true)) {
         if (!projectFile.isEmpty())
             fail(error, tr("Could not record the packed project in the cache."));
