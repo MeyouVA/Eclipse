@@ -27,6 +27,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <memory>
 
 #include "canvas/FrameRender.h"
 #include "model/scene/Scene.h"
@@ -114,6 +115,18 @@ RenderQueue::RenderQueue(QWidget* parent) : QDialog(parent), m_jobs(load())
     auto* const tools = new QHBoxLayout(handoffTools);
     tools->setContentsMargins(0, 0, 0, 0);
     tools->addStretch(1);
+    auto const staging = std::make_shared<render_queue::HandoffStaging>();
+    auto* const staged = new QPushButton(handoffTools);
+    staged->setObjectName(QStringLiteral("RenderQueueHandoffStagingButton"));
+    staged->setAutoDefault(false);
+    staged->setToolTip(tr("View temporary Storyboard plans kept separately from the runnable queue."));
+    auto const updateStaging = [staging, staged] {
+        auto const count = render_queue::stagedShotCount(*staging);
+        staged->setText(tr("Staged Scenes (%1)...").arg(count));
+        staged->setEnabled(count > 0);
+    };
+    updateStaging();
+    tools->addWidget(staged);
     auto* const handoff = new QPushButton(tr("Storyboard &Handoff Plan..."), handoffTools);
     handoff->setObjectName(QStringLiteral("RenderQueueHandoffPlanButton"));
     handoff->setAutoDefault(false);
@@ -181,7 +194,17 @@ RenderQueue::RenderQueue(QWidget* parent) : QDialog(parent), m_jobs(load())
         save(m_jobs);
         fill();
     });
-    connect(handoff, &QPushButton::clicked, this, [this] { render_queue::showHandoffPlan(*this, m_jobs); });
+    connect(handoff, &QPushButton::clicked, this, [this, staging, staged, updateStaging] {
+        auto const before = render_queue::stagedShotCount(*staging);
+        render_queue::showHandoffPlan(*this, *staging);
+        updateStaging();
+        if (render_queue::stagedShotCount(*staging) > before)
+            staged->setFocus(Qt::OtherFocusReason);
+    });
+    connect(staged, &QPushButton::clicked, this, [this, staging, updateStaging] {
+        render_queue::showHandoffStaging(*this, *staging);
+        updateStaging();
+    });
     connect(review, &QPushButton::clicked, this, [this] { render_queue::showReview(this, m_jobs); });
     connect(run, &QPushButton::clicked, this, &RenderQueue::runQueue);
     connect(close, &QPushButton::clicked, this, &QDialog::accept);

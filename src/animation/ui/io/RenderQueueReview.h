@@ -24,8 +24,13 @@ struct Review {
 };
 
 Review inspectQueue(QVector<RenderQueue::Job> const& jobs, QHash<QString, SceneHeader> const& sceneHeaders = {});
+struct ReviewStagingAction {
+    QString unavailable;
+    std::function<QString()> addAll;
+};
+
 void showReview(QWidget* parent, QVector<RenderQueue::Job> jobs);
 void showReviewDialog(QWidget* parent, QVector<RenderQueue::Job> const& jobs, Review const& review,
-                      QString const& title = {}, QString const& introduction = {});
+                      QString const& title = {}, QString const& introduction = {}, ReviewStagingAction const& stage = {});
 
 }

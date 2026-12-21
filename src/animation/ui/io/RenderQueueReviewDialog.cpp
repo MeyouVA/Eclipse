@@ -5,8 +5,10 @@
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QHeaderView>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QPlainTextEdit>
+#include <QPushButton>
 #include <QScreen>
 #include <QSplitter>
 #include <QTableWidget>
@@ -57,7 +59,7 @@ void showReview(QWidget* parent, QVector<RenderQueue::Job> jobs)
 }
 
 void showReviewDialog(QWidget* parent, QVector<RenderQueue::Job> const& jobs, Review const& review,
-                      QString const& title, QString const& introduction)
+                      QString const& title, QString const& introduction, ReviewStagingAction const& stage)
 {
     bool const proposed = !introduction.isEmpty();
     QDialog dialog(parent);
@@ -122,6 +124,31 @@ void showReviewDialog(QWidget* parent, QVector<RenderQueue::Job> const& jobs, Re
             detail->setPlainText(details(row, jobs[row.queueRow - 1]));
         }
     });
+    if (stage.addAll) {
+        auto* row = new QHBoxLayout;
+        auto* explain = new QLabel(stage.unavailable.isEmpty()
+            ? tr("Keep all these proposals in this window's staging only. This will not render or reserve outputs.")
+            : stage.unavailable, &dialog);
+        explain->setObjectName(QStringLiteral("RenderHandoffStageExplanation"));
+        explain->setTextFormat(Qt::PlainText);
+        explain->setWordWrap(true);
+        auto* add = new QPushButton(tr("Add All to &Staging"), &dialog);
+        add->setObjectName(QStringLiteral("RenderHandoffStageAll"));
+        add->setAutoDefault(false);
+        add->setEnabled(stage.unavailable.isEmpty());
+        row->addWidget(explain, 1);
+        row->addWidget(add);
+        layout->addLayout(row);
+        QObject::connect(add, &QPushButton::clicked, &dialog, [&dialog, &stage, add, explain] {
+            QString const issue = stage.addAll();
+            if (issue.isEmpty()) {
+                dialog.accept();
+            } else {
+                add->setEnabled(false);
+                explain->setText(tr("No scenes were staged. %1").arg(issue));
+            }
+        });
+    }
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     layout->addWidget(buttons);
