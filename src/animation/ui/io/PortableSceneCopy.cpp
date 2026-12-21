@@ -1,5 +1,6 @@
 // Eclipse - serialize the open scene without changing its original, and gather only verified local PCM.
 #include "animation/ui/io/PortableSceneCopy.h"
+#include "animation/ui/io/PlainPcmWave.h"
 
 #include "model/scene/Scene.h"
 #include "model/scene/SceneProject.h"
@@ -12,7 +13,6 @@
 #include <QJsonDocument>
 #include <QLocale>
 #include <QSet>
-#include <QtEndian>
 
 #include <algorithm>
 #include <cmath>
@@ -259,29 +259,6 @@ QString validate(Scene const& scene, Content& measured)
     return {};
 }
 
-struct Wave {
-    int rate = 0;
-    int channels = 0;
-};
-
-std::optional<Wave> wave(QByteArray const& head, quint64 size)
-{
-    // This route does not call a decoder. Only ordinary RIFF PCM with a single fmt and data chunk
-    // is gathered. The 44-byte header also proves the native reader recognizes exactly this payload.
-    if (head.size() != 44 || !head.startsWith("RIFF") || head.mid(8, 8) != "WAVEfmt " || head.mid(36, 4) != "data")
-        return std::nullopt;
-    auto const u16 = [&](int at) { return qFromLittleEndian<quint16>(head.constData() + at); };
-    auto const u32 = [&](int at) { return qFromLittleEndian<quint32>(head.constData() + at); };
-    int const channels = u16(22);
-    quint32 const rate = u32(24), pcm = u32(40);
-    unsigned int const stride = unsigned(channels) * 2;
-    if (quint64(u32(4)) + 8 != size || quint64(pcm) + 44 != size || u32(16) != 16 || u16(20) != 1 || u16(34) != 16
-        || (channels != 1 && channels != 2) || rate < 8000 || rate > 192000 || u16(32) != stride
-        || u32(28) != rate * stride || !pcm || pcm % stride)
-        return std::nullopt;
-    return Wave{int(rate), channels};
-}
-
 struct Media {
     local::Stamp stamp;
     QByteArray digest;
@@ -445,7 +422,7 @@ struct Plan::Data {
         for (qsizetype i = 0; i < media.size(); ++i) {
             Media& asset = media[i];
             auto const& originalFile = pending[size_t(i)];
-            auto const spec = wave(local::read(originalFile.held, 44), asset.stamp.size);
+            auto const spec = plain_pcm_wave::header(local::read(originalFile.held, 44), asset.stamp.size);
             if (!spec)
                 return mediaProblem(originalFile.relative, tr("Not a plain, complete mono or stereo 16-bit PCM WAV file."));
             QByteArray const data = local::read(originalFile.held, asset.stamp.size, true);

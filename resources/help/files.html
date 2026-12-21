@@ -61,6 +61,25 @@ no more than 4,194,304 pixels per frame or 4096 on either side, and at most 192 
 Choose an existing parent folder outside the storyboard folder. Eclipse publishes the new folder only after all
 pictures, the index and any chosen WAV have been written, never replaces an existing folder, and does not save the board.</p>
 
+<h2 id="storyboard-reference-scene">Animation reference from a Storyboard picture range</h2>
+<p>In Animation, choose <b>File &gt; Import &gt; Prepare Storyboard Reference Scene</b> and select
+the <code>picture-range.json</code> made by Storyboard's <b>Export Picture Range</b>. Review the frame mapping,
+size, rate and any aligned WAV, choose a different parent from the bundle or current scene, then click
+<b>Create Scene</b>. Open the resulting <code>.ecl</code> separately when you are ready. The original Animation
+scene is not saved, switched or edited, and no render job is created.</p>
+<p>The first exported picture is Animation frame 1, and each following picture is one frame. The full-size
+transparent pictures are embedded in a locked bitmap layer with an empty Drawing layer for new art.
+The source frame number labels each bitmap drawing. The original layers, vector art, captions, camera
+controls and transitions are not editable in this copy: their visible picture is baked into the PNG.</p>
+<p>Version 1 bundles contain pictures only. For a version 2 bundle the complete verified WAV is copied
+into the new scene, with sample zero at frame 1. Its original PCM rate, channel count, sample count and
+any silence are kept; ordinary Animation playback and audio export still use their own settings.
+No external media links, decoder, or source board is needed to create the scene. Only original picture
+range indexes and supported 8-bit sRGB PNGs in ordinary local Windows NTFS folders are accepted.</p>
+<p>Use at most 120 frames, up to 4096 on either side and 4,194,304 pixels per frame, with up to
+33,554,432 pixels, 64 MiB of PNGs and 32 MiB of PCM for the range. Pause and finish or cancel live Camera
+or Drawing edits first. The scene appears only once all of its files are ready; an existing folder is never replaced.</p>
+
 <h2 id="keeping-work-safe">Keeping work safe</h2>
 <ul>
 <li><b>Save as New Version</b> saves beside the scene as name_v2, name_v3...</li>
