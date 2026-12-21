@@ -22,6 +22,12 @@ Previous Drawing turns that off: the frames between then stay empty.)</li>
 drawing a frame shows.</li>
 <li><b>Drawing &gt; Make Held Frames Independent</b> gives each selected frame in one hold its own editable copy. Select up to 24 frames on one visible, unlocked drawing layer; neighboring frames and existing keys stay in place.</li>
 </ul>
+<h2 id="shift-transform-keys">Shift transform keys</h2>
+<p>Select a block of frames across two or more visible, unlocked drawing layers or pegs. Choose <b>Animation &gt; Shift Transform Keys</b>,
+or the same command in the Timeline context menu. Enter a negative offset to move all listed keys earlier, or a positive one to move them later.</p>
+<p>The preview shows each original and proposed scene frame. Shifts that would land on or pass an unselected key are refused. The scene length,
+drawing exposures, camera keys and function columns stay in place. Children can follow their parent, and in-betweens near unselected keys can
+change. Linked or rigged motion, custom curve handles and motion paths are not supported by this command. The shift is one Undo step.</p>
 <h2 id="the-ruler">The ruler</h2>
 <ul>
 <li>Drag along it to go through the frames. The red brackets are the start and end of the scene.</li>

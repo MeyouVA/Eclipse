@@ -139,6 +139,12 @@ bool Timeline::hasContiguousDrawingCellSpan() const
     return true;
 }
 
+bool Timeline::hasTransformKeySpan() const
+{
+    return rowOfLayer(m_layer) >= 0 && m_extentRow >= 0 && m_extentRow < m_rows.size()
+        && !isParamRow(m_extentRow) && m_extraLayers.isEmpty() && !m_entry && !m_selecting && !m_moving && m_dragParamLayer < 0;
+}
+
 void Timeline::extendSelection(int layer, int frame)
 {
     int const row = rowOfLayer(layer);

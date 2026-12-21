@@ -201,6 +201,21 @@ public:
     void insertKeyframe(int layer, int frame);
     void removeKeyframe(int layer, int frame);
     bool moveKeyframe(int layer, int from, int to);
+    struct TransformKeyShift {
+        struct Track {
+            int index = -1;
+            QString label;
+            QVector<int> keys;
+            int keyBefore = -1, keyAfter = -1;
+        };
+        QVector<Track> tracks;
+        int first = 0, last = 0, sceneFrames = 0;
+        QString issue;
+    };
+    // A shift previews and edits only ordinary transform keys on these exact layer ids.
+    TransformKeyShift inspectTransformKeyShift(QVector<int> const& layerIds, int first, int last) const;
+    static QString transformKeyShiftConflict(TransformKeyShift const& plan, int by);
+    bool shiftTransformKeys(QVector<int> const& layerIds, int first, int last, int by);
 
     // ---- morphing ---------------------------------------------------------------------------
     // From the key drawing `frame` shows to the next key drawing of the layer: the frames in

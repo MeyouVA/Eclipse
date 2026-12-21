@@ -570,6 +570,7 @@
    <item id="StopMotionKeyframeMode" icon="timeline/stopmotionkey" text="Stop-Motion Keyframe M&amp;ode" shortcut="shortcut.stopMotionMode" checkable="true" responder="window" slot="onActionStopMotionMode(bool)"/>
    <item id="SnapKeyframe" text="Snap &amp;Keyframe" shortcut="shortcut.toggleSnapKeyframe" checkable="true" responder="window" slot="onActionSnapKeyframe(bool)"/>
    <item id="DeleteKeyframe" icon="timeline/deletekey" text="&amp;Delete Keyframe" shortcut="shortcut.deleteKeyframe" responder="window" slot="onActionDeleteKeyframe()"/>
+   <item id="ShiftTransformKeys" text="Shift Transform Keys..." responder="window" slot="onActionShiftTransformKeys()" tooltip="Preview and shift owned transform keys across selected Timeline layers, without moving drawing exposures."/>
    <separator/>
    <menu id="AnimationTools" text="&amp;Tools">
     <item id="ToolTransform" icon="tool/transform" text="&amp;Transform" shortcut="shortcut.toolTransform" checkable="true" group="tools" responder="window" slot="onActionChooseTool(QString)" itemParameter="transform"/>
@@ -1443,6 +1444,7 @@
   <item id="InsertKeyframe"/>
   <item id="InsertKeyframeAndDuplicate"/>
   <item id="DeleteKeyframe"/>
+  <item id="ShiftTransformKeys"/>
   <item id="SetMotionKeyframe"/>
   <item id="SetStopMotionKeyframe"/>
   <item id="ResetTransformation"/>

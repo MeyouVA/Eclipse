@@ -832,6 +832,7 @@ public slots:
     void onActionSequenceFill();
     void onActionHoldExposure();
     void onActionRedistributeExposureHolds();
+    void onActionShiftTransformKeys();
     void onActionSetExposureAsk();
     void onActionEasyFlip(bool on);
     void onActionInsertInbetween();
