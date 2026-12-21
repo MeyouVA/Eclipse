@@ -176,6 +176,9 @@ private:
     void navigateBoard(QString const& operation);
     void buildCameraPoseButton();
     void buildPanelComparisonControls();
+    void buildPanelTrayControls();
+    QString panelTrayEditBlock() const;
+    void showPanelTray(QWidget& source);
     void showPanelComparison(QWidget& source);
     void updateCameraActions();
     void importBoardSound(bool relink);
@@ -236,6 +239,19 @@ private:
     };
     std::array<PanelSnapshot, 2> m_panelSnapshots;
     bool m_comparingPanels = false;
+    struct TrayPanel {
+        BoardPanel panel;
+        QString identity;
+        QString state;
+        QSize format;
+        double fps;
+        qint64 weight;
+        quint64 serial;
+        QImage preview;
+    };
+    QVector<TrayPanel> m_panelTray;
+    quint64 m_nextTraySerial = 0;
+    bool m_usingPanelTray = false;
     bool m_customPanelNames = false;
     bool m_exporting = false;
     bool m_sizeDefaultOnMaximize = false;

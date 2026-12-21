@@ -108,6 +108,9 @@ public:
     bool splitShot(int shot, int firstPanel);
     bool canDuplicatePanel(int shot, int panel) const;
     bool duplicatePanel(int shot, int panel);
+    static bool canPickUpPanel(BoardPanel const& item);
+    QString panelCopyInsertionBlock(int shot, int anchor, bool after, BoardPanel const& item) const;
+    int insertPanelCopy(int shot, int anchor, bool after, BoardPanel const& item, QString* error = nullptr);
     bool splitPanel(int shot, int panel, int firstFrames);
     bool canMoveShot(int source, int target, bool after) const;
     int moveShot(int source, int target, bool after);

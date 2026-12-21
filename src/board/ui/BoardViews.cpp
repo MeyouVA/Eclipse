@@ -551,6 +551,7 @@ void BoardWindow::buildViewMenus()
         }
         addActions(menu, {nullptr, "BoardPanelDuration", "BoardSoundImport"});
     }));
+    buildPanelTrayControls();
     buildPanelComparisonControls();
     auto* const tabs = new BoardDockTabContext(this, {m_thumbnailDock, m_layerDock, m_objectsDock, m_captionDock, m_timelineDock});
     tabs->watchTimelinePanFocus(*m_timelineDock, *m_timeline->horizontalScrollBar());
