@@ -22,6 +22,7 @@ struct BoardPanel : Storyboard::Panel {
     // A manual editorial mark, not a statement that current artwork was checked.
     ReviewStatus reviewStatus = ReviewStatus::NotMarked;
     QString reviewExchangeId = {}; // optional durable identity, shared only by deliberate copies of the review cut
+    QString reviewNote = {}; // Private editorial prose saved in the board, not a caption or exchange field.
 };
 
 struct BoardShot {

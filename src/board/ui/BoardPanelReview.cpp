@@ -1,6 +1,7 @@
 // Eclipse - filter, mark and visit exact Storyboard review panels.
 #include "board/ui/BoardWindow.h"
 
+#include "board/model/BoardReviewNote.h"
 #include "board/ui/BoardCameraCanvas.h"
 #include "board/ui/BoardCaptions.h"
 #include "board/ui/BoardPlayback.h"
@@ -10,6 +11,7 @@
 
 #include <QAbstractListModel>
 #include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -24,6 +26,7 @@
 #include <QScreen>
 #include <QSignalBlocker>
 #include <QStatusBar>
+#include <QTextDocument>
 #include <QToolButton>
 #include <QToolTip>
 #include <QVBoxLayout>
@@ -68,6 +71,7 @@ public:
         Status status;
         QString sceneName;
         QString panelName;
+        bool hasNote;
     };
 
     PanelReviewList(BoardProject const& project, QObject* parent) : QAbstractListModel(parent)
@@ -76,7 +80,7 @@ public:
             auto const& scene = project.shots[s];
             for (int p = 0; p < scene.panels.size(); ++p) {
                 auto const& panel = scene.panels[p];
-                m_rows.append({s, p, panel.reviewStatus, scene.name, panel.name});
+                m_rows.append({s, p, panel.reviewStatus, scene.name, panel.name, !panel.reviewNote.isEmpty()});
             }
         }
         setFilter(std::nullopt);
@@ -98,8 +102,9 @@ public:
         QString names = row.sceneName;
         if (!row.panelName.trimmed().isEmpty())
             names = BoardWindow::tr("%1 / %2").arg(row.sceneName, row.panelName);
+        QString const mark = row.hasNote ? BoardWindow::tr("%1, has review note").arg(statusName(row.status)) : statusName(row.status);
         QString const text = BoardWindow::tr("%1  |  %2  |  %3")
-            .arg(position(row.scene, row.panel), statusName(row.status), names);
+            .arg(position(row.scene, row.panel), mark, names);
         return role == Qt::ToolTipRole
             ? QStringLiteral("<qt><span>%1</span></qt>").arg(text.toHtmlEscaped()) : text;
     }
@@ -123,13 +128,14 @@ public:
 
     int size() const { return int(m_rows.size()); }
 
-    void setFilter(std::optional<Status> status)
+    void setFilter(std::optional<Status> status, bool notesOnly = false)
     {
         beginResetModel();
         m_filter = status;
+        m_notesOnly = notesOnly;
         m_visible.clear();
         for (int i = 0; i < m_rows.size(); ++i)
-            if (!m_filter || m_rows[i].status == *m_filter)
+            if ((!m_filter || m_rows[i].status == *m_filter) && (!m_notesOnly || m_rows[i].hasNote))
                 m_visible.append(i);
         endResetModel();
     }
@@ -138,18 +144,35 @@ public:
     {
         m_rows[source].status = status;
         if (m_filter && *m_filter != status) {
-            setFilter(m_filter);
+            setFilter(m_filter, m_notesOnly);
             return false;
         }
-        QModelIndex const changed = visibleIndex(source);
-        emit dataChanged(changed, changed, {Qt::DisplayRole, Qt::AccessibleTextRole, Qt::ToolTipRole});
+        notify(source);
+        return true;
+    }
+
+    bool note(int source, bool present)
+    {
+        m_rows[source].hasNote = present;
+        if (m_notesOnly && !present) {
+            setFilter(m_filter, m_notesOnly);
+            return false;
+        }
+        notify(source);
         return true;
     }
 
 private:
+    void notify(int source)
+    {
+        QModelIndex const changed = visibleIndex(source);
+        emit dataChanged(changed, changed, {Qt::DisplayRole, Qt::AccessibleTextRole, Qt::ToolTipRole});
+    }
+
     QVector<Row> m_rows;
     QVector<int> m_visible;
     std::optional<Status> m_filter;
+    bool m_notesOnly = false;
 };
 }
 
@@ -159,7 +182,7 @@ void BoardWindow::showPanelReview(QWidget* source)
         return;
     auto const editBlock = [this]() -> QString {
         if (m_stage->canvas()->textEntryActive())
-            return tr("Use Go to Stage to finish or cancel the text before changing review marks or panels.");
+            return tr("Use Go to Stage to finish or cancel the text before changing review marks, notes, or panels.");
         if (m_captions->hasUncommittedPanelEdit())
             return tr("Finish or cancel the pending panel name or duration in Inspector first.");
         if (m_captions->panelFieldHasFocus())
@@ -191,7 +214,12 @@ void BoardWindow::showPanelReview(QWidget* source)
     filter->addItem(tr("All statuses"));
     for (auto status : choices)
         filter->addItem(statusName(status));
-    filters->addRow(tr("Show:"), filter);
+    auto* const noted = new QCheckBox(tr("Has review note"), &dialog);
+    noted->setObjectName(QStringLiteral("BoardPanelReviewHasNote"));
+    auto* const filterRow = new QHBoxLayout;
+    filterRow->addWidget(filter, 1);
+    filterRow->addWidget(noted);
+    filters->addRow(tr("Show:"), filterRow);
     layout->addLayout(filters);
 
     auto* const model = new PanelReviewList(m_document.project(), &dialog);
@@ -230,8 +258,14 @@ void BoardWindow::showPanelReview(QWidget* source)
     for (auto* button : {apply, go, buttons->button(QDialogButtonBox::Close)})
         button->setAutoDefault(false);
     auto* const exchange = new QToolButton(&dialog);
+    auto* const note = new QToolButton(&dialog);
+    note->setObjectName(QStringLiteral("BoardPanelReviewNote"));
+    note->setText(tr("Review Note..."));
+    note->setToolTip(tr("Read or edit a private note on the selected panel. This is not a caption."));
+    note->setFocusPolicy(Qt::StrongFocus);
     auto* const footer = new QHBoxLayout;
     footer->addWidget(exchange);
+    footer->addWidget(note);
     footer->addStretch();
     footer->addWidget(buttons);
     layout->addLayout(footer);
@@ -239,6 +273,7 @@ void BoardWindow::showPanelReview(QWidget* source)
 
     bool invalidated = false;
     bool applying = false;
+    bool applyingNote = false;
     QString message;
     QPair<int, int> destination{-1, -1};
     auto selection = panels->selectionModel();
@@ -251,7 +286,7 @@ void BoardWindow::showPanelReview(QWidget* source)
         if (!bound())
             return tr("The storyboard changed. Close and reopen Panel Review.");
         if (m_playback->playing())
-            return tr("Pause playback before applying a mark or going to another panel. You can still browse.");
+            return tr("Pause playback before applying a mark, editing a note, or going to another panel. You can still browse.");
         return editBlock();
     };
     auto const readMark = [&]() -> std::optional<Status> {
@@ -270,6 +305,7 @@ void BoardWindow::showPanelReview(QWidget* source)
         QString const blocked = unavailable();
         bool const live = bound() && currentRow(row);
         mark->setEnabled(live);
+        note->setEnabled(live && blocked.isEmpty());
         bool const isHere = live && m_selected == qMakePair(row->scene, row->panel);
         apply->setEnabled(live && blocked.isEmpty() && wanted && *wanted != row->status);
         go->setEnabled(live && blocked.isEmpty() && !isHere);
@@ -278,9 +314,11 @@ void BoardWindow::showPanelReview(QWidget* source)
             feedback->setText(blocked);
         else if (!message.isEmpty())
             feedback->setText(message);
-        else if (!row)
-            feedback->setText(model->rowCount() == 0 ? tr("No panels match. Choose All statuses to show the whole storyboard.")
-                                                     : tr("Select a panel to mark it or go to its first frame."));
+        else if (!row) {
+            QString const empty = noted->isChecked() ? tr("No panels match. Turn off Has review note or choose another status.")
+                                                    : tr("No panels match. Choose All statuses to show the whole storyboard.");
+            feedback->setText(model->rowCount() == 0 ? empty : tr("Select a panel to mark it or go to its first frame."));
+        }
         else
             feedback->setText(isHere ? tr("%1 is already the current panel.").arg(position(row->scene, row->panel))
                                      : tr("Selected: %1.").arg(position(row->scene, row->panel)));
@@ -295,6 +333,7 @@ void BoardWindow::showPanelReview(QWidget* source)
     auto const invalidate = [&] {
         invalidated = true;
         filter->setEnabled(false);
+        noted->setEnabled(false);
         panels->setEnabled(false);
         update();
     };
@@ -304,22 +343,29 @@ void BoardWindow::showPanelReview(QWidget* source)
         if (!applying)
             invalidate();
     });
+    connect(&m_document, &BoardDocument::panelReviewNoteChanged, &dialog, [&] {
+        if (!applyingNote)
+            invalidate();
+    });
     connect(m_playback, &BoardPlayback::playingChanged, &dialog, update);
     connect(selection, &QItemSelectionModel::selectionChanged, &dialog, [&] {
         message.clear();
         updateMark();
         update();
     });
-    connect(filter, &QComboBox::currentIndexChanged, &dialog, [&] {
+    auto const applyFilters = [&] {
         int const previous = chosen();
         int const index = filter->currentIndex() - 1;
-        model->setFilter(index >= 0 && index < int(choices.size()) ? std::optional<Status>(choices[size_t(index)]) : std::nullopt);
+        model->setFilter(index >= 0 && index < int(choices.size()) ? std::optional<Status>(choices[size_t(index)]) : std::nullopt,
+                         noted->isChecked());
         QModelIndex const exact = model->visibleIndex(previous);
         selection->setCurrentIndex(exact, QItemSelectionModel::ClearAndSelect);
         message.clear();
         updateMark();
         update();
-    });
+    };
+    connect(filter, &QComboBox::currentIndexChanged, &dialog, applyFilters);
+    connect(noted, &QCheckBox::toggled, &dialog, applyFilters);
     connect(mark, &QComboBox::currentIndexChanged, &dialog, [&] {
         message.clear();
         update();
@@ -346,6 +392,114 @@ void BoardWindow::showPanelReview(QWidget* source)
             message = tr("%1 marked %2. Save to keep this change.").arg(target, statusName(*wanted));
         updateMark();
         update();
+    });
+    connect(note, &QToolButton::clicked, &dialog, [&] {
+        int const index = chosen();
+        auto const* row = model->at(index);
+        if (!unavailable().isEmpty() || !currentRow(row)) {
+            update();
+            return;
+        }
+
+        int const scene = row->scene, panel = row->panel;
+        auto const editorSelection = m_selected;
+        int const frame = m_timeline->frame();
+        QString const before = m_document.panel(scene, panel)->reviewNote;
+        QString const target = position(scene, panel);
+        auto const ownerProblem = [&]() -> QString {
+            QString const blocked = unavailable();
+            if (!blocked.isEmpty())
+                return blocked;
+            auto const* original = m_document.panel(scene, panel);
+            if (chosen() != index || !currentRow(model->at(index)) || !original || original->reviewNote != before
+                || m_selected != editorSelection || m_timeline->frame() != frame)
+                return tr("The selected panel or editor location changed. Close and open the review note again.");
+            return {};
+        };
+
+        QDialog edit(&dialog);
+        edit.setObjectName(QStringLiteral("BoardPanelReviewNoteDialog"));
+        edit.setWindowTitle(tr("Private Panel Review Note"));
+        auto* const body = new QVBoxLayout(&edit);
+        body->addWidget(plain(target, &edit));
+        body->addWidget(plain(tr("Saved in this board, not in captions, exports, or Review Exchange. "
+                                 "Anyone with a copy of the board can read it."), &edit));
+        auto* const text = new QPlainTextEdit(before, &edit);
+        text->setObjectName(QStringLiteral("BoardPanelReviewNoteText"));
+        text->setAccessibleName(tr("Private review note for %1").arg(target));
+        text->setTabChangesFocus(true);
+        text->setMinimumHeight(94);
+        body->addWidget(text, 1);
+        auto* const info = plain({}, &edit);
+        info->setObjectName(QStringLiteral("BoardPanelReviewNoteFeedback"));
+        body->addWidget(info);
+        auto* const actions = new QDialogButtonBox(QDialogButtonBox::Cancel, &edit);
+        auto* const submit = actions->addButton(tr("Apply Note"), QDialogButtonBox::ApplyRole);
+        submit->setObjectName(QStringLiteral("BoardPanelReviewNoteApply"));
+        submit->setAutoDefault(false);
+        actions->button(QDialogButtonBox::Cancel)->setAutoDefault(false);
+        body->addWidget(actions);
+
+        auto const refresh = [&] {
+            QString problem = ownerProblem();
+            auto const wanted = problem.isEmpty() ? BoardReviewNote::fromText(text->document()->toRawText(), &problem) : std::nullopt;
+            submit->setEnabled(wanted && *wanted != before);
+            info->setText(problem.isEmpty() ? tr("Up to 2,000 characters. Apply a blank note to remove it.") : problem);
+        };
+        connect(text, &QPlainTextEdit::textChanged, &edit, refresh);
+        connect(&m_document, &BoardDocument::projectAboutToReset, &edit, refresh);
+        connect(&m_document, &BoardDocument::projectChanged, &edit, refresh);
+        connect(&m_document, &BoardDocument::panelReviewStatusChanged, &edit, refresh);
+        connect(&m_document, &BoardDocument::panelReviewNoteChanged, &edit, [&] { if (!applyingNote) refresh(); });
+        connect(m_playback, &BoardPlayback::playingChanged, &edit, refresh);
+        connect(selection, &QItemSelectionModel::selectionChanged, &edit, refresh);
+        connect(actions, &QDialogButtonBox::rejected, &edit, &QDialog::reject);
+        QString accepted;
+        connect(submit, &QPushButton::clicked, &edit, [&] {
+            QString problem = ownerProblem();
+            auto proposal = problem.isEmpty() ? BoardReviewNote::fromText(text->document()->toRawText(), &problem) : std::nullopt;
+            if (!proposal || *proposal == before) {
+                refresh();
+                return;
+            }
+            QScopedValueRollback const ownEdit(applyingNote, true);
+            if (!m_document.setPanelReviewNote(scene, panel, before, *proposal, &problem)) {
+                refresh();
+                if (!problem.isEmpty())
+                    info->setText(problem);
+                return;
+            }
+            accepted = std::move(*proposal);
+            edit.accept();
+        });
+
+        QRect const area = edit.screen()->availableGeometry().adjusted(12, 12, -12, -16);
+        edit.resize(QSize(510, 338).boundedTo(area.size()));
+        edit.move(area.center() - QPoint(edit.width() / 2, edit.height() / 2));
+        text->setFocus();
+        refresh();
+        auto const returnFocus = [&] {
+            if (!dialog.isVisible())
+                return;
+            dialog.activateWindow();
+            QWidget* const next = note->isEnabled() ? static_cast<QWidget*>(note)
+                : filter->isEnabled() ? static_cast<QWidget*>(filter) : buttons->button(QDialogButtonBox::Close);
+            next->setFocus(Qt::OtherFocusReason);
+        };
+        if (edit.exec() != QDialog::Accepted || !bound()) {
+            returnFocus();
+            return;
+        }
+        bool const remains = model->note(index, !accepted.isEmpty());
+        if (!remains) {
+            selection->setCurrentIndex({}, QItemSelectionModel::Clear);
+            message = tr("Note removed from %1, which is no longer shown in this filter. Save to keep the change.").arg(target);
+        } else if (accepted.isEmpty())
+            message = tr("Note removed from %1. Save to keep the change.").arg(target);
+        else
+            message = tr("Note applied to %1. Save to keep the change.").arg(target);
+        update();
+        returnFocus();
     });
     connect(go, &QPushButton::clicked, &dialog, [&] {
         auto const* row = model->at(chosen());

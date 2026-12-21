@@ -2,6 +2,7 @@
 #include "board/model/BoardPackCache.h"
 #include "board/model/BoardProjectFolder.h"
 #include "board/model/BoardReviewExchange.h"
+#include "board/model/BoardReviewNote.h"
 
 #include <QFileInfo>
 #include <QLockFile>
@@ -13,6 +14,7 @@
 namespace {
 constexpr unsigned contentChanged = 1;
 constexpr unsigned reviewStatusChanged = 2;
+constexpr unsigned reviewNoteChanged = 4;
 }
 
 class BoardEdit final : public QUndoCommand {
@@ -107,6 +109,34 @@ private:
     Status m_before, m_after;
 };
 
+class ReviewNoteEdit final : public QUndoCommand {
+public:
+    ReviewNoteEdit(BoardProject& board, unsigned& changes, int scene, int panel, QString before, QString after)
+        : QUndoCommand(BoardDocument::tr("Change Panel Review Note")), m_board(board), m_changes(changes),
+          m_scene(scene), m_panel(panel), m_before(std::move(before)), m_after(std::move(after)) {}
+
+    void redo() override { put(m_before, m_after); }
+    void undo() override { put(m_after, m_before); }
+
+private:
+    void put(QString const& expected, QString const& value)
+    {
+        // Ordinary edits restore panel addresses first in this same stack.
+        // A note must not restore a whole project or rebuild an active editor.
+        m_changes |= reviewNoteChanged;
+        if (m_scene < 0 || m_scene >= m_board.shots.size())
+            return;
+        auto& panels = m_board.shots[m_scene].panels;
+        if (m_panel >= 0 && m_panel < panels.size() && panels[m_panel].reviewNote == expected)
+            panels[m_panel].reviewNote = value;
+    }
+
+    BoardProject& m_board;
+    unsigned& m_changes;
+    int m_scene, m_panel;
+    QString m_before, m_after;
+};
+
 struct ExchangeChange {
     int scene, panel;
     QString beforeId, afterId;
@@ -159,12 +189,17 @@ BoardDocument::BoardDocument(QObject* parent) : QObject(parent)
 {
     m_undo.setUndoLimit(100);
     connect(&m_undo, &QUndoStack::indexChanged, this, [this] {
-        // A history jump can include both kinds. The existing content
-        // refresh still wins whenever any ordinary command ran.
-        if (std::exchange(m_historyChanges, 0u) == reviewStatusChanged)
-            emit panelReviewStatusChanged();
-        else
+        // A history jump can include either kind of review edit, or content.
+        // The existing content refresh still wins whenever an ordinary command ran.
+        unsigned const changes = std::exchange(m_historyChanges, 0u);
+        if (!changes || (changes & contentChanged))
             emit projectChanged();
+        else {
+            if (changes & reviewStatusChanged)
+                emit panelReviewStatusChanged();
+            if (changes & reviewNoteChanged)
+                emit panelReviewNoteChanged();
+        }
     });
     connect(&m_undo, &QUndoStack::cleanChanged, this, [this](bool clean) {
         if (clean && m_wroteRecovery)
@@ -330,6 +365,30 @@ bool BoardDocument::setPanelReviewStatus(int scene, int panel, BoardPanel::Revie
     if (m_path.isEmpty() || !panelAtAddress || panelAtAddress->reviewStatus != expected || status == expected)
         return false;
     m_undo.push(new ReviewStatusEdit(m_project, m_historyChanges, scene, panel, expected, status));
+    return true;
+}
+
+bool BoardDocument::setPanelReviewNote(int scene, int panel, QString const& expected, QString const& text, QString* error)
+{
+    auto const fail = [error](QString const& reason) {
+        if (error)
+            *error = reason;
+        return false;
+    };
+    auto const* target = this->panel(scene, panel);
+    if (m_path.isEmpty() || !target || target->reviewNote != expected)
+        return fail(tr("This panel changed. Open its review note again."));
+    auto note = BoardReviewNote::fromText(text, error);
+    if (!note || *note == expected)
+        return false;
+    qsizetype units = note->size() - expected.size();
+    for (auto const& shot : std::as_const(m_project.shots))
+        for (auto const& item : shot.panels) {
+            units += item.reviewNote.size();
+            if (units > BoardReviewNote::maxBoardUnits)
+                return fail(tr("This storyboard's review notes are full. Shorten or remove another note first."));
+        }
+    m_undo.push(new ReviewNoteEdit(m_project, m_historyChanges, scene, panel, expected, std::move(*note)));
     return true;
 }
 

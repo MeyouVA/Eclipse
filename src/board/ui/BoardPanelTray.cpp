@@ -491,7 +491,8 @@ void BoardWindow::showPanelTray(QWidget& source)
             captureHelp->setText(tr("Couldn't show this panel's artwork. Nothing was picked up."));
             return;
         }
-        auto const& data = *m_document.panel(address.first, address.second);
+        auto data = *m_document.panel(address.first, address.second);
+        data.reviewNote.clear();
         QString const where = tr("Original project frames %1 to %2. %3")
             .arg(locale.toString(BoardFrameNumbers::display(board.startFrame, start)),
                  locale.toString(BoardFrameNumbers::display(board.startFrame, qint64(start) + data.length - 1)),

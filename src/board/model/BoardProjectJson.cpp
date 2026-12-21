@@ -1,6 +1,7 @@
 #include "board/model/BoardProjectJson.h"
 #include "board/model/BoardProject.h"
 #include "board/model/BoardReviewExchange.h"
+#include "board/model/BoardReviewNote.h"
 #include "model/scene/SceneReadParts.h"
 #include "model/scene/SceneWriteParts.h"
 #include "render/images/ImageFiles.h"
@@ -260,6 +261,7 @@ bool BoardProjectJson::encode(BoardProject const& project, QJsonObject& json, QS
     }
     if (!library.isEmpty())
         json["library"] = library;
+    qsizetype reviewNoteUnits = 0;
     for (qsizetype s = 0; s < shots.size(); ++s) {
         auto shot = shots[s].toObject();
         if (project.shots[s].namesLocked)
@@ -276,6 +278,16 @@ bool BoardProjectJson::encode(BoardProject const& project, QJsonObject& json, QS
                 panel["reviewExchangeId"] = project.shots[s].panels[p].reviewExchangeId;
             if (QString const mark = reviewMark(project.shots[s].panels[p].reviewStatus); !mark.isEmpty())
                 panel["reviewStatus"] = mark;
+            if (auto const& text = project.shots[s].panels[p].reviewNote; !text.isEmpty()) {
+                auto const note = BoardReviewNote::fromText(text);
+                if (!note)
+                    return fail(error, "A panel contains an invalid or oversized private review note.");
+                reviewNoteUnits += note->size();
+                if (reviewNoteUnits > BoardReviewNote::maxBoardUnits)
+                    return fail(error, "This storyboard contains too much private review note text.");
+                if (!note->isEmpty())
+                    panel["reviewNote"] = *note;
+            }
             if (!writeCamera(project.shots[s].panels[p], panel))
                 return fail(error, "A panel contains an invalid camera key.");
             panels[p] = panel;
@@ -332,6 +344,7 @@ bool BoardProjectJson::decode(QJsonObject const& json, BoardProject& project, QS
 
     Storyboard const timing = Storyboard::fromJson(content);
     auto const shots = content["shots"].toArray();
+    qsizetype reviewNoteUnits = 0;
     for (qsizetype s = 0; s < shots.size(); ++s) {
         auto const& timed = timing.shots[s];
         BoardShot shot{timed.name, timed.sequence, timed.act, {}};
@@ -347,6 +360,15 @@ bool BoardProjectJson::decode(QJsonObject const& json, BoardProject& project, QS
             static_cast<Storyboard::Panel&>(panel) = timed.panels[p];
             auto const panelObject = panels[p].toObject();
             panel.reviewStatus = readReviewMark(panelObject["reviewStatus"]);
+            if (auto const storedNote = panelObject["reviewNote"]; !storedNote.isUndefined()) {
+                auto note = storedNote.isString() ? BoardReviewNote::fromText(storedNote.toString()) : std::nullopt;
+                if (!note)
+                    return fail(error, "A panel contains an invalid or oversized private review note.");
+                reviewNoteUnits += note->size();
+                if (reviewNoteUnits > BoardReviewNote::maxBoardUnits)
+                    return fail(error, "This storyboard contains too much private review note text.");
+                panel.reviewNote = std::move(*note);
+            }
             if (!project.reviewExchangeId.isEmpty()) {
                 QString const identity = panelObject["reviewExchangeId"].toString();
                 if (BoardReviewExchange::validId(identity))
