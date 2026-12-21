@@ -635,6 +635,7 @@ public slots:
     void onActionChooseTool(QString const& name);
     void onActionCreateEmptyDrawing();
     void onActionDuplicateDrawing();
+    void onActionMakeHeldFramesIndependent();
     void onActionPreviousDrawing() { stepDrawing(-1); }
     void onActionNextDrawing() { stepDrawing(+1); }
     void onActionExtendExposure();

@@ -336,6 +336,7 @@
    <separator/>
    <item id="CreateEmptyDrawing" icon="timeline/newdrawing" text="Create &amp;Empty Drawing" shortcut="shortcut.createEmptyDrawing" responder="window" slot="onActionCreateEmptyDrawing()"/>
    <item id="DuplicateDrawing" icon="timeline/duplicatedrawing" text="&amp;Duplicate Drawings" shortcut="shortcut.duplicateDrawing" responder="window" slot="onActionDuplicateDrawing()"/>
+   <item id="MakeHeldFramesIndependent" text="Make Held Frames Independent..." responder="window" slot="onActionMakeHeldFramesIndependent()" tooltip="Give each selected frame in one held drawing its own copy to edit, without changing the surrounding frames or layer keys."/>
    <item id="DeleteDrawing" icon="timeline/deletedrawing" text="Delete Selected Dra&amp;wings" responder="window" slot="onActionDeleteDrawing()"/>
    <item id="RenameWithPrefix" icon="timeline/renameprefix" text="Rename Drawing with &amp;Prefix..." shortcut="shortcut.renameWithPrefix" responder="window" slot="onActionRenameWithPrefix()"/>
    <item id="SetDrawingLayer" icon="timeline/renameprefix" text="Drawing &amp;Layer..." responder="window" slot="onActionSetDrawingLayer()"/>
@@ -1394,6 +1395,7 @@
    <separator/>
    <item id="CreateEmptyDrawing"/>
    <item id="DuplicateDrawing"/>
+   <item id="MakeHeldFramesIndependent"/>
    <item id="DeleteDrawing"/>
    <item id="DeleteSelectedDrawings" icon="edit/delete" text="Delete Selected Drawings" responder="window" slot="onActionDeleteSelectedDrawings()"/>
    <separator/>
