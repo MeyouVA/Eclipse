@@ -81,6 +81,20 @@ no more than 4,194,304 pixels per frame or 4096 on either side, and at most 192 
 Choose an existing parent folder outside the storyboard folder. Eclipse publishes the new folder only after all
 pictures, the index and any chosen WAV have been written, never replaces an existing folder, and does not save the board.</p>
 
+<h2 id="editable-cut-copy">Prepare an editable Storyboard cut copy</h2>
+<p>Right-click <b>Review</b> beside the Timeline's Panels track, or Tab to it and press <b>Menu</b> or
+<b>Shift+F10</b>. Choose <b>Prepare Editable Cut Copy</b>. Select the first and last whole panels by their scene
+and panel numbers. The preview shows the original and new panel order and the original displayed frame labels.
+Choose an existing parent outside the source storyboard folder and confirm the new <code>.ecb</code> path.</p>
+<p>The separate, editable cut contains the selected vector and embedded 8-bit artwork, layers, captions, holds,
+panel camera keys and dissolves that use only panels in the copy. If the first panel still blends with an excluded
+panel, include that panel or start later. This is a picture-only copy: it leaves out the soundtrack, Library,
+project title details, source-file metadata, and private review marks, notes, cues and identities.
+Open the new <code>.ecb</code> separately when ready. The original is not switched, edited or saved.</p>
+<p>Use up to 32 panels and 24,000 frames from a current plain Storyboard on local Windows NTFS. Pause playback
+and finish or cancel unfinished edits first. Linked or unsupported art and packed boards are not supported.
+Existing files are never replaced; Eclipse publishes a folder only after the entire copy has been written.</p>
+
 <h2 id="storyboard-reference-scene">Animation reference from a Storyboard picture range</h2>
 <p>In Animation, choose <b>File &gt; Import &gt; Prepare Storyboard Reference Scene</b> and select
 the <code>picture-range.json</code> made by Storyboard's <b>Export Picture Range</b>. Review the frame mapping,

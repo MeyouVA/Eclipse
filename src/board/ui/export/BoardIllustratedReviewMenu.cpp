@@ -15,6 +15,7 @@
 #include <QScopedValueRollback>
 #include <QStatusBar>
 #include <QToolTip>
+#include <QUndoStack>
 
 void BoardWindow::showIllustratedReviewMenu(QWidget* source)
 {
@@ -56,17 +57,24 @@ void BoardWindow::showIllustratedReviewMenu(QWidget* source)
     review->setObjectName(QStringLiteral("BoardIllustratedReviewExport"));
     auto* const pictures = menu.addAction(tr("Export Picture Range..."));
     pictures->setObjectName(QStringLiteral("BoardPictureRangeExport"));
+    auto* const editable = menu.addAction(tr("Prepare Editable &Cut Copy..."));
+    editable->setObjectName(QStringLiteral("BoardEditableCutCopy"));
     auto const invalidate = [&] { changed = true; menu.close(); };
     connect(&m_document, &BoardDocument::projectAboutToReset, &menu, invalidate);
     connect(&m_document, &BoardDocument::projectChanged, &menu, invalidate);
     connect(m_playback, &BoardPlayback::frameChanged, &menu, [&](int at) { if (at != frame) invalidate(); });
     auto* const chosen = menu.exec(source->mapToGlobal(QPoint(0, source->height())));
-    if ((chosen != review && chosen != pictures) || !owner || !block().isEmpty())
+    if ((chosen != review && chosen != pictures && chosen != editable) || !owner || !block().isEmpty())
         return;
     QScopedValueRollback<bool> const exporting(m_exporting, true);
     if (chosen == pictures) {
         QScopedValueRollback<bool> const packedPictures(m_exportingPackedPictures, !packed.isEmpty());
         BoardExport::pictureRange(*this, *owner->window(), m_document, selected.first, selected.second, block);
+    } else if (chosen == editable) {
+        QScopedValueRollback<bool> const preparing(m_preparingEditableCut, true);
+        connect(m_document.undoStack(), &QUndoStack::indexChanged, &menu, invalidate);
+        connect(m_playback, &BoardPlayback::playingChanged, &menu, [&](bool playing) { if (playing) invalidate(); });
+        BoardExport::editableCut(*this, *owner->window(), m_document, selected.first, selected.second, block);
     } else {
         BoardExport::reviewSheet(*this, m_document, selected.first, selected.second, block, owner->window());
     }

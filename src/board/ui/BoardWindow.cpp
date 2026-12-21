@@ -123,7 +123,7 @@ BoardWindow::BoardWindow(QWidget* parent) : QMainWindow(parent), m_actions(new A
     connect(&m_document, &BoardDocument::panelReviewNoteChanged, m_recoveryTimer, scheduleRecovery);
     connect(&m_document, &BoardDocument::panelReviewCuesChanged, m_recoveryTimer, scheduleRecovery);
     connect(m_recoveryTimer, &QTimer::timeout, this, [this] {
-        if (m_exportingPackedPictures) {
+        if (m_exportingPackedPictures || m_preparingEditableCut) {
             if (!m_document.path().isEmpty() && !m_document.undoStack()->isClean())
                 m_recoveryTimer->start();
             return;

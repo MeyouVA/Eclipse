@@ -1,5 +1,7 @@
 #pragma once
 
+#include "EclipseExport.h"
+
 #include <QByteArray>
 #include <QFileInfo>
 #include <QSet>
@@ -7,6 +9,8 @@
 #include <QRegularExpression>
 #include <QStringList>
 #include <functional>
+
+struct BoardProject;
 
 namespace BoardProjectFolder {
 inline constexpr qsizetype maxProjectBytes = 128 * 1024 * 1024;
@@ -20,6 +24,9 @@ struct Published {
 };
 bool save(QString const& path, QByteArray const& embedded, QString* error, QString const& assetRoot = {},
           std::function<bool()> const& publishBeforeManifest = {}, Published* published = nullptr);
+// Write only generated relative files to an already-owned, unpublished folder.
+ECLIPSE_BOARD_MODEL_API bool writeEditableCut(BoardProject const& copy,
+    std::function<bool(QString const&, QByteArray const&)> const& write, QString* error);
 bool assemble(QString const& path, QJsonObject& manifest, QString* error);
 bool referencedArtwork(QJsonObject const& manifest, QSet<QString>& used);
 bool matchesDigest(QFileInfo const& info, QString const& digest);

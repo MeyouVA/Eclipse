@@ -6,11 +6,13 @@
 #include "model/scene/SceneWriteParts.h"
 #include "render/images/ImageFiles.h"
 
+#include <QColorSpace>
 #include <QCoreApplication>
 #include <QJsonArray>
 #include <QRegularExpression>
 #include <QSet>
 #include <cmath>
+#include <cstring>
 #include <limits>
 
 namespace {
@@ -219,6 +221,45 @@ bool validLibraryName(QString const& name, QSet<QString>& names)
     names.insert(key);
     return true;
 }
+
+QByteArray cleanPng(QImage const& image)
+{
+    // A cut copy must not re-save the original cached image bytes, text chunks,
+    // or profile payload. Keep the pixels, not the provenance of an imported file.
+    if (image.devicePixelRatio() != 1.0)
+        return {};
+    switch (image.format()) {
+    case QImage::Format_ARGB32:
+    case QImage::Format_ARGB32_Premultiplied:
+    case QImage::Format_RGB32:
+    case QImage::Format_RGBA8888:
+    case QImage::Format_RGBA8888_Premultiplied:
+    case QImage::Format_RGBX8888:
+    case QImage::Format_RGB888:
+    case QImage::Format_Grayscale8:
+        break;
+    default:
+        return {};
+    }
+    QColorSpace const srgb(QColorSpace::SRgb);
+    if (image.colorSpace().isValid() && image.colorSpace() != srgb)
+        return {};
+    QImage clean(image.size(), image.format());
+    if (clean.isNull())
+        return {};
+    qsizetype const rowBytes = qsizetype(image.width()) * image.depth() / 8;
+    for (int y = 0; y < image.height(); ++y)
+        std::memcpy(clean.scanLine(y), image.constScanLine(y), size_t(rowBytes));
+    if (image.colorSpace().isValid())
+        clean.setColorSpace(srgb);
+    QByteArray const bytes = ImageFiles::encodeEmbedded(clean);
+    // Decode only our own bounded PNG. Never fall back to an asset/file decoder.
+    auto const decoded = QImage::fromData(bytes, "PNG");
+    if (decoded.size() != image.size() || decoded.colorSpace() != image.colorSpace()
+        || decoded.convertToFormat(image.format()) != image)
+        return {};
+    return bytes;
+}
 }
 
 bool BoardProjectJson::supportedDrawing(Drawing const& drawing)
@@ -246,7 +287,7 @@ bool BoardProjectJson::validSound(BoardSound const& sound)
         && qint64(std::max(sound.start, sound.sourceOffset)) + sound.length <= std::numeric_limits<int>::max();
 }
 
-bool BoardProjectJson::encode(BoardProject const& project, QJsonObject& json, QString* error)
+bool BoardProjectJson::encode(BoardProject const& project, QJsonObject& json, QString* error, ImageEncoding pictures)
 {
     if (!validSound(project.sound))
         return fail(error, "The sound track is invalid.");
@@ -279,6 +320,15 @@ bool BoardProjectJson::encode(BoardProject const& project, QJsonObject& json, QS
                 imageBytes += picture.image.sizeInBytes();
                 if (imageBytes > maxEmbeddedImagesBytes)
                     return fail(error, "The embedded layer images are too large.");
+                if (pictures == ImageEncoding::CleanPng) {
+                    auto const png = cleanPng(picture.image);
+                    if (png.isEmpty())
+                        return fail(error, "A layer image could not be copied losslessly as an ordinary 8-bit PNG.");
+                    // Pre-seed this encode only. Leave the native cached image bytes untouched.
+                    QString const id = QString::number(imageKeys.size() + 1);
+                    imageKeys.insert(key, id);
+                    images[id] = QString::fromLatin1(png.toBase64());
+                }
             }
         }
         layers.append(QJsonObject{{"name", layer.name}, {"visible", layer.visible}, {"locked", layer.locked},

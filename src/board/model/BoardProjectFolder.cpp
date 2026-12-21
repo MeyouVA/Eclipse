@@ -1,4 +1,6 @@
 #include "board/model/BoardProjectFolder.h"
+#include "board/model/BoardProject.h"
+#include "board/model/BoardProjectJson.h"
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -171,6 +173,59 @@ bool mapLayers(QJsonObject& json, auto const& convert)
     json["content"] = content;
     return true;
 }
+
+bool folderManifest(QByteArray const& embedded, auto const& put, QByteArray& manifestBytes, QString* error)
+{
+    auto manifest = QJsonDocument::fromJson(embedded).object();
+    qsizetype budget = BoardProjectFolder::maxProjectBytes;
+    auto const pictures = manifest.value("images").toObject();
+    QJsonObject externalPictures;
+    QHash<QString, QString> pictureIds;
+    for (auto it = pictures.constBegin(); it != pictures.constEnd(); ++it) {
+        auto const encoded = it.value().toString().toLatin1();
+        auto const bytes = QByteArray::fromBase64(encoded);
+        QString const suffix = bytes.startsWith("\x89PNG\r\n\x1a\n") ? QStringLiteral(".png") : QStringLiteral(".tif");
+        QString const file = put(QStringLiteral("elements/pictures"), suffix, bytes);
+        if (file.isEmpty())
+            return false;
+        QString const key = QFileInfo(file).completeBaseName();
+        if (!externalPictures.contains(key) && !consume(budget, encoded.size(), error))
+            return false;
+        pictureIds.insert(it.key(), key);
+        externalPictures[key] = file;
+    }
+    if (!externalPictures.isEmpty())
+        manifest["images"] = externalPictures;
+    if (!mapLayers(manifest, [&](QJsonObject& layer) {
+            auto drawing = layer.take("drawing").toObject();
+            if (drawing.contains("pictures")) {
+                auto placed = drawing["pictures"].toArray();
+                for (qsizetype i = 0; i < placed.size(); ++i) {
+                    auto picture = placed[i].toObject();
+                    QString const id = pictureIds.value(picture["image"].toString());
+                    if (id.isEmpty())
+                        return fail(error, tr("A drawing refers to a missing project image."));
+                    picture["image"] = id;
+                    placed[i] = picture;
+                }
+                drawing["pictures"] = placed;
+            }
+            auto const bytes = QJsonDocument(drawing).toJson(QJsonDocument::Compact);
+            if (!consume(budget, bytes.size(), error))
+                return false;
+            QString const file = put(QStringLiteral("elements/drawings"), QStringLiteral(".ecd"), bytes);
+            if (file.isEmpty())
+                return false;
+            layer["drawingFile"] = file;
+            return true;
+        }))
+        return false;
+    manifest["storage"] = QStringLiteral("folder");
+    manifestBytes = QJsonDocument(manifest).toJson(QJsonDocument::Compact);
+    if (manifestBytes.size() > BoardProjectFolder::maxProjectBytes)
+        return fail(error, tr("The project manifest exceeds the size limit."));
+    return true;
+}
 }
 
 QRegularExpression const& BoardProjectFolder::drawingAssetPattern()
@@ -204,56 +259,13 @@ bool BoardProjectFolder::save(QString const& path, QByteArray const& embedded, Q
             return fail(error, tr("Could not prepare the project folder “%1”.").arg(name));
     }
 
-    auto manifest = QJsonDocument::fromJson(embedded).object();
     Assets assets(root, error, bool(publishBeforeManifest));
     auto removeUnpublished = qScopeGuard([&] { assets.removeNewFiles(); });
-    qsizetype budget = maxProjectBytes;
-    auto const pictures = manifest.value("images").toObject();
-    QJsonObject externalPictures;
-    QHash<QString, QString> pictureIds;
-    for (auto it = pictures.constBegin(); it != pictures.constEnd(); ++it) {
-        auto const encoded = it.value().toString().toLatin1();
-        auto const bytes = QByteArray::fromBase64(encoded);
-        QString const suffix = bytes.startsWith("\x89PNG\r\n\x1a\n") ? QStringLiteral(".png") : QStringLiteral(".tif");
-        QString const file = assets.put(QStringLiteral("elements/pictures"), suffix, bytes);
-        if (file.isEmpty())
-            return false;
-        QString const key = QFileInfo(file).completeBaseName();
-        if (!externalPictures.contains(key) && !consume(budget, encoded.size(), error))
-            return false;
-        pictureIds.insert(it.key(), key);
-        externalPictures[key] = file;
-    }
-    if (!externalPictures.isEmpty())
-        manifest["images"] = externalPictures;
-    if (!mapLayers(manifest, [&](QJsonObject& layer) {
-            auto drawing = layer.take("drawing").toObject();
-            if (drawing.contains("pictures")) {
-                auto placed = drawing["pictures"].toArray();
-                for (qsizetype i = 0; i < placed.size(); ++i) {
-                    auto picture = placed[i].toObject();
-                    QString const id = pictureIds.value(picture["image"].toString());
-                    if (id.isEmpty())
-                        return fail(error, tr("A drawing refers to a missing project image."));
-                    picture["image"] = id;
-                    placed[i] = picture;
-                }
-                drawing["pictures"] = placed;
-            }
-            auto const bytes = QJsonDocument(drawing).toJson(QJsonDocument::Compact);
-            if (!consume(budget, bytes.size(), error))
-                return false;
-            QString const file = assets.put(QStringLiteral("elements/drawings"), QStringLiteral(".ecd"), bytes);
-            if (file.isEmpty())
-                return false;
-            layer["drawingFile"] = file;
-            return true;
-        }))
+    QByteArray manifestBytes;
+    if (!folderManifest(embedded, [&](QString const& directory, QString const& suffix, QByteArray const& bytes) {
+            return assets.put(directory, suffix, bytes);
+        }, manifestBytes, error))
         return false;
-    manifest["storage"] = QStringLiteral("folder");
-    auto const manifestBytes = QJsonDocument(manifest).toJson(QJsonDocument::Compact);
-    if (manifestBytes.size() > maxProjectBytes)
-        return fail(error, tr("The project manifest exceeds the size limit."));
     if (!writeFile(path, manifestBytes, error, publishBeforeManifest))
         return false;
     removeUnpublished.dismiss();
@@ -263,6 +275,51 @@ bool BoardProjectFolder::save(QString const& path, QByteArray const& embedded, Q
         published->artwork.sort();
     }
     return true;
+}
+
+bool BoardProjectFolder::writeEditableCut(BoardProject const& copy,
+    std::function<bool(QString const&, QByteArray const&)> const& write, QString* error)
+{
+    if (!write || copy.sound != BoardSound{} || !copy.library.isEmpty() || !copy.reviewExchangeId.isEmpty()
+        || !copy.title.isEmpty() || !copy.subtitle.isEmpty() || !copy.episode.isEmpty() || !copy.copyright.isEmpty())
+        return fail(error, tr("The cut copy must contain only the selected picture panels."));
+    for (auto const& shot : copy.shots) {
+        for (auto const& panel : shot.panels) {
+            if (!panel.image.isEmpty() || panel.reviewStatus != BoardPanel::ReviewStatus::NotMarked
+                || !panel.reviewNote.isEmpty() || !panel.reviewCues.isEmpty() || !panel.reviewExchangeId.isEmpty())
+                return fail(error, tr("The cut copy contains data outside the picture-only scope."));
+            for (auto const& layer : panel.layers) {
+                if (!layer.drawing.scanInfo.isEmpty())
+                    return fail(error, tr("The cut copy contains source-file metadata."));
+                for (auto const& picture : layer.drawing.pictures)
+                    if (picture.linked || !picture.file.isEmpty() || picture.sourceFrame != 0)
+                        return fail(error, tr("The cut copy contains an external picture reference."));
+            }
+        }
+    }
+    QByteArray const embedded = BoardProjectJson::projectBytes(copy, error, BoardProjectJson::ImageEncoding::CleanPng);
+    if (embedded.isEmpty())
+        return false;
+    QSet<QString> written;
+    QByteArray manifest;
+    if (!folderManifest(embedded, [&](QString const& directory, QString const& suffix, QByteArray const& bytes) -> QString {
+            if (suffix != u".png" && suffix != u".ecd") {
+                fail(error, tr("The cut copy contains an unsupported embedded picture."));
+                return {};
+            }
+            QString const name = directory + u'/' + digest(bytes) + suffix;
+            if (!written.contains(name)) {
+                if (!write(name, bytes)) {
+                    fail(error, tr("An artwork file could not be staged. No editable cut was published."));
+                    return {};
+                }
+                written.insert(name);
+            }
+            return name;
+        }, manifest, error))
+        return false;
+    return write(copy.name + QStringLiteral(".ecb"), manifest)
+        || fail(error, tr("The storyboard manifest could not be staged. No editable cut was published."));
 }
 
 bool BoardProjectFolder::assemble(QString const& path, QJsonObject& manifest, QString* error)

@@ -161,6 +161,11 @@ bool BoardProject::save(QString const& path, QString* error) const
 
 QByteArray BoardProject::toBytes(QString* error) const
 {
+    return BoardProjectJson::projectBytes(*this, error, BoardProjectJson::ImageEncoding::Native);
+}
+
+QByteArray BoardProjectJson::projectBytes(BoardProject const& project, QString* error, ImageEncoding pictures)
+{
     if (error)
         error->clear();
     auto fail = [error](QString const& message) {
@@ -168,18 +173,19 @@ QByteArray BoardProject::toBytes(QString* error) const
             *error = message;
         return QByteArray();
     };
-    if (!validProject(*this))
+    if (!validProject(project))
         return fail(tr("Enter a valid project name, title and camera settings."));
-    QJsonObject json{{"format", "eclipse-board"}, {"version", 1}, {"name", name}, {"title", title},
-                     {"subtitle", subtitle}, {"width", width}, {"height", height}, {"fps", fps}};
-    if (!episode.isEmpty())
-        json["episode"] = episode;
-    if (!copyright.isEmpty())
-        json["copyright"] = copyright;
-    if (startFrame != 0)
-        json["startFrame"] = startFrame;
-    if (!BoardProjectJson::encode(*this, json, error))
+    QJsonObject json{{"format", "eclipse-board"}, {"version", 1}, {"name", project.name}, {"title", project.title},
+                     {"subtitle", project.subtitle}, {"width", project.width}, {"height", project.height}, {"fps", project.fps}};
+    if (!project.episode.isEmpty())
+        json["episode"] = project.episode;
+    if (!project.copyright.isEmpty())
+        json["copyright"] = project.copyright;
+    if (project.startFrame != 0)
+        json["startFrame"] = project.startFrame;
+    if (!encode(project, json, error, pictures))
         return {};
+    auto const& view = project.view;
     if (view != BoardView{}) {
         QJsonObject stored{{"shot", view.shot}, {"panel", view.panel}};
         if (!view.fitted) {
