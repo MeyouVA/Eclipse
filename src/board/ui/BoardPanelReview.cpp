@@ -7,6 +7,7 @@
 #include "board/ui/BoardPlayback.h"
 #include "board/ui/BoardReviewCuesDialog.h"
 #include "board/ui/BoardReviewExchangeDialog.h"
+#include "board/ui/BoardReviewPlayback.h"
 #include "board/ui/BoardStage.h"
 #include "board/ui/BoardTimeline.h"
 
@@ -22,6 +23,7 @@
 #include <QLabel>
 #include <QListView>
 #include <QPlainTextEdit>
+#include <QPointer>
 #include <QPushButton>
 #include <QScopedValueRollback>
 #include <QScreen>
@@ -257,7 +259,14 @@ void BoardWindow::showPanelReview(QWidget* source)
 
     auto* const summary = plain({}, &dialog);
     summary->setObjectName(QStringLiteral("BoardPanelReviewSummary"));
-    layout->addWidget(summary);
+    auto* const reviewPlayback = new QPushButton(tr("Review Playback..."), &dialog);
+    reviewPlayback->setObjectName(QStringLiteral("BoardPanelReviewPlayback"));
+    reviewPlayback->setToolTip(tr("Play checked panels in a separate silent preview. The storyboard playhead does not move."));
+    reviewPlayback->setAutoDefault(false);
+    auto* const summaryRow = new QHBoxLayout;
+    summaryRow->addWidget(summary, 1);
+    summaryRow->addWidget(reviewPlayback);
+    layout->addLayout(summaryRow);
     auto* const feedback = plain({}, &dialog);
     feedback->setObjectName(QStringLiteral("BoardPanelReviewFeedback"));
     layout->addWidget(feedback);
@@ -326,6 +335,7 @@ void BoardWindow::showPanelReview(QWidget* source)
         bool const live = bound() && currentRow(row);
         mark->setEnabled(live);
         note->setEnabled(live && blocked.isEmpty());
+        reviewPlayback->setEnabled(bound() && blocked.isEmpty() && model->rowCount() > 0);
         bool const isHere = live && m_selected == qMakePair(row->scene, row->panel);
         apply->setEnabled(live && blocked.isEmpty() && wanted && *wanted != row->status);
         go->setEnabled(live && blocked.isEmpty() && !isHere);
@@ -596,6 +606,25 @@ void BoardWindow::showPanelReview(QWidget* source)
         }
         destination = {row->scene, row->panel};
         dialog.accept();
+    });
+
+    connect(reviewPlayback, &QPushButton::clicked, &dialog, [&] {
+        if (QApplication::activeModalWidget() != &dialog || !unavailable().isEmpty() || model->rowCount() == 0)
+            return;
+        QPointer<QWidget> const anchor(source);
+        auto const editorSelection = m_selected;
+        int const editorFrame = m_timeline->frame();
+        board_review_playback::show(dialog, *source, *model, m_document, *m_playback,
+            [&](QModelIndex const& index) { return model->sourceIndex(index); },
+            [&] {
+                return anchor && !anchor->visibleRegion().isEmpty() && dialog.isVisible()
+                    && unavailable().isEmpty() && m_selected == editorSelection && m_timeline->frame() == editorFrame;
+            });
+        if (dialog.isVisible()) {
+            dialog.activateWindow();
+            QWidget* const next = reviewPlayback->isEnabled() ? reviewPlayback : buttons->button(QDialogButtonBox::Close);
+            next->setFocus(Qt::OtherFocusReason);
+        }
     });
 
     QString exchangeCompleted;
