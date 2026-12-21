@@ -229,6 +229,11 @@ QByteArray inflate(QByteArray const& data, bool* ok)
     return inflateToLimit(data, ok, std::numeric_limits<qsizetype>::max());
 }
 
+QByteArray inflateBounded(QByteArray const& data, qsizetype maxBytes, bool* ok)
+{
+    return inflateToLimit(data, ok, std::max<qsizetype>(0, maxBytes));
+}
+
 quint32 crc32(QByteArray const& bytes)
 {
     static quint32 const* const table = [] {

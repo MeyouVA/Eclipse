@@ -19,6 +19,7 @@ ECLIPSE_FORMATS_API QHash<QString, QByteArray> read(QByteArray const& archive);
 ECLIPSE_FORMATS_API QHash<QString, QByteArray> readChecked(QByteArray const& archive, int maxEntries, qsizetype maxBytes);
 // Raw deflated data (RFC 1951) unpacked; empty, and `ok` false, when it is broken.
 ECLIPSE_FORMATS_API QByteArray inflate(QByteArray const& data, bool* ok = nullptr);
+ECLIPSE_FORMATS_API QByteArray inflateBounded(QByteArray const& data, qsizetype maxBytes, bool* ok = nullptr);
 // The files (by their names in the archive, folders as "a/b.png") as a .zip: deflated where that makes them smaller,
 // else stored; `modified` the time written on each (invalid: now).
 ECLIPSE_FORMATS_API QByteArray write(QList<QPair<QString, QByteArray>> const& files, QDateTime modified = QDateTime());

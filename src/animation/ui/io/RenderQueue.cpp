@@ -1,6 +1,8 @@
 // Eclipse - Batch Rendering (see RenderQueue.h).
 #include "animation/ui/io/RenderQueue.h"
 
+#include "animation/ui/io/RenderQueueReview.h"
+
 #include <QApplication>
 #include <QDir>
 #include <QDialogButtonBox>
@@ -16,6 +18,7 @@
 #include <QLabel>
 #include <QProgressDialog>
 #include <QPushButton>
+#include <QScreen>
 #include <QSettings>
 #include <QSlider>
 #include <QSpinBox>
@@ -23,7 +26,6 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
-#include <numeric>
 
 #include "canvas/FrameRender.h"
 #include "model/scene/Scene.h"
@@ -60,13 +62,11 @@ void RenderQueue::save(QVector<Job> const& jobs)
 
 int RenderQueue::run(QVector<Job>& jobs, std::function<bool(int job, int frame, int frames)> const& progress)
 {
-    QVector<int> order(jobs.size());
-    std::iota(order.begin(), order.end(), 0);
-    std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return jobs[a].priority > jobs[b].priority; });
+    QVector<int> const order = render_queue::priorityOrder(jobs);
     int done = 0;
     for (int index : order) {
         Job& job = jobs[index];
-        if (job.status == QObject::tr("Done"))
+        if (render_queue::alreadyDone(job))
             continue;
         Scene scene;
         QString error;
@@ -74,11 +74,10 @@ int RenderQueue::run(QVector<Job>& jobs, std::function<bool(int job, int frame, 
             job.status = QObject::tr("Failed: %1").arg(error);
             continue;
         }
-        int const first = std::clamp(job.first, 1, std::max(1, scene.frameCount()));
-        int const last = job.last <= 0 ? scene.frameCount() : std::clamp(job.last, first, std::max(1, scene.frameCount()));
-        QSize const size(job.width > 0 ? job.width : int(scene.width), job.height > 0 ? job.height : int(scene.height));
+        auto const [first, last] = render_queue::effectiveSpan(job, scene.frameCount());
+        QSize const size = render_queue::effectiveSize(job, QSize(int(scene.width), int(scene.height)));
         QDir().mkpath(job.folder);
-        QString const name = QFileInfo(job.scene).completeBaseName();
+        QString const name = render_queue::stem(job);
         bool stopped = false, written = true;
         for (int f = first; f <= last && written; ++f) {
             if (progress && !progress(index, f - first, last - first + 1)) {
@@ -86,7 +85,7 @@ int RenderQueue::run(QVector<Job>& jobs, std::function<bool(int job, int frame, 
                 break;
             }
             QImage const image = FrameRender::frame(scene, f - 1, size);
-            written = image.save(QDir(job.folder).filePath(QStringLiteral("%1-%2.%3").arg(name).arg(f, 4, 10, QLatin1Char('0')).arg(job.format)));
+            written = image.save(QDir(job.folder).filePath(render_queue::imageName(name, f, job.format)));
         }
         if (stopped) {
             job.status = QObject::tr("Stopped");
@@ -110,21 +109,28 @@ RenderQueue::RenderQueue(QWidget* parent) : QDialog(parent), m_jobs(load())
     m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     layout->addWidget(m_table, 1);
-    QHBoxLayout* const buttons = new QHBoxLayout;
+    QHBoxLayout* const edits = new QHBoxLayout;
+    QHBoxLayout* const outputs = new QHBoxLayout;
     QPushButton* const add = new QPushButton(tr("Add Scene..."), this);
     QPushButton* const priority = new QPushButton(tr("Change Priority..."), this);
     priority->setObjectName(QStringLiteral("RenderQueuePriority"));
     QPushButton* const remove = new QPushButton(tr("Remove"), this);
     QPushButton* const clear = new QPushButton(tr("Clear Done"), this);
+    QPushButton* const review = new QPushButton(tr("Re&view Queue..."), this);
+    review->setObjectName(QStringLiteral("RenderQueueReviewButton"));
+    review->setAutoDefault(false);
+    review->setToolTip(tr("Check saved scene ranges, output names and possible conflicts without rendering."));
     QPushButton* const run = new QPushButton(tr("Render Queue"), this);
     run->setObjectName(QStringLiteral("RenderQueueRun"));
     QPushButton* const close = new QPushButton(tr("Close"), this);
     for (QPushButton* b : {add, priority, remove, clear})
-        buttons->addWidget(b);
-    buttons->addStretch(1);
-    buttons->addWidget(run);
-    buttons->addWidget(close);
-    layout->addLayout(buttons);
+        edits->addWidget(b);
+    edits->addStretch(1);
+    outputs->addStretch(1);
+    for (QPushButton* b : {review, run, close})
+        outputs->addWidget(b);
+    layout->addLayout(edits);
+    layout->addLayout(outputs);
     connect(add, &QPushButton::clicked, this, [this] {
         QString const file = QFileDialog::getOpenFileName(this, tr("Add Scene"), QString(), tr("Eclipse scenes (*.eclipse)"));
         if (file.isEmpty())
@@ -164,9 +170,10 @@ RenderQueue::RenderQueue(QWidget* parent) : QDialog(parent), m_jobs(load())
         save(m_jobs);
         fill();
     });
+    connect(review, &QPushButton::clicked, this, [this] { render_queue::showReview(this, m_jobs); });
     connect(run, &QPushButton::clicked, this, &RenderQueue::runQueue);
     connect(close, &QPushButton::clicked, this, &QDialog::accept);
-    resize(860, 380);
+    resize(std::min(860, screen()->availableGeometry().width() - 24), 380);
     fill();
 }
 
@@ -213,6 +220,8 @@ void RenderQueue::removeJob(int row)
 
 void RenderQueue::runQueue()
 {
+    auto* const review = findChild<QPushButton*>(QStringLiteral("RenderQueueReviewButton"));
+    review->setEnabled(false);
     QProgressDialog progress(tr("Batch Rendering"), tr("Stop"), 0, 1000, this);
     progress.setWindowModality(Qt::WindowModal);
     progress.setMinimumDuration(300);
@@ -225,4 +234,5 @@ void RenderQueue::runQueue()
     progress.reset();
     save(m_jobs);
     fill();
+    review->setEnabled(true);
 }
