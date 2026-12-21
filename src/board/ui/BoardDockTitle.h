@@ -19,6 +19,7 @@ public:
     QMenu* menu() const { return m_menu; }
     bool confirmingWithKeyboard() const;
     void addLeadingControl(QWidget& control);
+    void addCaptionControl(QWidget& control);
 
     struct DockActions {
         QAction* floating;

@@ -28,6 +28,7 @@ public:
     void commitFocusedPanelEdit();
     void setStandaloneDurationBlock(std::function<bool()> blocked);
     bool hasUncommittedPanelEdit() const;
+    bool panelFieldHasFocus() const;
 
     struct PendingPanelEdit {
         int shot;

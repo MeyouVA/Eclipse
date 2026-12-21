@@ -177,6 +177,8 @@ private:
     void buildCameraPoseButton();
     void buildPanelComparisonControls();
     void buildPanelTrayControls();
+    void buildCutBoundaryControl();
+    void showCutBoundary(QWidget& source);
     QString panelTrayEditBlock() const;
     void showPanelTray(QWidget& source);
     void showPanelComparison(QWidget& source);
@@ -262,5 +264,5 @@ private:
     QPair<int, int> m_selected{-1, -1};
     bool m_browsingThumbnailsDuringReview = false;
     bool m_browsingOutlineDuringReview = false;
-    std::optional<int> m_panelReorderOffset;
+    std::optional<int> m_followedPanelOffset;
 };

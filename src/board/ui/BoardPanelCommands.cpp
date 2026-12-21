@@ -206,7 +206,7 @@ void BoardWindow::moveCurrentPanel(int direction)
             if (m_selected.first != shot || (m_selected.second != panel && m_selected.second != neighbour))
                 return;
             int const start = m_timeline->panelStart(shot, m_selected.second);
-            m_panelReorderOffset = start < 0 ? 0 : m_timeline->frame() - start;
+            m_followedPanelOffset = start < 0 ? 0 : m_timeline->frame() - start;
             m_selected.second = m_selected.second == panel ? neighbour : panel;
         }));
     history->endMacro();
@@ -326,7 +326,7 @@ void BoardWindow::movePanelToAdjacentScene(QPair<int, int> source, QPair<int, in
             int const start = m_timeline->panelStart(m_selected.first, m_selected.second);
             if (start < 0)
                 return;
-            m_panelReorderOffset = m_timeline->frame() - start;
+            m_followedPanelOffset = m_timeline->frame() - start;
             if (m_selected == from)
                 m_selected = to;
             else if (m_selected.first == from.first && m_selected.second > from.second)

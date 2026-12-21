@@ -312,7 +312,7 @@ void BoardWindow::buildWorkspace()
 void BoardWindow::refreshWorkspace()
 {
     dismissPanelMenus();
-    auto const followedOffset = std::exchange(m_panelReorderOffset, std::nullopt);
+    auto const followedOffset = std::exchange(m_followedPanelOffset, std::nullopt);
     m_playback->stop();
     if (m_captions->writingCaption())
         return;

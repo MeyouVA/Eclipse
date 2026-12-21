@@ -74,6 +74,13 @@ public:
     bool removePanel(int shot, int panel);
     bool canSetPanelLength(int shot, int panel, int frames) const;
     bool setPanelLength(int shot, int panel, int frames);
+    struct CutBoundary {
+        int before = 0, after = 0;
+        int minimum = 0, maximum = 0;
+        QString issue;
+    };
+    CutBoundary inspectCutAfter(int shot, int left) const;
+    bool adjustCutAfter(int shot, int left, int by);
     bool setDissolve(int shot, int frames);
     bool canSetCameraKey(int shot, int panel, int frame, BoardCameraPose const& pose) const;
     bool setCameraKey(int shot, int panel, int frame, BoardCameraPose const& pose);

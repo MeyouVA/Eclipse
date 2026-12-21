@@ -10,6 +10,17 @@
 #include <QScopedValueRollback>
 #include <QToolButton>
 
+void BoardDockTitle::addCaptionControl(QWidget& control)
+{
+    auto* const row = static_cast<QHBoxLayout*>(layout());
+    // Share the existing caption's allocation without moving its left edge
+    // or the Options and Close controls at the right.
+    control.ensurePolished();
+    m_label->setMinimumWidth(qMax(0, m_label->minimumWidth() - control.sizeHint().width()));
+    m_label->setStyleSheet(QStringLiteral("QLabel#BoardDockTitleLabel { padding: 2px 5px; }"));
+    row->insertWidget(row->indexOf(m_label) + 1, &control, 0, Qt::AlignVCenter);
+}
+
 void BoardDockTitle::addLeadingControl(QWidget& control)
 {
     static_cast<QHBoxLayout*>(layout())->insertWidget(0, &control);

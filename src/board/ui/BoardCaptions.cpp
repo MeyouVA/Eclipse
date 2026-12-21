@@ -390,6 +390,12 @@ bool BoardCaptions::hasUncommittedPanelEdit() const
             && m_panelField->text().trimmed() != current->name));
 }
 
+bool BoardCaptions::panelFieldHasFocus() const
+{
+    return m_duration->hasFocus() || m_duration->editor()->hasFocus()
+        || (!m_panelField->isReadOnly() && m_panelField->hasFocus());
+}
+
 std::optional<BoardCaptions::PendingPanelEdit> BoardCaptions::pendingPanelEdit() const
 {
     auto const* current = m_document->panel(m_shot, m_panel);
