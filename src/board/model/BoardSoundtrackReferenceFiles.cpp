@@ -14,6 +14,8 @@
 #include <array>
 #include <cstring>
 #include <limits>
+#include <optional>
+#include <utility>
 
 #ifdef Q_OS_WIN
 #include "platform/LocalFilesWindows.h"
@@ -200,9 +202,47 @@ struct Stage {
         return bytes.isEmpty() || (WriteFile(file.ptr, bytes.data(), DWORD(bytes.size()), &actual, nullptr) && actual == bytes.size());
     }
 
-    bool zeros(qint64 total) const
-    {
+};
+
+std::optional<Plan> checkedPlan(BoardProject const& project, Input const& input, Plan const& reviewed, QString* error)
+{
+    qint64 boardEnd = 0;
+    for (auto const& shot : project.shots)
+        for (auto const& panel : shot.panels) {
+            if (panel.length <= 0 || boardEnd + panel.length > std::numeric_limits<int>::max()) {
+                fail(error, "The storyboard's current frame grid is invalid.");
+                return {};
+            }
+            boardEnd += panel.length;
+        }
+    Scope const scope{reviewed.scope.first, reviewed.scope.end, int(boardEnd)};
+    Plan plan = prepare(project.sound, project.fps, project.startFrame, scope, input.description.format);
+    if (!plan.issue.isEmpty() || plan != reviewed) {
+        fail(error, "The soundtrack's reviewed frame or sample range changed. Open the export again.");
+        return {};
+    }
+    return plan;
+}
+
+std::optional<QByteArrayView> sourcePcm(Input const& input, Plan const& plan)
+{
+    int const stride = plan.format.channels * 2;
+    QByteArrayView const samples(input.bytes);
+    auto const sourceAt = input.pcmAt + qsizetype(plan.sourceFirst * stride);
+    auto const bytes = qsizetype(plan.copy * stride);
+    if (!plan.copy)
+        return QByteArrayView();
+    if (sourceAt < input.pcmAt || sourceAt > samples.size() || bytes > samples.size() - sourceAt)
+        return {};
+    return samples.sliced(sourceAt, bytes);
+}
+
+bool writeWave(Plan const& plan, QByteArrayView samples, WaveSink const& write)
+{
+    auto const zeros = [&](qint64 total) {
         constexpr qsizetype block = 64 * 1024;
+        if (!total)
+            return true;
         QByteArray const zero(block, '\0');
         while (total > 0) {
             auto const count = std::min<qint64>(total, block);
@@ -211,11 +251,99 @@ struct Stage {
             total -= count;
         }
         return true;
-    }
-};
+    };
+    int const stride = plan.format.channels * 2;
+    return write(wavHeader(plan)) && zeros(plan.lead * stride)
+        && (samples.isEmpty() || write(samples)) && zeros(plan.tail * stride);
+}
 
 #endif
 } // namespace
+
+struct PinnedWave::Data {
+#ifdef Q_OS_WIN
+    Input input;
+    Plan plan;
+#endif
+};
+
+PinnedWave::PinnedWave(std::unique_ptr<Data> data) : m_data(std::move(data)) {}
+PinnedWave::~PinnedWave() = default;
+
+std::unique_ptr<PinnedWave> PinnedWave::open(BoardProject const& project, QString const& path, Source const& reviewedSource,
+                                           Plan const& reviewedPlan, QString* error)
+{
+    if (error)
+        error->clear();
+#ifdef Q_OS_WIN
+    if (!reviewedSource.issue.isEmpty() || !reviewedPlan.issue.isEmpty()) {
+        fail(error, "The storyboard or its reviewed audio range changed. Open the export again.");
+        return {};
+    }
+    auto input = openSource(project, path);
+    if (!input.description.issue.isEmpty() || input.description != reviewedSource) {
+        fail(error, "The soundtrack changed or is no longer safely readable. Open the export again.");
+        return {};
+    }
+    auto const plan = checkedPlan(project, input, reviewedPlan, error);
+    if (!plan)
+        return {};
+    if (!sourcePcm(input, *plan)) {
+        fail(error, "The reviewed sample window is not present in this WAV.");
+        return {};
+    }
+    return std::unique_ptr<PinnedWave>(new PinnedWave(std::make_unique<Data>(Data{std::move(input), *plan})));
+#else
+    Q_UNUSED(project);
+    Q_UNUSED(path);
+    Q_UNUSED(reviewedSource);
+    Q_UNUSED(reviewedPlan);
+    fail(error, "Soundtrack WAV export currently requires a local Windows NTFS folder.");
+    return {};
+#endif
+}
+
+quint64 PinnedWave::byteCount() const
+{
+#ifdef Q_OS_WIN
+    auto const& plan = m_data->plan;
+    return quint64(44 + plan.sampleFrames * plan.format.channels * 2);
+#else
+    return 0;
+#endif
+}
+
+bool PinnedWave::write(WaveSink const& sink) const
+{
+#ifdef Q_OS_WIN
+    auto const samples = sourcePcm(m_data->input, m_data->plan);
+    return samples && writeWave(m_data->plan, *samples, sink);
+#else
+    Q_UNUSED(sink);
+    return false;
+#endif
+}
+
+bool PinnedWave::sourceUnchanged() const
+{
+#ifdef Q_OS_WIN
+    auto const& input = m_data->input;
+    if (!input.sameDisk())
+        return false;
+    // Check exact bytes on the held WAV handle without allocating a second full source.
+    QByteArrayView const reviewed(input.bytes);
+    for (qsizetype at = 0; at < reviewed.size();) {
+        auto const count = std::min<qsizetype>(reviewed.size() - at, 512 * 1024);
+        auto const bytes = Local::read(input.wav, quint64(count), at == 0);
+        if (QByteArrayView(bytes) != reviewed.sliced(at, count))
+            return false;
+        at += count;
+    }
+    return input.sameDisk();
+#else
+    return false;
+#endif
+}
 
 Source inspect(BoardProject const& project, QString const& projectPath)
 {
@@ -249,34 +377,22 @@ bool saveNew(BoardProject const& project, QString const& projectPath, Source con
     auto const input = openSource(project, projectPath);
     if (!input.description.issue.isEmpty() || input.description != reviewedSource)
         return fail(error, "The soundtrack changed or is no longer safely readable. Open the export again.");
-    qint64 boardEnd = 0;
-    for (auto const& shot : project.shots)
-        for (auto const& panel : shot.panels) {
-            if (panel.length <= 0 || boardEnd + panel.length > std::numeric_limits<int>::max())
-                return fail(error, "The storyboard's current frame grid is invalid.");
-            boardEnd += panel.length;
-        }
-    Scope const scope{reviewedPlan.scope.first, reviewedPlan.scope.end, int(boardEnd)};
-    Plan const plan = prepare(project.sound, project.fps, project.startFrame, scope, input.description.format);
-    if (!plan.issue.isEmpty() || plan != reviewedPlan)
-        return fail(error, "The soundtrack's reviewed frame or sample range changed. Open the export again.");
+    auto const plan = checkedPlan(project, input, reviewedPlan, error);
+    if (!plan)
+        return false;
     if (std::find(output->ids.cbegin(), output->ids.cend(), input.project.identity()) != output->ids.cend())
         return fail(error, "Choose a destination outside the open storyboard's own folder.");
 
-    int const stride = plan.format.channels * 2;
-    QByteArrayView const samples(input.bytes);
-    auto const sourceAt = input.pcmAt + qsizetype(plan.sourceFirst * stride);
-    auto const bytes = qsizetype(plan.copy * stride);
-    if (plan.copy && (sourceAt < input.pcmAt || sourceAt > samples.size() || bytes > samples.size() - sourceAt))
+    auto const samples = sourcePcm(input, *plan);
+    if (!samples)
         return fail(error, "The reviewed sample window is not present in this WAV.");
     QString const leaf = QStringLiteral(".eclipse-wav-") + QUuid::createUuid().toString(QUuid::Id128);
     Stage stage{Local::openAt(output->leaf(), leaf, false, DELETE | FILE_WRITE_DATA, 0, FILE_CREATE)};
-    if (!Local::inspect(stage.file, false) || !stage.write(wavHeader(plan)) || !stage.zeros(plan.lead * stride)
-        || (plan.copy && !stage.write(samples.sliced(sourceAt, bytes))) || !stage.zeros(plan.tail * stride)
+    if (!Local::inspect(stage.file, false) || !writeWave(*plan, *samples, [&](QByteArrayView bytes) { return stage.write(bytes); })
         || !FlushFileBuffers(stage.file.ptr))
         return fail(error, "The complete WAV could not be written. No reference was published.");
     auto const complete = Local::inspect(stage.file, false);
-    if (!complete || complete->size != quint64(44 + plan.sampleFrames * stride))
+    if (!complete || complete->size != quint64(44 + plan->sampleFrames * plan->format.channels * 2))
         return fail(error, "The new WAV could not be verified. No reference was published.");
     if ((stillCurrent && !stillCurrent()) || !input.sameDisk() || !Local::inspect(output->leaf(), true))
         return fail(error, "The storyboard or destination changed during export. No reference was published.");

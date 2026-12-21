@@ -4,9 +4,11 @@
 #include "EclipseExport.h"
 
 #include <QByteArray>
+#include <QByteArrayView>
 #include <QString>
 
 #include <functional>
+#include <memory>
 
 struct BoardProject;
 struct BoardSound;
@@ -43,6 +45,24 @@ struct Plan {
     Silence silence = Silence::None;
     QString issue;
     bool operator==(Plan const&) const = default;
+};
+
+using WaveSink = std::function<bool(QByteArrayView)>;
+
+// Holds the exact reviewed local input until the caller finishes its own atomic publication.
+class ECLIPSE_BOARD_MODEL_API PinnedWave {
+public:
+    static std::unique_ptr<PinnedWave> open(BoardProject const& project, QString const& path,
+        Source const& reviewedSource, Plan const& reviewedPlan, QString* error);
+    ~PinnedWave();
+    quint64 byteCount() const;
+    bool write(WaveSink const& sink) const;
+    bool sourceUnchanged() const;
+
+private:
+    struct Data;
+    explicit PinnedWave(std::unique_ptr<Data> data);
+    std::unique_ptr<Data> m_data;
 };
 
 ECLIPSE_BOARD_MODEL_API Plan prepare(BoardSound const& sound, double fps, int displayOffset, Scope scope, Format format);

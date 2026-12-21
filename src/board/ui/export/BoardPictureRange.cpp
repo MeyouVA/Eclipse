@@ -23,6 +23,20 @@
 namespace {
 QString tr(char const* text) { return QCoreApplication::translate("BoardPictureRange", text); }
 
+#ifdef Q_OS_WIN
+QJsonObject soundtrackIndex(BoardSoundtrackReference::Plan const& plan)
+{
+    using Silence = BoardSoundtrackReference::Plan::Silence;
+    QString const state = plan.silence == Silence::Muted ? QStringLiteral("muted")
+        : plan.silence == Silence::OutsideClip ? QStringLiteral("outside-clip")
+        : plan.silence == Silence::AfterSource ? QStringLiteral("after-source") : QStringLiteral("source");
+    return {{"file", QStringLiteral("soundtrack.wav")}, {"sampleZeroFrame", plan.firstDisplay},
+        {"sampleRate", plan.format.rate}, {"channels", plan.format.channels}, {"bitsPerSample", 16},
+        {"sampleFrames", plan.sampleFrames}, {"copiedSampleFrames", plan.copy},
+        {"leadSilenceSampleFrames", plan.lead}, {"tailSilenceSampleFrames", plan.tail}, {"state", state}};
+}
+#endif
+
 qsizetype rowAt(QVector<BoardSpan> const& spans, int frame)
 {
     return std::upper_bound(spans.cbegin(), spans.cend(), frame,
@@ -48,10 +62,10 @@ QString Plan::fileName(int frame) const
     return QStringLiteral("frame_%1.png").arg(display(frame), digits, 10, QLatin1Char('0'));
 }
 
-QString Plan::folderName() const
+QString Plan::folderName(bool withSoundtrack) const
 {
-    return QStringLiteral("Pictures_%1-%2").arg(display(first), digits, 10, QLatin1Char('0'))
-        .arg(display(end - 1), digits, 10, QLatin1Char('0'));
+    QString const name = withSoundtrack ? QStringLiteral("Pictures_and_Sound_%1-%2") : QStringLiteral("Pictures_%1-%2");
+    return name.arg(display(first), digits, 10, QLatin1Char('0')).arg(display(end - 1), digits, 10, QLatin1Char('0'));
 }
 
 std::optional<Plan> plan(BoardProject const& project, QVector<BoardSpan> const& spans,
@@ -108,7 +122,7 @@ QString artworkProblem(BoardProject const& project, QVector<BoardSpan> const& sp
 
 Result publish(BoardProject const& project, QVector<BoardSpan> const& spans, Plan const& range,
                board_review_art::Source const& source, QString const& parent,
-               std::function<bool(int)> const& step, QString& issue)
+               std::optional<Soundtrack> const& soundtrack, std::function<bool(int)> const& step, QString& issue)
 {
     auto const fail = [&](char const* text) { issue = tr(text); return Result::Failed; };
 #ifdef Q_OS_WIN
@@ -129,9 +143,22 @@ Result publish(BoardProject const& project, QVector<BoardSpan> const& spans, Pla
         return fail("The destination must be a writable local NTFS folder without links.");
     if (std::find(output->ids.cbegin(), output->ids.cend(), input->parent.identity()) != output->ids.cend())
         return fail("Choose a folder outside the source storyboard folder.");
-    QString const folder = range.folderName();
+    QString const folder = range.folderName(soundtrack.has_value());
     if (!Local::absent(output->leaf(), folder))
         return fail("That picture folder already exists or is unavailable. Choose another parent folder; nothing is replaced.");
+
+    std::unique_ptr<BoardSoundtrackReference::PinnedWave> wave;
+    if (soundtrack) {
+        auto const& audio = soundtrack->plan;
+        if (audio.scope.first != range.first || audio.scope.end != range.end || audio.firstDisplay != range.display(range.first)
+            || audio.lastDisplay != range.display(range.end - 1))
+            return fail("The soundtrack no longer matches the reviewed picture boundaries.");
+        wave = BoardSoundtrackReference::PinnedWave::open(project, source.path, soundtrack->source, audio, &issue);
+        if (!wave)
+            return Result::Failed;
+        if (!step(0))
+            return Result::Cancelled;
+    }
 
     Local::StagedFolder stage(output->leaf(), QStringLiteral(".eclipse-pictures-"));
     if (!stage.isValid())
@@ -170,15 +197,49 @@ Result publish(BoardProject const& project, QVector<BoardSpan> const& spans, Pla
         files.append(QJsonObject{{"file", name}, {"frame", range.display(frame)}, {"scene", span.shot + 1},
             {"panel", span.panel + 1}, {"panelFrame", frame - span.start + 1}, {"dissolve", blends(project, span, frame)}});
     }
-    QJsonObject const index{{"format", QStringLiteral("Eclipse Storyboard Picture Range")}, {"version", 1},
+    if (wave) {
+        if (!step(range.count()))
+            return Result::Cancelled;
+        bool cancelled = false;
+        bool const wrote = stage.addRootStream(QStringLiteral("soundtrack.wav"), wave->byteCount(), [&](auto const& append) {
+            constexpr qsizetype block = 1024 * 1024;
+            qsizetype untilProgress = block;
+            return wave->write([&](QByteArrayView bytes) {
+                while (!bytes.isEmpty()) {
+                    if (untilProgress == 0) {
+                        if (!step(range.count())) {
+                            cancelled = true;
+                            return false;
+                        }
+                        untilProgress = block;
+                    }
+                    qsizetype const n = std::min(bytes.size(), untilProgress);
+                    if (!append(bytes.first(n)))
+                        return false;
+                    bytes = bytes.sliced(n);
+                    untilProgress -= n;
+                }
+                return true;
+            });
+        });
+        if (cancelled)
+            return Result::Cancelled;
+        if (!wrote)
+            return fail("Could not write the complete aligned soundtrack. No picture folder was published.");
+    }
+    QJsonObject index{{"format", QStringLiteral("Eclipse Storyboard Picture Range")}, {"version", soundtrack ? 2 : 1},
         {"width", range.size.width()}, {"height", range.size.height()}, {"fps", project.fps},
         {"firstFrame", range.display(range.first)}, {"lastFrame", range.display(range.end - 1)},
         {"frameCount", range.count()}, {"transparent", true}, {"frames", files}};
+    if (soundtrack)
+        index.insert(QStringLiteral("soundtrack"), soundtrackIndex(soundtrack->plan));
     auto const bytes = QJsonDocument(index).toJson(QJsonDocument::Compact);
     if (bytes.isEmpty() || bytes.size() > 32 * 1024 || !stage.addFolderFile(QStringLiteral("picture-range.json"), bytes))
         return fail("Could not write the picture range index. No picture folder was published.");
-    if (!step(range.count()))
+    if (!step(range.count() + (wave ? 1 : 0)))
         return Result::Cancelled;
+    if (wave && !wave->sourceUnchanged())
+        return fail("The soundtrack changed during export. No picture folder was published.");
     auto const latest = Local::inspect(input->handle, false);
     if (!latest || board_local_picture::sourceStamp(source.path, *latest) != source)
         return fail("The source storyboard file changed. No picture folder was published.");
@@ -191,6 +252,7 @@ Result publish(BoardProject const& project, QVector<BoardSpan> const& spans, Pla
     Q_UNUSED(range);
     Q_UNUSED(source);
     Q_UNUSED(parent);
+    Q_UNUSED(soundtrack);
     Q_UNUSED(step);
     return fail("Picture ranges currently require a local Windows NTFS folder.");
 #endif

@@ -3,6 +3,8 @@
 
 #include "platform/LocalFilesWindows.h"
 
+#include <QByteArrayView>
+
 namespace local_files_windows {
 
 class StagedFolder {
@@ -47,6 +49,29 @@ public:
         DWORD actual = 0;
         return WriteFile(m_files.back().held.ptr, bytes.constData(), DWORD(bytes.size()), &actual, nullptr)
             && actual == bytes.size() && FlushFileBuffers(m_files.back().held.ptr);
+    }
+
+    template <typename Producer> bool addRootStream(QString const& name, quint64 size, Producer const& produce)
+    {
+        if (!isValid() || !ordinaryName(name) || !size || !addChild(m_files.front().held, name, 0, false))
+            return false;
+        auto const& entry = m_files.back();
+        quint64 written = 0;
+        auto const append = [&](QByteArrayView bytes) {
+            if (quint64(bytes.size()) > size - written || quint64(bytes.size()) > std::numeric_limits<DWORD>::max())
+                return false;
+            if (bytes.isEmpty())
+                return true;
+            DWORD actual = 0;
+            if (!WriteFile(entry.held.ptr, bytes.data(), DWORD(bytes.size()), &actual, nullptr) || actual != bytes.size())
+                return false;
+            written += actual;
+            return true;
+        };
+        if (!produce(append) || written != size || !FlushFileBuffers(entry.held.ptr))
+            return false;
+        auto const checked = inspect(entry.held, false);
+        return checked && checked->id == entry.id && checked->size == size;
     }
 
     bool publish(Handle const& parent, QString const& name)

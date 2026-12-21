@@ -48,13 +48,18 @@ first and last displayed frame (both included). The preview lists the exact scen
 size, filenames and new folder. The ordinary <b>File &gt; Export &gt; PNG Image Sequence</b> is unchanged.</p>
 <p>Each PNG is an 8-bit transparent picture at the storyboard's native size, with its authored camera and display
 frame number. A small <code>picture-range.json</code> index lists the same numbers and relative filenames.
-There is no audio or source path in the handoff. If the start would include a dissolve from outside your range,
-include the previous frame or start after the blend.</p>
+The default is pictures only. If the start would include a dissolve from outside your range, include the
+previous frame or start after the blend.</p>
+<p>Check <b>Include aligned soundtrack WAV</b> to include <code>soundtrack.wav</code> in that same new folder.
+It uses the original mono or stereo 16-bit PCM rate, and sample zero corresponds to the first exported picture.
+The index records that alignment and the exact sample count without copying a source path. Lead and tail silence
+keep the tracks aligned; a muted or non-overlapping clip produces a silent WAV. A missing or unsupported soundtrack
+blocks the combined export; uncheck the option to export just pictures. The separate WAV export is unchanged.</p>
 <p>Pause and finish or cancel unfinished Stage and Inspector edits first. This export supports plain local Windows NTFS
 boards with self-contained vector and embedded 8-bit artwork. Use up to 120 frames (fewer at large resolutions),
 no more than 4,194,304 pixels per frame or 4096 on either side, and at most 192 MiB of encoded PNGs.
 Choose an existing parent folder outside the storyboard folder. Eclipse publishes the new folder only after all
-pictures and the index have been written, never replaces an existing folder, and does not save the board.</p>
+pictures, the index and any chosen WAV have been written, never replaces an existing folder, and does not save the board.</p>
 
 <h2 id="keeping-work-safe">Keeping work safe</h2>
 <ul>

@@ -1,4 +1,4 @@
-// Eclipse - an explicit, bounded picture-only Storyboard handoff.
+// Eclipse - an explicit, bounded Storyboard picture handoff with optional aligned audio.
 #pragma once
 
 #include <QSize>
@@ -7,6 +7,7 @@
 #include <functional>
 #include <optional>
 
+#include "board/model/BoardSoundtrackReference.h"
 #include "board/ui/export/BoardReviewIllustrations.h"
 
 struct BoardProject;
@@ -32,7 +33,12 @@ struct Plan {
     int count() const { return end - first; }
     qint64 display(int frame) const;
     QString fileName(int frame) const;
-    QString folderName() const;
+    QString folderName(bool withSoundtrack = false) const;
+};
+
+struct Soundtrack {
+    BoardSoundtrackReference::Source source;
+    BoardSoundtrackReference::Plan plan;
 };
 
 std::optional<Plan> plan(BoardProject const& project, QVector<BoardSpan> const& spans,
@@ -41,6 +47,6 @@ QString artworkProblem(BoardProject const& project, QVector<BoardSpan> const& sp
 enum class Result { Published, Cancelled, Failed };
 Result publish(BoardProject const& project, QVector<BoardSpan> const& spans, Plan const& range,
                board_review_art::Source const& source, QString const& parent,
-               std::function<bool(int)> const& step, QString& issue);
+               std::optional<Soundtrack> const& soundtrack, std::function<bool(int)> const& step, QString& issue);
 
 } // namespace board_picture_range
