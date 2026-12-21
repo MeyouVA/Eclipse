@@ -28,6 +28,14 @@ or the same command in the Timeline context menu. Enter a negative offset to mov
 <p>The preview shows each original and proposed scene frame. Shifts that would land on or pass an unselected key are refused. The scene length,
 drawing exposures, camera keys and function columns stay in place. Children can follow their parent, and in-betweens near unselected keys can
 change. Linked or rigged motion, custom curve handles and motion paths are not supported by this command. The shift is one Undo step.</p>
+<h2 id="repeat-transform-cycle">Repeat Transform Cycle</h2>
+<p>On one visible, unlocked top-level peg, select from the first to the last key of a closed motion. Choose <b>Cycle…</b> in the Timeline title
+(also reachable with Tab and Space). Set how many <em>additional</em> cycles to add. The review lists the original keys, new frames and exact
+Position X and Y values. The original end is the start of the first repeat, with no extra held frame.</p>
+<p><b>Apply Position Keys</b> adds only editable X and Y keys in one Undo step. It does not move exposures, copy rotation or scale, change scene length,
+or start playback. Children follow their peg. The end poses must match, motion must be linear, and the destination must have no authored keys.
+The original position must stay constant up to the next key, if there is one, so the position outside the previewed band is unchanged.
+Custom curves, holds, effects, rigs and protected child layers are not supported.</p>
 <h2 id="rig-poses">Rig Poses</h2>
 <p>In the Timeline, click a cell on the first peg, then Shift-click the last peg on the same frame. Select two to twelve
 visible, unlocked pegs in one connected, ordinary 2D parent branch. Each peg needs an existing full transform key;

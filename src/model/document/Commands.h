@@ -272,6 +272,23 @@ public:
     static QString transformKeyShiftConflict(TransformKeyShift const& plan, int by);
     bool shiftTransformKeys(QVector<int> const& layerIds, int first, int last, int by);
 
+    static constexpr int maxPegCycleRepeats = 8;
+    struct PegPositionCycle {
+        struct Key {
+            int from = 0, to = 0;
+            double x = 0.0, y = 0.0;
+            bool operator==(Key const&) const = default;
+        };
+        int layerId = 0, layerIndex = -1;
+        int first = 0, last = 0, end = 0, repeats = 0;
+        QString layerName, issue;
+        QVector<Key> source, generated;
+        bool operator==(PegPositionCycle const&) const = default;
+    };
+    // Review and commit an exact bounded copy of only X/Y keys on one closed peg cycle.
+    PegPositionCycle inspectPegPositionCycle(int layerId, int first, int last, int repeats) const;
+    bool repeatPegPositionCycle(PegPositionCycle const& expected);
+
     struct RigPoseChannels {
         int id = 0;
         double x = 0.0, y = 0.0, rotation = 0.0;
@@ -690,6 +707,7 @@ private:
     friend class SceneStateCommand;
     friend class AddStrokeCommand;
     friend class StoryboardReferencePicturesCommand;
+    friend class RepeatPegCycleCommand;
     friend class SymbolLevelCommand;
 
     // Runs `edit` on a copy of the scene and pushes the result as one undo step.

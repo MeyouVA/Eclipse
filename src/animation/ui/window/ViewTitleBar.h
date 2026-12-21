@@ -26,7 +26,7 @@ public:
 
     // Fill the existing space beside the tabs without taking room from them.
     void setContextWidget(QWidget* widget);
-    // A dock-only utility before the stretch. A hidden utility reserves no space.
+    // Dock-only contextual utilities before the stretch. Hidden utilities reserve no space.
     void setDockUtility(QToolButton* button);
     void setTitles(QStringList const& titles, int current);
     int currentTitle() const { return m_current; }
@@ -86,5 +86,5 @@ private:
     QToolButton* m_add = nullptr;
     QToolButton* m_menu = nullptr;
     QToolButton* m_tabOverflow = nullptr;
-    QToolButton* m_dockUtility = nullptr;
+    QList<QToolButton*> m_dockUtilities;
 };

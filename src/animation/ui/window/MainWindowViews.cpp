@@ -497,8 +497,10 @@ void MainWindow::createViews()
         m_titleBars << bar;
         // The views that have a menu of their own show it from the menu button of their strip.
         QString const id = d->objectName();  // the tab label can be renamed, including to another view's name
-        if (id == QLatin1String("TimelineDock"))
+        if (id == QLatin1String("TimelineDock")) {
             addStoryboardReferenceUpdate(*bar);
+            addRepeatPegCycle(*bar);
+        }
         QString const own = id == QLatin1String("TimelineDock") ? QStringLiteral("menu.timeline")
                             : id == QLatin1String("XsheetDock") ? QStringLiteral("menu.xsheet")
                             : id == QLatin1String("NodeViewDock") ? QStringLiteral("menu.nodeView")

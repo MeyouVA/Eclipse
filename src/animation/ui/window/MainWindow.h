@@ -1053,6 +1053,9 @@ private:
     void createTimelineView();
     std::function<void(QMenu&)> createPlaybackRangesMenu(QDockWidget& dock);
     void addStoryboardReferenceUpdate(ViewTitleBar& bar);
+    void addRepeatPegCycle(ViewTitleBar& bar);
+    int selectedRepeatPeg() const;
+    void reviewRepeatPegCycle(QToolButton& button);
     int selectedStoryboardReference() const;
     void showStoryboardRevisionDialog(QToolButton* updateButton = nullptr);
     void createWindowsMenuViews();
@@ -1360,6 +1363,7 @@ private:     // while a template is being edited: the scene put aside
     bool m_preferencesApplied = false;  // (what only sets how things start is set the first time only)
     QTimer m_autoSave;
     bool m_storyboardRangeBusy = false; // Do not autosave the open scene during a Storyboard range command's dialogs.
+    bool m_reviewingTransformCycle = false; // Keep the review separate from the ordinary periodic save.
     int m_playSpeed = 100;
     int m_loopPause = 0;        // ms the last frame is held before a loop plays again (Preferences)
     int m_playStop = -1;   // -1: the end of the scene, however long it gets

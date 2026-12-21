@@ -510,11 +510,18 @@ void ViewTitleBar::setContextWidget(QWidget* widget)
 
 void ViewTitleBar::setDockUtility(QToolButton* button)
 {
-    if (!m_dock || m_dockUtility)
+    if (!m_dock || m_dockUtilities.contains(button))
         return;
-    m_dockUtility = button;
+    auto* const before = m_dockUtilities.isEmpty() ? m_menu : m_dockUtilities.last();
     auto* const row = static_cast<QHBoxLayout*>(layout());
-    row->insertWidget(row->indexOf(m_menu) + 1, button);
+    row->insertWidget(row->indexOf(before) + 1, button);
+    m_dockUtilities.append(button);
+    QWidget::setTabOrder(before, button);
+    for (int i = 0; i < m_tabs->count(); ++i)
+        if (auto* const tab = qobject_cast<QToolButton*>(m_tabs->itemAt(i)->widget()); tab && tab->isChecked()) {
+            QWidget::setTabOrder(button, tab);
+            break;
+        }
 }
 
 QToolButton* ViewTitleBar::makeTab()
@@ -589,12 +596,12 @@ void ViewTitleBar::refresh()
         b->deleteLater();
     }
     if (newTabStop) {
-        if (m_dockUtility) {
-            QWidget::setTabOrder(m_menu, m_dockUtility);
-            QWidget::setTabOrder(m_dockUtility, newTabStop);
-        } else {
-            QWidget::setTabOrder(m_menu, newTabStop);
+        QToolButton* before = m_menu;
+        for (auto* utility : std::as_const(m_dockUtilities)) {
+            QWidget::setTabOrder(before, utility);
+            before = utility;
         }
+        QWidget::setTabOrder(before, newTabStop);
         QWidget::setTabOrder(newTabStop, m_tabOverflow ? m_tabOverflow : (m_add ? m_add : m_close));
         if (m_tabOverflow)
             QWidget::setTabOrder(m_tabOverflow, m_add);
@@ -632,7 +639,10 @@ void ViewTitleBar::updateTabWidths()
     // Qt shrinks siblings towards a shared width. Keep the native direct strip when
     // that still leaves each label readable, including short tabs beside longer ones.
     QMargins const margins = layout()->contentsMargins();
-    int const utility = m_dockUtility && !m_dockUtility->isHidden() ? m_dockUtility->width() + layout()->spacing() : 0;
+    int utility = 0;
+    for (auto* button : std::as_const(m_dockUtilities))
+        if (!button->isHidden())
+            utility += button->sizeHint().expandedTo(button->minimumSize()).boundedTo(button->maximumSize()).width() + layout()->spacing();
     int const available = width() - margins.left() - margins.right() - m_menu->width() - m_add->width()
         - m_close->width() - 3 * layout()->spacing() - utility;
     int const remaining = available - m_tabOverflow->width() - 1;
