@@ -443,6 +443,8 @@ public slots:
     void onActionCameraViewMode(QString const& mode);
     void onActionRenderCurrentFrame();
     void onActionCompareCameraFrames();
+    void addCameraRegistrationGuideMenu(QMenu& options);
+    QString cameraRegistrationGuideBlock() const;
     void onActionViewAutoRender(bool on);
     void onActionProgressiveRender(bool on);
     void onActionViewTimeoutOff(bool on);

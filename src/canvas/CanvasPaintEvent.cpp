@@ -416,6 +416,7 @@ void Canvas::paintView()
             if (scene.shows(l) && scene.layers[l].holdsDrawings() && (!m_drawingView || l == m_layer || m_lightTable))
                 onionsOf(l);
 
+    paintRegistrationGuide(painter, frameRect);
     if (m_shiftTrace && !m_playing)
         paintDesk(painter, view);
     if (m_tool == ShiftTrace && !m_playing)

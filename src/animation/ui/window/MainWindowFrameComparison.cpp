@@ -3,7 +3,6 @@
 
 #include "animation/ui/views/CameraFrameComparison.h"
 #include "canvas/Canvas.h"
-#include "canvas/FrameRender.h"
 #include "model/document/Commands.h"
 
 #include <QApplication>
@@ -191,14 +190,10 @@ void MainWindow::onActionCompareCameraFrames()
             return;
         }
         int const currentFrame = frame();
-        if (QString const reason = camera_frame_comparison::captureProblem(scene, currentFrame); !reason.isEmpty()) {
-            notice = reason;
-            refresh();
-            return;
-        }
-        QImage rendered = FrameRender::frame(scene, currentFrame, size);
-        if (rendered.isNull() || rendered.size() != size || rendered.format() != QImage::Format_ARGB32_Premultiplied) {
-            notice = tr("This frame could not be captured as an 8-bit Camera render. Previous captures were not changed.");
+        QString problem;
+        QImage rendered = camera_frame_comparison::captureFrame(scene, currentFrame, problem);
+        if (rendered.isNull()) {
+            notice = problem;
         } else {
             state->frames[size_t(slot)] = {std::move(rendered), currentFrame + 1};
             state->discardMap();

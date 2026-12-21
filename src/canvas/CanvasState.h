@@ -269,6 +269,12 @@ protected:
     QImage m_snapshot;
     QImage m_snapshotSlots[5];
     bool m_showSnapshot = false;
+    // Live Camera only, never part of document data, a stock snapshot or an export.
+    static constexpr int defaultRegistrationGuideOpacity = 35;
+    QImage m_registrationGuide;
+    int m_registrationGuideFrame = -1;
+    int m_registrationGuideOpacity = defaultRegistrationGuideOpacity;
+    bool m_registrationGuideShown = false;
     bool m_snapGrid = false;
     bool m_animate = true;
     bool m_keyFrameOne = false;

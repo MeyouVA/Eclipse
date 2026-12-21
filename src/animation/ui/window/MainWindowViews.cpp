@@ -692,6 +692,8 @@ void MainWindow::createCameraView()
         if (menu) {
             if (QAction* const compare = m_actions->action(QStringLiteral("CompareCameraFrames")))
                 menu->addAction(compare);
+            if (!m_canvas->drawingView())
+                addCameraRegistrationGuideMenu(*menu);
         }
         return menu;
     });

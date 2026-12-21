@@ -2,6 +2,7 @@
 #include "animation/ui/views/CameraFrameComparison.h"
 
 #include "animation/ui/window/MainWindow.h"
+#include "canvas/FrameRender.h"
 #include "model/scene/Scene.h"
 
 #include <QColorSpace>
@@ -204,6 +205,20 @@ QString captureProblem(Scene const& scene, int frame)
         if (scene.enabled(i) && (scene.turned(i, frame) || scene.compositesGroup(i, frame)))
             return MainWindow::tr("Turned planes and composited groups are not supported by Camera comparison.");
     return {};
+}
+
+QImage captureFrame(Scene const& scene, int frame, QString& problem)
+{
+    problem = captureProblem(scene, frame);
+    if (!problem.isEmpty())
+        return {};
+    QSize const size(scene.width, scene.height);
+    QImage rendered = FrameRender::frame(scene, frame, size);
+    if (rendered.isNull() || rendered.size() != size || rendered.format() != QImage::Format_ARGB32_Premultiplied) {
+        problem = MainWindow::tr("This frame could not be captured as an 8-bit Camera render. Previous captures were not changed.");
+        return {};
+    }
+    return rendered;
 }
 
 Preview::Preview(WindowFrameComparison const& comparison, QWidget* parent)

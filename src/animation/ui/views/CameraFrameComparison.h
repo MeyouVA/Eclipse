@@ -32,6 +32,7 @@ struct WindowFrameComparison {
 namespace camera_frame_comparison {
 
 QString captureProblem(Scene const& scene, int frame);
+QImage captureFrame(Scene const& scene, int frame, QString& problem);
 
 class Preview final : public QWidget {
 public:

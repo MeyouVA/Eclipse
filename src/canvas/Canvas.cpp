@@ -20,6 +20,8 @@ Canvas::Canvas(Document* document, QWidget* parent) : QWidget(parent), m_documen
     setMouseTracking(true);     // the status bar says where the pointer is
     connect(m_document, &Document::changed, this, &Canvas::onDocumentChanged);
     connect(m_document, &Document::resetDone, this, &Canvas::cancelInput);
+    connect(m_document, &Document::resetDone, this, &Canvas::clearRegistrationGuide);
+    connect(m_document, &Document::levelChanged, this, &Canvas::clearRegistrationGuide);
     connect(m_document, &Document::resetDone, this, [this] {
         // A replacement scene can reuse layer and drawing numbers for unrelated artwork.
         m_traceLayer = m_traceDrawing = -1;

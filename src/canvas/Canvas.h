@@ -224,6 +224,16 @@ public:
     Q_INVOKABLE void onActionShowSnapshot(QString slot);
     Q_INVOKABLE void onActionHideSnapshot() { setShowSnapshot(false); }
     void setShowSnapshot(bool on) { m_showSnapshot = on && hasSnapshot(); update(); emit snapshotChanged(); }
+    bool registrationGuideContext() const;
+    bool hasRegistrationGuide() const { return !m_registrationGuide.isNull(); }
+    int registrationGuideFrame() const { return m_registrationGuideFrame; }
+    QSize registrationGuideSize() const { return m_registrationGuide.size(); }
+    bool registrationGuideShown() const { return m_registrationGuideShown; }
+    int registrationGuideOpacity() const { return m_registrationGuideOpacity; }
+    bool setRegistrationGuide(QImage image, int frame);
+    void setRegistrationGuideShown(bool shown);
+    void setRegistrationGuideOpacity(int percent);
+    void clearRegistrationGuide();
     Q_INVOKABLE void onActionNoZDragging(bool on) { m_noZDrag = on; }
     // The Transform tool: its options and preferences; the other layers it works on along with the current one.
     TransformOptions const& transformOptions() const { return m_tx; }
@@ -1042,6 +1052,7 @@ private:
                         std::function<void(int)> const& onionsOf, QSet<int> const& liveSoloScope);
     void paintLockedOutline(QPainter& painter, int layer, Drawing const& drawing) const;
     bool paintViewAids(QPainter& painter, QRectF const& frameRect, QTransform const& view);
+    void paintRegistrationGuide(QPainter& painter, QRectF const& frameRect) const;
     void paintSelectionAids(QPainter& painter);
     void paintMoveGrid(QPainter& painter);     // the move grid, while a drag snaps to it
     bool snapsWhileDragging() const;           // Ctrl pressed or let go: the drag is done again at once
