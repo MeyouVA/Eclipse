@@ -397,6 +397,8 @@
    <item id="AdjustLineTextureOpacity" icon="anim/textureopacity" text="Adjust Line Texture &amp;Opacity..." shortcut="shortcut.lineTextureOpacity" responder="camera" slot="onActionAdjustLineTextureOpacity()"/>
    <item id="AdjustLineTexture" icon="anim/textureopacity" text="Adjust Line &amp;Texture..." shortcut="shortcut.adjustLineTexture" responder="camera" slot="onActionAdjustLineTexture()"/>
    <menu id="DrawingPaint" text="&amp;Paint">
+    <item id="ReplaceSelectedArtworkColour" text="Replace Selected Artwork Colour..." responder="window" slot="onActionReplaceSelectedArtworkColour()"/>
+    <separator/>
     <item id="UnpaintSelection" icon="anim/unpaintsel" text="&amp;Unpaint Selection" shortcut="shortcut.unpaintSelection" responder="camera" slot="onActionSelectionArt(QString)" itemParameter="unpaint"/>
     <item id="UnpaintSelectionAll" icon="anim/unpaintsel" text="Unpaint Selection on All Drawings" shortcut="shortcut.unpaintSelectionAll" responder="camera" slot="onActionSelectionArt(QString)" itemParameter="unpaintAll"/>
     <item id="UnpaintOutside" icon="anim/unpaintout" text="Unpaint &amp;Outside Selection" shortcut="shortcut.unpaintOutside" responder="camera" slot="onActionSelectionArt(QString)" itemParameter="unpaintOutside"/>

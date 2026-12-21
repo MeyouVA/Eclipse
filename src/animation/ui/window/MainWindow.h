@@ -636,6 +636,7 @@ public slots:
     void onActionCreateEmptyDrawing();
     void onActionDuplicateDrawing();
     void onActionMakeHeldFramesIndependent();
+    void onActionReplaceSelectedArtworkColour();
     void onActionPreviousDrawing() { stepDrawing(-1); }
     void onActionNextDrawing() { stepDrawing(+1); }
     void onActionExtendExposure();

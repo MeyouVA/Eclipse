@@ -13,6 +13,7 @@
 
 #include <functional>
 
+#include "model/scene/DrawingObjects.h"
 #include "model/scene/Scene.h"
 
 struct CellBlock {
@@ -88,6 +89,29 @@ public:
 
     void setDrawing(int layer, int frame, Drawing const& drawing, QString const& text);
     void setPosedDrawing(int layer, int frame, Drawing const& drawing, QString const& text);
+
+    struct ArtworkColourSelection {
+        int layerId = 0;
+        int frame = -1;
+        quint64 drawingIdentity = 0;
+        QVector<DrawingObjects::Ref> objects;
+    };
+    struct ArtworkColourUse {
+        int swatch = Scene::kNoSwatch;
+        int strokes = 0;
+        int fills = 0;
+    };
+    struct ArtworkColourReview {
+        QString issue;
+        int layer = -1;
+        int drawing = -1;
+        int framesUsingDrawing = 0;
+        int skipped = 0;
+        QVector<ArtworkColourUse> sources;
+        QVector<int> destinations;
+    };
+    ArtworkColourReview inspectArtworkColour(ArtworkColourSelection const& choice) const;
+    bool replaceArtworkColour(ArtworkColourSelection const& choice, int source, int destination);
 
     // ---- palette ------------------------------------------------------------------------
     int addSwatch(QString const& name, QColor const& color, int palette = 0);
