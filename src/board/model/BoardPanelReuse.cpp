@@ -53,6 +53,7 @@ int BoardDocument::insertPanelCopy(int shot, int anchor, bool after, BoardPanel 
     BoardPanel copy = item;
     copy.reviewStatus = BoardPanel::ReviewStatus::NotMarked;
     copy.reviewNote.clear();
+    copy.reviewCues.clear();
     renewPanelReviewIdentity(copy);
     for (auto& layer : copy.layers) {
         // Authored content and relationships stay exact; editor identities

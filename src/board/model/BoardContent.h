@@ -1,6 +1,7 @@
 #pragma once
 
 #include "board/model/BoardCamera.h"
+#include "board/model/BoardReviewCues.h"
 #include "model/scene/Drawing.h"
 #include "model/scene/Storyboard.h"
 
@@ -23,6 +24,7 @@ struct BoardPanel : Storyboard::Panel {
     ReviewStatus reviewStatus = ReviewStatus::NotMarked;
     QString reviewExchangeId = {}; // optional durable identity, shared only by deliberate copies of the review cut
     QString reviewNote = {}; // Private editorial prose saved in the board, not a caption or exchange field.
+    QVector<BoardReviewCue> reviewCues = {};
 };
 
 struct BoardShot {

@@ -66,6 +66,8 @@ public:
     bool setPanelName(int scene, int panel, QString const& name);
     bool setPanelReviewStatus(int scene, int panel, BoardPanel::ReviewStatus expected, BoardPanel::ReviewStatus status);
     bool setPanelReviewNote(int scene, int panel, QString const& expected, QString const& text, QString* error = nullptr);
+    bool setPanelReviewCues(int scene, int panel, QVector<BoardReviewCue> const& expected,
+                            QVector<BoardReviewCue> const& cues, QString* error = nullptr);
     bool setUpReviewExchange(QString* error);
     bool applyReviewExchange(BoardReviewExchange::Packet const& packet, BoardReviewExchange::Preview const& reviewed, QString* error);
     bool setSceneNamesLocked(int scene, bool locked);
@@ -154,6 +156,7 @@ signals:
     // Review-only history steps do not invalidate the Stage, Timeline or library.
     void panelReviewStatusChanged();
     void panelReviewNoteChanged();
+    void panelReviewCuesChanged();
 
 private:
     struct PreparedCopy {

@@ -41,6 +41,43 @@ ReviewStatus readReviewMark(QJsonValue const& value)
     return ReviewStatus::NotMarked;
 }
 
+bool readCues(QJsonValue const& value, BoardPanel& panel, BoardReviewCues::Budget& budget)
+{
+    if (value.isUndefined())
+        return true;
+    if (!value.isArray())
+        return false;
+    auto const rows = value.toArray();
+    if (rows.size() > BoardReviewCues::maxPerPanel)
+        return false;
+    QVector<BoardReviewCue> cues;
+    for (auto const& row : rows) {
+        auto const item = row.toObject();
+        if (item.size() != 2 || !item["frame"].isDouble() || !item["text"].isString())
+            return false;
+        cues.append({item["frame"].toInt(-1), item["text"].toString()});
+    }
+    auto canonical = BoardReviewCues::canonical(cues);
+    if (!canonical || !budget.add(*canonical))
+        return false;
+    panel.reviewCues = std::move(*canonical);
+    return true;
+}
+
+bool writeCues(BoardPanel const& panel, QJsonObject& json, BoardReviewCues::Budget& budget)
+{
+    if (panel.reviewCues.isEmpty())
+        return true;
+    auto const canonical = BoardReviewCues::canonical(panel.reviewCues);
+    if (!canonical || !budget.add(*canonical))
+        return false;
+    QJsonArray cues;
+    for (auto const& cue : *canonical)
+        cues.append(QJsonObject{{"frame", cue.frame}, {"text", cue.text}});
+    json["reviewCues"] = cues;
+    return true;
+}
+
 bool readCamera(QJsonValue const& value, BoardPanel& panel)
 {
     if (value.isUndefined())
@@ -262,6 +299,7 @@ bool BoardProjectJson::encode(BoardProject const& project, QJsonObject& json, QS
     if (!library.isEmpty())
         json["library"] = library;
     qsizetype reviewNoteUnits = 0;
+    BoardReviewCues::Budget cueBudget;
     for (qsizetype s = 0; s < shots.size(); ++s) {
         auto shot = shots[s].toObject();
         if (project.shots[s].namesLocked)
@@ -288,6 +326,8 @@ bool BoardProjectJson::encode(BoardProject const& project, QJsonObject& json, QS
                 if (!note->isEmpty())
                     panel["reviewNote"] = *note;
             }
+            if (!writeCues(project.shots[s].panels[p], panel, cueBudget))
+                return fail(error, "A panel contains invalid frame cues, or the storyboard cue limit was exceeded.");
             if (!writeCamera(project.shots[s].panels[p], panel))
                 return fail(error, "A panel contains an invalid camera key.");
             panels[p] = panel;
@@ -345,6 +385,7 @@ bool BoardProjectJson::decode(QJsonObject const& json, BoardProject& project, QS
     Storyboard const timing = Storyboard::fromJson(content);
     auto const shots = content["shots"].toArray();
     qsizetype reviewNoteUnits = 0;
+    BoardReviewCues::Budget cueBudget;
     for (qsizetype s = 0; s < shots.size(); ++s) {
         auto const& timed = timing.shots[s];
         BoardShot shot{timed.name, timed.sequence, timed.act, {}};
@@ -374,6 +415,8 @@ bool BoardProjectJson::decode(QJsonObject const& json, BoardProject& project, QS
                 if (BoardReviewExchange::validId(identity))
                     panel.reviewExchangeId = identity;
             }
+            if (!readCues(panelObject["reviewCues"], panel, cueBudget))
+                return fail(error, "A panel contains invalid frame cues, or the storyboard cue limit was exceeded.");
             if (!readCamera(panelObject["camera"], panel))
                 return fail(error, "A panel contains an invalid camera key.");
             auto const layers = panelObject["layers"];

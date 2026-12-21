@@ -69,6 +69,7 @@ QString BoardDocument::writeSceneRange(int first, int last, QString const& name,
         for (auto& panel : shot.panels) {
             panel.reviewExchangeId.clear();
             panel.reviewNote.clear();
+            panel.reviewCues.clear();
         }
     extracted.shots.first().dissolve = 0;
     auto const spans = m_project.spans();
@@ -167,6 +168,7 @@ bool BoardDocument::insertProject(BoardProject source, QString const& sourceFile
         for (auto& panel : shot.panels) {
             panel.reviewStatus = BoardPanel::ReviewStatus::NotMarked;
             panel.reviewNote.clear();
+            panel.reviewCues.clear();
             renewPanelReviewIdentity(panel);
             for (auto& caption : panel.captions)
                 caption.field = fields.value(caption.field.toCaseFolded(), caption.field);

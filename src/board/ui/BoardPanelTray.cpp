@@ -493,6 +493,7 @@ void BoardWindow::showPanelTray(QWidget& source)
         }
         auto data = *m_document.panel(address.first, address.second);
         data.reviewNote.clear();
+        data.reviewCues.clear();
         QString const where = tr("Original project frames %1 to %2. %3")
             .arg(locale.toString(BoardFrameNumbers::display(board.startFrame, start)),
                  locale.toString(BoardFrameNumbers::display(board.startFrame, qint64(start) + data.length - 1)),

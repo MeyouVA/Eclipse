@@ -33,6 +33,7 @@ bool BoardDocument::duplicateShot(int shot)
     for (auto& panel : copy.panels) {
         panel.reviewStatus = BoardPanel::ReviewStatus::NotMarked;
         panel.reviewNote.clear();
+        panel.reviewCues.clear();
         renewPanelReviewIdentity(panel);
     }
     auto next = m_project;
@@ -69,6 +70,7 @@ bool BoardDocument::duplicatePanel(int shot, int panel)
     BoardPanel copy = panels[panel];
     copy.reviewStatus = BoardPanel::ReviewStatus::NotMarked;
     copy.reviewNote.clear();
+    copy.reviewCues.clear();
     renewPanelReviewIdentity(copy);
     panels.insert(panel + 1, std::move(copy));
     apply(std::move(next), tr("Duplicate Panel"));
@@ -85,6 +87,7 @@ bool BoardDocument::splitPanel(int shot, int panel, int firstFrames)
     BoardPanel tail = panels[panel];
     tail.reviewStatus = BoardPanel::ReviewStatus::NotMarked;
     tail.reviewNote.clear();
+    tail.reviewCues.clear();
     renewPanelReviewIdentity(tail);
     tail.length -= firstFrames;
     tail.camera = BoardCamera::slice(panels[panel].camera, firstFrames, tail.length);

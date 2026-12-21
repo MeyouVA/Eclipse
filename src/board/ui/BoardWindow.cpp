@@ -104,6 +104,7 @@ BoardWindow::BoardWindow(QWidget* parent) : QMainWindow(parent), m_actions(new A
     connect(&m_document, &BoardDocument::projectChanged, this, &BoardWindow::updateProjectState);
     connect(&m_document, &BoardDocument::panelReviewStatusChanged, this, &BoardWindow::updateProjectState);
     connect(&m_document, &BoardDocument::panelReviewNoteChanged, this, &BoardWindow::updateProjectState);
+    connect(&m_document, &BoardDocument::panelReviewCuesChanged, this, &BoardWindow::updateProjectState);
     connect(&m_document, &BoardDocument::projectChanged, this, &BoardWindow::refreshWorkspace);
     connect(m_document.undoStack(), &QUndoStack::cleanChanged, this, &BoardWindow::updateProjectState);
     QTimer::singleShot(0, this, &BoardWindow::offerPackRecovery);
@@ -120,6 +121,7 @@ BoardWindow::BoardWindow(QWidget* parent) : QMainWindow(parent), m_actions(new A
     connect(&m_document, &BoardDocument::projectChanged, m_recoveryTimer, scheduleRecovery);
     connect(&m_document, &BoardDocument::panelReviewStatusChanged, m_recoveryTimer, scheduleRecovery);
     connect(&m_document, &BoardDocument::panelReviewNoteChanged, m_recoveryTimer, scheduleRecovery);
+    connect(&m_document, &BoardDocument::panelReviewCuesChanged, m_recoveryTimer, scheduleRecovery);
     connect(m_recoveryTimer, &QTimer::timeout, this, [this] {
         if (m_exportingPackedPictures) {
             if (!m_document.path().isEmpty() && !m_document.undoStack()->isClean())

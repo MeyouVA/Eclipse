@@ -8,6 +8,7 @@
 #include <QLockFile>
 #include <QSignalBlocker>
 #include <QUndoCommand>
+#include <algorithm>
 #include <limits>
 #include <utility>
 
@@ -15,6 +16,7 @@ namespace {
 constexpr unsigned contentChanged = 1;
 constexpr unsigned reviewStatusChanged = 2;
 constexpr unsigned reviewNoteChanged = 4;
+constexpr unsigned reviewCuesChanged = 8;
 }
 
 class BoardEdit final : public QUndoCommand {
@@ -137,6 +139,34 @@ private:
     QString m_before, m_after;
 };
 
+class ReviewCuesEdit final : public QUndoCommand {
+public:
+    ReviewCuesEdit(BoardProject& board, unsigned& changes, int scene, int panel,
+                   QVector<BoardReviewCue> before, QVector<BoardReviewCue> after)
+        : QUndoCommand(BoardDocument::tr("Change Panel Frame Cues")), m_board(board), m_changes(changes),
+          m_scene(scene), m_panel(panel), m_before(std::move(before)), m_after(std::move(after)) {}
+
+    void redo() override { put(m_before, m_after); }
+    void undo() override { put(m_after, m_before); }
+
+private:
+    void put(QVector<BoardReviewCue> const& expected, QVector<BoardReviewCue> const& value)
+    {
+        // Structural edits in this same history restore the exact panel address before this step.
+        m_changes |= reviewCuesChanged;
+        if (m_scene < 0 || m_scene >= m_board.shots.size())
+            return;
+        auto& panels = m_board.shots[m_scene].panels;
+        if (m_panel >= 0 && m_panel < panels.size() && panels[m_panel].reviewCues == expected)
+            panels[m_panel].reviewCues = value;
+    }
+
+    BoardProject& m_board;
+    unsigned& m_changes;
+    int m_scene, m_panel;
+    QVector<BoardReviewCue> m_before, m_after;
+};
+
 struct ExchangeChange {
     int scene, panel;
     QString beforeId, afterId;
@@ -199,6 +229,8 @@ BoardDocument::BoardDocument(QObject* parent) : QObject(parent)
                 emit panelReviewStatusChanged();
             if (changes & reviewNoteChanged)
                 emit panelReviewNoteChanged();
+            if (changes & reviewCuesChanged)
+                emit panelReviewCuesChanged();
         }
     });
     connect(&m_undo, &QUndoStack::cleanChanged, this, [this](bool clean) {
@@ -389,6 +421,37 @@ bool BoardDocument::setPanelReviewNote(int scene, int panel, QString const& expe
                 return fail(tr("This storyboard's review notes are full. Shorten or remove another note first."));
         }
     m_undo.push(new ReviewNoteEdit(m_project, m_historyChanges, scene, panel, expected, std::move(*note)));
+    return true;
+}
+
+bool BoardDocument::setPanelReviewCues(int scene, int panel, QVector<BoardReviewCue> const& expected,
+                                      QVector<BoardReviewCue> const& cues, QString* error)
+{
+    if (error)
+        error->clear();
+    auto const fail = [error](QString const& reason) {
+        if (error)
+            *error = reason;
+        return false;
+    };
+    auto const* target = this->panel(scene, panel);
+    if (m_path.isEmpty() || !target || target->reviewCues != expected)
+        return fail(tr("This panel changed. Open its frame cues again."));
+    auto normalized = BoardReviewCues::canonical(cues, error);
+    if (!normalized || *normalized == expected)
+        return false;
+    for (auto const& cue : *normalized)
+        if (cue.frame > target->length && std::none_of(expected.cbegin(), expected.cend(),
+                [&cue](BoardReviewCue const& existing) { return existing.frame == cue.frame; }))
+            return fail(tr("New cues must be placed within the panel's current hold."));
+
+    BoardReviewCues::Budget budget;
+    auto const& shots = std::as_const(m_project).shots;
+    for (int s = 0; s < shots.size(); ++s)
+        for (int p = 0; p < shots[s].panels.size(); ++p)
+            if (!budget.add(s == scene && p == panel ? *normalized : shots[s].panels[p].reviewCues))
+                return fail(tr("This storyboard's private frame cues are full. Remove or shorten another cue first."));
+    m_undo.push(new ReviewCuesEdit(m_project, m_historyChanges, scene, panel, expected, std::move(*normalized)));
     return true;
 }
 

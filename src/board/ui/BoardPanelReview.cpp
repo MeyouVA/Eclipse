@@ -5,6 +5,7 @@
 #include "board/ui/BoardCameraCanvas.h"
 #include "board/ui/BoardCaptions.h"
 #include "board/ui/BoardPlayback.h"
+#include "board/ui/BoardReviewCuesDialog.h"
 #include "board/ui/BoardReviewExchangeDialog.h"
 #include "board/ui/BoardStage.h"
 #include "board/ui/BoardTimeline.h"
@@ -26,7 +27,9 @@
 #include <QScreen>
 #include <QSignalBlocker>
 #include <QStatusBar>
+#include <QTextBlock>
 #include <QTextDocument>
+#include <QTextLayout>
 #include <QToolButton>
 #include <QToolTip>
 #include <QVBoxLayout>
@@ -72,6 +75,7 @@ public:
         QString sceneName;
         QString panelName;
         bool hasNote;
+        int cueCount;
     };
 
     PanelReviewList(BoardProject const& project, QObject* parent) : QAbstractListModel(parent)
@@ -80,7 +84,7 @@ public:
             auto const& scene = project.shots[s];
             for (int p = 0; p < scene.panels.size(); ++p) {
                 auto const& panel = scene.panels[p];
-                m_rows.append({s, p, panel.reviewStatus, scene.name, panel.name, !panel.reviewNote.isEmpty()});
+                m_rows.append({s, p, panel.reviewStatus, scene.name, panel.name, !panel.reviewNote.isEmpty(), int(panel.reviewCues.size())});
             }
         }
         setFilter(std::nullopt);
@@ -102,7 +106,9 @@ public:
         QString names = row.sceneName;
         if (!row.panelName.trimmed().isEmpty())
             names = BoardWindow::tr("%1 / %2").arg(row.sceneName, row.panelName);
-        QString const mark = row.hasNote ? BoardWindow::tr("%1, has review note").arg(statusName(row.status)) : statusName(row.status);
+        QString mark = row.hasNote ? BoardWindow::tr("%1, has review note").arg(statusName(row.status)) : statusName(row.status);
+        if (row.cueCount > 0)
+            mark += BoardWindow::tr(", %n frame cue(s)", nullptr, row.cueCount);
         QString const text = BoardWindow::tr("%1  |  %2  |  %3")
             .arg(position(row.scene, row.panel), mark, names);
         return role == Qt::ToolTipRole
@@ -160,6 +166,12 @@ public:
         }
         notify(source);
         return true;
+    }
+
+    void cues(int source, int count)
+    {
+        m_rows[source].cueCount = count;
+        notify(source);
     }
 
 private:
@@ -261,7 +273,7 @@ void BoardWindow::showPanelReview(QWidget* source)
     auto* const note = new QToolButton(&dialog);
     note->setObjectName(QStringLiteral("BoardPanelReviewNote"));
     note->setText(tr("Review Note..."));
-    note->setToolTip(tr("Read or edit a private note on the selected panel. This is not a caption."));
+    note->setToolTip(tr("Read or edit a private note on the selected panel. This is not a caption. The note dialog also opens Frame Cues."));
     note->setFocusPolicy(Qt::StrongFocus);
     auto* const footer = new QHBoxLayout;
     footer->addWidget(exchange);
@@ -274,8 +286,16 @@ void BoardWindow::showPanelReview(QWidget* source)
     bool invalidated = false;
     bool applying = false;
     bool applyingNote = false;
+    bool applyingCues = false;
     QString message;
     QPair<int, int> destination{-1, -1};
+    struct CueVisit {
+        BoardReviewCue cue;
+        int start;
+        int frameBefore;
+        QPair<int, int> selectionBefore;
+    };
+    std::optional<CueVisit> cueVisit;
     auto selection = panels->selectionModel();
     auto const chosen = [&]() {
         QModelIndex const row = panels->currentIndex();
@@ -345,6 +365,10 @@ void BoardWindow::showPanelReview(QWidget* source)
     });
     connect(&m_document, &BoardDocument::panelReviewNoteChanged, &dialog, [&] {
         if (!applyingNote)
+            invalidate();
+    });
+    connect(&m_document, &BoardDocument::panelReviewCuesChanged, &dialog, [&] {
+        if (!applyingCues)
             invalidate();
     });
     connect(m_playback, &BoardPlayback::playingChanged, &dialog, update);
@@ -434,6 +458,10 @@ void BoardWindow::showPanelReview(QWidget* source)
         info->setObjectName(QStringLiteral("BoardPanelReviewNoteFeedback"));
         body->addWidget(info);
         auto* const actions = new QDialogButtonBox(QDialogButtonBox::Cancel, &edit);
+        auto* const cues = actions->addButton(tr("Frame Cues..."), QDialogButtonBox::ActionRole);
+        cues->setObjectName(QStringLiteral("BoardPanelReviewCues"));
+        cues->setToolTip(tr("Read or add short review text at exact frames of this panel."));
+        cues->setAutoDefault(false);
         auto* const submit = actions->addButton(tr("Apply Note"), QDialogButtonBox::ApplyRole);
         submit->setObjectName(QStringLiteral("BoardPanelReviewNoteApply"));
         submit->setAutoDefault(false);
@@ -444,7 +472,11 @@ void BoardWindow::showPanelReview(QWidget* source)
             QString problem = ownerProblem();
             auto const wanted = problem.isEmpty() ? BoardReviewNote::fromText(text->document()->toRawText(), &problem) : std::nullopt;
             submit->setEnabled(wanted && *wanted != before);
-            info->setText(problem.isEmpty() ? tr("Up to 2,000 characters. Apply a blank note to remove it.") : problem);
+            cues->setEnabled(wanted && *wanted == before);
+            if (wanted && *wanted != before)
+                info->setText(tr("Apply or cancel this note before opening Frame Cues."));
+            else
+                info->setText(problem.isEmpty() ? tr("Up to 2,000 characters. Apply a blank note to remove it.") : problem);
         };
         connect(text, &QPlainTextEdit::textChanged, &edit, refresh);
         connect(&m_document, &BoardDocument::projectAboutToReset, &edit, refresh);
@@ -454,6 +486,53 @@ void BoardWindow::showPanelReview(QWidget* source)
         connect(m_playback, &BoardPlayback::playingChanged, &edit, refresh);
         connect(selection, &QItemSelectionModel::selectionChanged, &edit, refresh);
         connect(actions, &QDialogButtonBox::rejected, &edit, &QDialog::reject);
+        connect(cues, &QPushButton::clicked, &edit, [&] {
+            auto const cueBlock = [&]() -> QString {
+                if (QString const why = ownerProblem(); !why.isEmpty())
+                    return why;
+                auto const* textLayout = text->textCursor().block().layout();
+                auto const prose = BoardReviewNote::fromText(text->document()->toRawText());
+                if (!prose || *prose != before || (textLayout && !textLayout->preeditAreaText().isEmpty()))
+                    return tr("Apply or cancel the pending panel note before opening Frame Cues.");
+                return {};
+            };
+            if (QString const why = cueBlock(); !why.isEmpty()) {
+                info->setText(why);
+                return;
+            }
+            auto const* original = m_document.panel(scene, panel);
+            int const first = m_timeline->panelStart(scene, panel);
+            if (!original || first < 0)
+                return;
+            auto const* shown = m_timeline->spanAt(frame);
+            int const at = shown && shown->shot == scene && shown->panel == panel && shown->start == first
+                && frame - first >= 0 && frame - first < original->length ? frame - first + 1 : 0;
+            BoardReviewCuesDialog::Panel const targetPanel{scene, panel, first, original->length,
+                m_document.project().startFrame, at, target, original->reviewCues};
+            auto const result = BoardReviewCuesDialog::show(edit, m_document, *m_playback, targetPanel, cueBlock, applyingCues);
+            if (result.visit && cueBlock().isEmpty()) {
+                cueVisit = CueVisit{*result.visit, first, frame, editorSelection};
+                destination = {scene, panel};
+                // Finish the inner editor before dismissing its review owner.
+                edit.reject();
+                return;
+            }
+            if (result.applied) {
+                if (bound())
+                    if (auto const* committed = m_document.panel(scene, panel)) {
+                        model->cues(index, int(committed->reviewCues.size()));
+                        message = tr("Frame cues updated for %1. Save to keep the change.").arg(target);
+                        update();
+                    }
+                // Applying cues returns to the review row without applying the panel prose.
+                edit.reject();
+                return;
+            }
+            if (edit.isVisible()) {
+                edit.activateWindow();
+                (cues->isEnabled() ? static_cast<QWidget*>(cues) : text)->setFocus(Qt::OtherFocusReason);
+            }
+        });
         QString accepted;
         connect(submit, &QPushButton::clicked, &edit, [&] {
             QString problem = ownerProblem();
@@ -486,7 +565,15 @@ void BoardWindow::showPanelReview(QWidget* source)
                 : filter->isEnabled() ? static_cast<QWidget*>(filter) : buttons->button(QDialogButtonBox::Close);
             next->setFocus(Qt::OtherFocusReason);
         };
-        if (edit.exec() != QDialog::Accepted || !bound()) {
+        int const noteResult = edit.exec();
+        if (cueVisit) {
+            if (bound())
+                dialog.accept();
+            else
+                cueVisit.reset();
+            return;
+        }
+        if (noteResult != QDialog::Accepted || !bound()) {
             returnFocus();
             return;
         }
@@ -528,7 +615,22 @@ void BoardWindow::showPanelReview(QWidget* source)
     int const result = dialog.exec();
     if (!exchangeCompleted.isEmpty())
         statusBar()->showMessage(exchangeCompleted, 6000);
-    if (result == QDialog::Accepted && destination.first >= 0 && destination.second >= 0 && unavailable().isEmpty()
-        && m_selected != destination && m_document.panel(destination.first, destination.second))
-        selectPanel(destination.first, destination.second);
+    auto const* target = result == QDialog::Accepted && destination.first >= 0 && destination.second >= 0 && unavailable().isEmpty()
+        ? m_document.panel(destination.first, destination.second) : nullptr;
+    if (!target)
+        return;
+    if (!cueVisit) {
+        if (m_selected != destination)
+            selectPanel(destination.first, destination.second);
+        return;
+    }
+    int const first = m_timeline->panelStart(destination.first, destination.second);
+    auto const& visit = *cueVisit;
+    if (first < 0 || first != visit.start || m_selected != visit.selectionBefore || m_timeline->frame() != visit.frameBefore
+        || visit.cue.frame < 1 || visit.cue.frame > target->length || !target->reviewCues.contains(visit.cue))
+        return;
+    int const absolute = first + visit.cue.frame - 1;
+    auto const* span = m_timeline->spanAt(absolute);
+    if (span && qMakePair(span->shot, span->panel) == destination && absolute != m_timeline->frame())
+        m_playback->seek(absolute);
 }
