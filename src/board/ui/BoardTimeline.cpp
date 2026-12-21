@@ -119,6 +119,53 @@ void BoardTimeline::updateSoundtrackSlipControl(bool exposed)
         m_soundSlip->raise();
 }
 
+void BoardTimeline::addPanelReviewControl()
+{
+    auto* const dock = qobject_cast<QDockWidget*>(parentWidget());
+    if (m_panelReview || !dock)
+        return;
+    // It sits in the paint-only panel gutter, but as a dock child it does
+    // not take the viewport's click-to-focus path and submit an Inspector edit.
+    m_panelReview = new QToolButton(dock);
+    m_panelReview->setObjectName(QStringLiteral("BoardPanelReviewButton"));
+    m_panelReview->setAccessibleName(tr("Panel Review"));
+    m_panelReview->setToolTip(tr("Panel Review: browse, filter and mark storyboard panels."));
+    m_panelReview->setAccessibleDescription(m_panelReview->toolTip());
+    m_panelReview->setAutoRaise(true);
+    m_panelReview->setStyleSheet(QStringLiteral("QToolButton { padding: 0px 3px; border: 1px solid transparent; }"
+                                              "QToolButton:hover { background-color: palette(button); }"
+                                              "QToolButton:focus { border-color: palette(highlight); }"));
+    m_panelReview->installEventFilter(this);
+    setTabOrder(m_soundSlip ? static_cast<QWidget*>(m_soundSlip.data()) : horizontalScrollBar(), m_panelReview);
+    connect(dock, &QDockWidget::visibilityChanged, this, &BoardTimeline::updatePanelReviewControl);
+    connect(m_panelReview, &QToolButton::clicked, this, [this] { emit panelReviewRequested(m_panelReview); });
+    updatePanelReviewControl();
+}
+
+void BoardTimeline::updatePanelReviewControl(bool exposed)
+{
+    if (!m_panelReview)
+        return;
+    int const left = rulerInset - 3;
+    int const room = std::max(0, std::min(rulerGutter(), viewport()->width()) - left - 3);
+    auto const metrics = m_panelReview->fontMetrics();
+    QString const text = tr("Review");
+    int const width = std::min(room, metrics.horizontalAdvance(text) + 9);
+    // Leave the upper gutter for the Panels label and a plain Timeline focus click.
+    QRect const target(left, rulerHeight + 20, width, panelHeight - 22);
+    m_panelReview->setText(metrics.elidedText(text, Qt::ElideRight, std::max(0, width - 8)));
+    m_panelReview->setGeometry(QRect(viewport()->mapTo(m_panelReview->parentWidget(), target.topLeft()), target.size()));
+    bool const showing = m_length > 0 && room >= 34 && exposed && viewport()->isVisible()
+        && viewport()->rect().contains(target) && !viewport()->visibleRegion().isEmpty();
+    m_panelReview->setFocusPolicy(showing ? Qt::TabFocus : Qt::NoFocus);
+    if (!showing && m_panelReview->hasFocus())
+        m_panelReview->clearFocus();
+    m_panelReview->setVisible(showing);
+    if (showing)
+        m_panelReview->raise();
+    viewport()->update();
+}
+
 void BoardTimeline::setOverviewRail(bool compact)
 {
     QString const sheet = compact ? QStringLiteral("QAbstractScrollArea#BoardTimeline { border: none; }") : QString();
@@ -158,6 +205,7 @@ void BoardTimeline::setProject(BoardProject const& project)
     m_length = m_spans.isEmpty() ? 0 : m_spans.last().start + m_spans.last().length;
     m_frame = std::clamp(m_frame, 0, std::max(0, m_length - 1));
     updateSoundtrackSlipControl();
+    updatePanelReviewControl();
     updateFrameDescription();
     updateScrollBar();
     updateResizeCursor(m_resizeHover);
@@ -327,6 +375,7 @@ void BoardTimeline::resizeEvent(QResizeEvent* event)
 
     QAbstractScrollArea::resizeEvent(event);
     updateSoundtrackSlipControl();
+    updatePanelReviewControl();
     updateScrollBar();
     if (keepVisible && xAt(m_frame, gutter) >= newWidth)
         revealCurrentFrame();
@@ -447,7 +496,9 @@ bool BoardTimeline::eventFilter(QObject* watched, QEvent* event)
 {
     auto* const rail = horizontalScrollBar();
     auto const type = event->type();
-    if (watched == m_soundSlip && m_soundSlip->hasFocus() && m_soundSlip->isEnabled() && !m_soundSlip->visibleRegion().isEmpty()
+    auto* const gutterButton = watched == m_soundSlip ? m_soundSlip.data()
+        : watched == m_panelReview ? m_panelReview.data() : nullptr;
+    if (gutterButton && gutterButton->hasFocus() && gutterButton->isEnabled() && !gutterButton->visibleRegion().isEmpty()
         && type == QEvent::ShortcutOverride) {
         auto* const key = static_cast<QKeyEvent const*>(event);
         if (key->key() == Qt::Key_Space && key->modifiers() == Qt::NoModifier) {
@@ -487,9 +538,10 @@ bool BoardTimeline::viewportEvent(QEvent* event)
     if (type == QEvent::UngrabMouse || type == QEvent::Hide || type == QEvent::Move
         || type == QEvent::StyleChange || type == QEvent::FontChange)
         hideResizePreview();
-    if (event->type() == QEvent::Show || event->type() == QEvent::Hide || event->type() == QEvent::Move
-        || event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange)
-        updateSoundtrackSlipControl(event->type() != QEvent::Hide);
+    if (type == QEvent::Show || type == QEvent::Hide || type == QEvent::Move || type == QEvent::FontChange || type == QEvent::StyleChange) {
+        updateSoundtrackSlipControl(type != QEvent::Hide);
+        updatePanelReviewControl(type != QEvent::Hide);
+    }
     if (event->type() == QEvent::Wheel && panPixelWheel(static_cast<QWheelEvent*>(event)))
         return true;
     if (event->type() == QEvent::ToolTip) {
@@ -546,7 +598,7 @@ void BoardTimeline::paintEvent(QPaintEvent*)
     painter.setPen(colors.text().color());
     if (m_length > 0)
         painter.drawText(rulerInset, 16, frameLabel(m_frame));
-    painter.drawText(6, rulerHeight + 25, tr("Panels"));
+    painter.drawText(rulerInset, rulerHeight + (m_panelReview && !m_panelReview->isHidden() ? 14 : 25), tr("Panels"));
     if (!m_soundSlip || m_soundSlip->isHidden() || m_soundLabelBesideSlip)
         painter.drawText(6, rulerHeight + panelHeight + 19, tr("Sound"));
     int const gutter = rulerGutter();

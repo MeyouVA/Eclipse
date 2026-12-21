@@ -158,9 +158,11 @@ bool BoardDocument::insertProject(BoardProject source, QString const& sourceFile
         for (int number = 2; names.contains(shot.name.toCaseFolded()); ++number)
             shot.name = tr("%1 (%2)").arg(base).arg(number);
         names.insert(shot.name.toCaseFolded());
-        for (auto& panel : shot.panels)
+        for (auto& panel : shot.panels) {
+            panel.reviewStatus = BoardPanel::ReviewStatus::NotMarked;
             for (auto& caption : panel.captions)
                 caption.field = fields.value(caption.field.toCaseFolded(), caption.field);
+        }
     }
 
     QString audioSource;

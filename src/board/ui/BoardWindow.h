@@ -172,6 +172,7 @@ private:
     PanelDropState panelDropState(int sourceShot, int sourcePanel, int targetShot, int targetPanel, bool after, bool wholeScene) const;
     void dropPanel(int sourceShot, int sourcePanel, int targetShot, int targetPanel, bool after, bool wholeScene);
     void buildTimeline();
+    void showPanelReview(QWidget* source);
     void showPlaybackFrame(int frame);
     void updatePlaybackActions();
     void navigateBoard(QString const& operation);

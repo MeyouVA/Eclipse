@@ -15,8 +15,12 @@ struct BoardLayer {
 };
 
 struct BoardPanel : Storyboard::Panel {
+    enum class ReviewStatus : unsigned char { NotMarked, NeedsRevision, ReadyForReview, Approved };
+
     QVector<BoardLayer> layers;
     QVector<BoardCameraKey> camera;
+    // A manual editorial mark, not a statement that current artwork was checked.
+    ReviewStatus reviewStatus = ReviewStatus::NotMarked;
 };
 
 struct BoardShot {

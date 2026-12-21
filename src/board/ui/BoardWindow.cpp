@@ -102,6 +102,7 @@ BoardWindow::BoardWindow(QWidget* parent) : QMainWindow(parent), m_actions(new A
     loadWorkspaceSettings();
     applyPreferences();
     connect(&m_document, &BoardDocument::projectChanged, this, &BoardWindow::updateProjectState);
+    connect(&m_document, &BoardDocument::panelReviewStatusChanged, this, &BoardWindow::updateProjectState);
     connect(&m_document, &BoardDocument::projectChanged, this, &BoardWindow::refreshWorkspace);
     connect(m_document.undoStack(), &QUndoStack::cleanChanged, this, &BoardWindow::updateProjectState);
     QTimer::singleShot(0, this, &BoardWindow::offerPackRecovery);
@@ -109,12 +110,14 @@ BoardWindow::BoardWindow(QWidget* parent) : QMainWindow(parent), m_actions(new A
     m_recoveryTimer->setObjectName(QStringLiteral("BoardRecoveryTimer"));
     m_recoveryTimer->setSingleShot(true);
     m_recoveryTimer->setInterval(60000);
-    connect(&m_document, &BoardDocument::projectChanged, m_recoveryTimer, [this] {
+    auto const scheduleRecovery = [this] {
         if (m_document.path().isEmpty() || m_document.undoStack()->isClean())
             m_recoveryTimer->stop();
         else if (!m_recoveryTimer->isActive())
             m_recoveryTimer->start();
-    });
+    };
+    connect(&m_document, &BoardDocument::projectChanged, m_recoveryTimer, scheduleRecovery);
+    connect(&m_document, &BoardDocument::panelReviewStatusChanged, m_recoveryTimer, scheduleRecovery);
     connect(m_recoveryTimer, &QTimer::timeout, this, [this] {
         QString error;
         if (!m_document.writeRecovery(&error)) {

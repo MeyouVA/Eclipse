@@ -59,6 +59,7 @@ public:
     bool insertProject(BoardProject source, QString const& sourceFile, int after, bool useImportedSound, QString* error = nullptr);
     bool setSceneDetails(int scene, QString const& name, QString const& sequence, QString const& act);
     bool setPanelName(int scene, int panel, QString const& name);
+    bool setPanelReviewStatus(int scene, int panel, BoardPanel::ReviewStatus expected, BoardPanel::ReviewStatus status);
     bool setSceneNamesLocked(int scene, bool locked);
     bool renameSceneGroup(int scene, BoardProject::SceneGroup group, QString const& name);
     bool setTitles(QString const& title, QString const& subtitle);
@@ -128,6 +129,8 @@ public:
 signals:
     void projectAboutToReset();
     void projectChanged();
+    // Label-only history steps do not invalidate the Stage, Timeline or library.
+    void panelReviewStatusChanged();
 
 private:
     struct PreparedCopy {
@@ -159,6 +162,7 @@ private:
 
     BoardProject m_project;
     QString m_path;
+    unsigned m_historyChanges = 0;
     QUndoStack m_undo;
     std::unique_ptr<QLockFile> m_projectLock;
     std::unique_ptr<QLockFile> m_packLock;

@@ -6,15 +6,22 @@
 #include <QSignalBlocker>
 #include <QUndoCommand>
 #include <limits>
+#include <utility>
+
+namespace {
+constexpr unsigned contentChanged = 1;
+constexpr unsigned reviewStatusChanged = 2;
+}
 
 class BoardEdit final : public QUndoCommand {
 public:
-    BoardEdit(BoardProject& current, BoardProject next, QString const& label, quint64 session, QString const& missingRelinkSource)
-        : QUndoCommand(label), m_current(current), m_before(current), m_after(std::move(next)), m_session(session),
-          m_missingRelinkSource(missingRelinkSource) {}
+    BoardEdit(BoardProject& current, unsigned& changes, BoardProject next, QString const& label, quint64 session,
+              QString const& missingRelinkSource)
+        : QUndoCommand(label), m_current(current), m_changes(changes), m_before(current), m_after(std::move(next)),
+          m_session(session), m_missingRelinkSource(missingRelinkSource) {}
 
-    void redo() override { m_current = m_after; }
-    void undo() override { m_current = m_before; }
+    void redo() override { m_current = m_after; m_changes |= contentChanged; }
+    void undo() override { m_current = m_before; m_changes |= contentChanged; }
     int id() const override { return m_session == 0 ? -1 : 1; }
 
     bool mergeWith(QUndoCommand const* other) override
@@ -36,16 +43,55 @@ public:
 
 private:
     BoardProject& m_current;
+    unsigned& m_changes;
     BoardProject m_before;
     BoardProject m_after;
     quint64 m_session;
     QString m_missingRelinkSource;
 };
 
+namespace {
+class ReviewStatusEdit final : public QUndoCommand {
+public:
+    using Status = BoardPanel::ReviewStatus;
+    ReviewStatusEdit(BoardProject& board, unsigned& changes, int scene, int panel, Status before, Status after)
+        : QUndoCommand(BoardDocument::tr("Change Panel Review Status")), m_board(board), m_changes(changes),
+          m_scene(scene), m_panel(panel), m_before(before), m_after(after) {}
+
+    void redo() override { put(m_before, m_after); }
+    void undo() override { put(m_after, m_before); }
+
+private:
+    void put(Status expected, Status value)
+    {
+        // Content edits are undone in the same stack before this address is reused.
+        // Do not replace the board snapshot, its view, or the artwork at this address.
+        m_changes |= reviewStatusChanged;
+        if (m_scene < 0 || m_scene >= m_board.shots.size())
+            return;
+        auto& panels = m_board.shots[m_scene].panels;
+        if (m_panel >= 0 && m_panel < panels.size() && panels[m_panel].reviewStatus == expected)
+            panels[m_panel].reviewStatus = value;
+    }
+
+    BoardProject& m_board;
+    unsigned& m_changes;
+    int m_scene, m_panel;
+    Status m_before, m_after;
+};
+}
+
 BoardDocument::BoardDocument(QObject* parent) : QObject(parent)
 {
     m_undo.setUndoLimit(100);
-    connect(&m_undo, &QUndoStack::indexChanged, this, &BoardDocument::projectChanged);
+    connect(&m_undo, &QUndoStack::indexChanged, this, [this] {
+        // A history jump can include both kinds. The existing content
+        // refresh still wins whenever any ordinary command ran.
+        if (std::exchange(m_historyChanges, 0u) == reviewStatusChanged)
+            emit panelReviewStatusChanged();
+        else
+            emit projectChanged();
+    });
     connect(&m_undo, &QUndoStack::cleanChanged, this, [this](bool clean) {
         if (clean && m_wroteRecovery)
             clearRecovery();
@@ -104,6 +150,7 @@ void BoardDocument::resetProject(BoardProject project, QString path, bool legacy
     {
         QSignalBlocker const block(&m_undo);
         m_undo.clear();
+        m_historyChanges = 0;
     }
     m_project = std::move(project);
     m_path = std::move(path);
@@ -176,7 +223,19 @@ bool BoardDocument::canGrow(qsizetype panels, qint64 frames) const
 
 void BoardDocument::apply(BoardProject project, QString const& label, quint64 session, QString const& missingRelinkSource)
 {
-    m_undo.push(new BoardEdit(m_project, std::move(project), label, session, missingRelinkSource));
+    m_undo.push(new BoardEdit(m_project, m_historyChanges, std::move(project), label, session, missingRelinkSource));
+}
+
+bool BoardDocument::setPanelReviewStatus(int scene, int panel, BoardPanel::ReviewStatus expected, BoardPanel::ReviewStatus status)
+{
+    using Status = BoardPanel::ReviewStatus;
+    if (status != Status::NotMarked && status != Status::NeedsRevision && status != Status::ReadyForReview && status != Status::Approved)
+        return false;
+    auto const* panelAtAddress = this->panel(scene, panel);
+    if (m_path.isEmpty() || !panelAtAddress || panelAtAddress->reviewStatus != expected || status == expected)
+        return false;
+    m_undo.push(new ReviewStatusEdit(m_project, m_historyChanges, scene, panel, expected, status));
+    return true;
 }
 
 bool BoardDocument::setTitles(QString const& title, QString const& subtitle)

@@ -12,6 +12,33 @@
 #include <limits>
 
 namespace {
+using ReviewStatus = BoardPanel::ReviewStatus;
+
+QString reviewMark(ReviewStatus status)
+{
+    switch (status) {
+    case ReviewStatus::NeedsRevision: return QStringLiteral("needs-revision");
+    case ReviewStatus::ReadyForReview: return QStringLiteral("ready-for-review");
+    case ReviewStatus::Approved: return QStringLiteral("approved");
+    case ReviewStatus::NotMarked: return {};
+    }
+    return {};
+}
+
+ReviewStatus readReviewMark(QJsonValue const& value)
+{
+    auto const mark = value.toString();
+    if (mark == QLatin1String("needs-revision"))
+        return ReviewStatus::NeedsRevision;
+    if (mark == QLatin1String("ready-for-review"))
+        return ReviewStatus::ReadyForReview;
+    if (mark == QLatin1String("approved"))
+        return ReviewStatus::Approved;
+    // Unknown optional review data must not prevent opening the artwork,
+    // or imply that the panel was approved.
+    return ReviewStatus::NotMarked;
+}
+
 bool readCamera(QJsonValue const& value, BoardPanel& panel)
 {
     if (value.isUndefined())
@@ -241,6 +268,8 @@ bool BoardProjectJson::encode(BoardProject const& project, QJsonObject& json, QS
                 if (!encodeLayer(layer, layers))
                     return false;
             panel["layers"] = layers;
+            if (QString const mark = reviewMark(project.shots[s].panels[p].reviewStatus); !mark.isEmpty())
+                panel["reviewStatus"] = mark;
             if (!writeCamera(project.shots[s].panels[p], panel))
                 return fail(error, "A panel contains an invalid camera key.");
             panels[p] = panel;
@@ -309,6 +338,7 @@ bool BoardProjectJson::decode(QJsonObject const& json, BoardProject& project, QS
             BoardPanel panel;
             static_cast<Storyboard::Panel&>(panel) = timed.panels[p];
             auto const panelObject = panels[p].toObject();
+            panel.reviewStatus = readReviewMark(panelObject["reviewStatus"]);
             if (!readCamera(panelObject["camera"], panel))
                 return fail(error, "A panel contains an invalid camera key.");
             auto const layers = panelObject["layers"];

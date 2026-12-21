@@ -51,6 +51,7 @@ int BoardDocument::insertPanelCopy(int shot, int anchor, bool after, BoardPanel 
     }
     auto next = m_project;
     BoardPanel copy = item;
+    copy.reviewStatus = BoardPanel::ReviewStatus::NotMarked;
     for (auto& layer : copy.layers) {
         // Authored content and relationships stay exact; editor identities
         // must be independent even when inserting back into the same board.
