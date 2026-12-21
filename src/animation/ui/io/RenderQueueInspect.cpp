@@ -4,6 +4,7 @@
 #include "formats/archive/Zip.h"
 
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -114,7 +115,7 @@ QString comparablePath(QString const& path)
 #endif
 }
 
-SceneHeader readSceneHeader(QString const& path, qint64& remaining)
+SceneHeader readSceneHeader(QString const& path, qint64& remaining, bool fingerprint)
 {
     auto issue = [](QString const& text) { SceneHeader header; header.issue = text; return header; };
     QString const suffix = QFileInfo(path).suffix().toLower();
@@ -142,6 +143,7 @@ SceneHeader readSceneHeader(QString const& path, qint64& remaining)
         return issue(tr("Scene header not inspected: review size limit."));
     }
     remaining -= bytes.size();
+    QByteArray const digest = fingerprint ? QCryptographicHash::hash(bytes, QCryptographicHash::Sha256) : QByteArray();
     if (bytes.startsWith("ECLZ")) {
         if (bytes.size() <= 14)
             return issue(tr("Packed scene header is damaged."));
@@ -160,7 +162,7 @@ SceneHeader readSceneHeader(QString const& path, qint64& remaining)
     if (header["version"].toInt() > 3)
         return issue(tr("Scene was saved by a newer version of Eclipse."));
     return {{std::max(1, header["width"].toInt(1920)), std::max(1, header["height"].toInt(1080))},
-            std::max(1, header["frames"].toInt(24)), std::clamp(header["fps"].toDouble(24.0), 1.0, 240.0), {}};
+            std::max(1, header["frames"].toInt(24)), std::clamp(header["fps"].toDouble(24.0), 1.0, 240.0), {}, digest};
 }
 
 }

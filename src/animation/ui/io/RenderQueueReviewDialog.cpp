@@ -53,12 +53,21 @@ QString details(ReviewRow const& row, RenderQueue::Job const& job)
 
 void showReview(QWidget* parent, QVector<RenderQueue::Job> jobs)
 {
-    Review const review = inspectQueue(jobs);
+    showReviewDialog(parent, jobs, inspectQueue(jobs));
+}
+
+void showReviewDialog(QWidget* parent, QVector<RenderQueue::Job> const& jobs, Review const& review,
+                      QString const& title, QString const& introduction)
+{
+    bool const proposed = !introduction.isEmpty();
     QDialog dialog(parent);
-    dialog.setObjectName(QStringLiteral("RenderQueueReview"));
-    dialog.setWindowTitle(tr("Review Render Queue"));
+    dialog.setObjectName(proposed ? QStringLiteral("RenderHandoffPlan") : QStringLiteral("RenderQueueReview"));
+    dialog.setWindowTitle(proposed ? title : tr("Review Render Queue"));
     auto* layout = new QVBoxLayout(&dialog);
-    QString caption = tr("Read-only snapshot of the jobs below. Frame numbers start at 1 in each saved scene, not at the Timeline display number.");
+    QString caption;
+    if (proposed)
+        caption = introduction + u'\n';
+    caption += tr("Read-only snapshot of the jobs below. Frame numbers start at 1 in each saved scene, not at the Timeline display number.");
     caption += u'\n' + tr("Drawings, media, permissions and render success are not checked. Files can change after review.");
     if (review.omitted)
         caption += u'\n' + tr("%n later queue row(s) not checked.", nullptr, int(review.omitted));
@@ -71,10 +80,13 @@ void showReview(QWidget* parent, QVector<RenderQueue::Job> jobs)
     layout->addWidget(notice);
     auto* split = new QSplitter(Qt::Vertical, &dialog);
     split->setChildrenCollapsible(false);
-    auto* table = new QTableWidget(int(review.rows.size()), 5, split);
+    QStringList columns{tr("Run order"), tr("Saved scene"), tr("Local frames"), tr("Image size"), tr("Review")};
+    if (proposed)
+        columns.insert(2, tr("Storyboard frames"));
+    auto* table = new QTableWidget(int(review.rows.size()), int(columns.size()), split);
     table->setObjectName(QStringLiteral("RenderQueueReviewTable"));
-    table->setAccessibleName(tr("Queued jobs in planned render order"));
-    table->setHorizontalHeaderLabels({tr("Run order"), tr("Saved scene"), tr("Local frames"), tr("Image size"), tr("Review")});
+    table->setAccessibleName(proposed ? tr("Proposed jobs in Storyboard order") : tr("Queued jobs in planned render order"));
+    table->setHorizontalHeaderLabels(columns);
     table->setSelectionBehavior(QAbstractItemView::SelectRows);
     table->setSelectionMode(QAbstractItemView::SingleSelection);
     table->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -94,9 +106,11 @@ void showReview(QWidget* parent, QVector<RenderQueue::Job> jobs)
     for (int i = 0; i < int(review.rows.size()); ++i) {
         ReviewRow const& row = review.rows[i];
         QString const state = !row.runNumber ? tr("Skipped") : row.issues.isEmpty() ? tr("No issue found") : tr("Check details");
-        QStringList const values{row.runNumber ? QString::number(row.runNumber) : tr("Skipped"),
-                                 QFileInfo(row.scene).fileName(), row.sceneFrames ? spanText(row.span) : QString(),
-                                 row.sceneFrames ? sizeText(row.size) : QString(), state};
+        QStringList values{row.runNumber ? QString::number(row.runNumber) : tr("Skipped"),
+                           QFileInfo(row.scene).fileName(), row.sceneFrames ? spanText(row.span) : QString(),
+                           row.sceneFrames ? sizeText(row.size) : QString(), state};
+        if (proposed)
+            values.insert(2, row.sourceRange);
         for (int c = 0; c < values.size(); ++c)
             table->setItem(i, c, new QTableWidgetItem(values[c]));
     }

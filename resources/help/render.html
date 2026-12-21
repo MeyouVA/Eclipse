@@ -20,6 +20,9 @@
 <h2 id="batch-review">Review a batch before rendering</h2>
 <p>In <b>File &gt; Database &gt; Batch Rendering</b>, choose <b>Review Queue</b> to see the planned order, the saved scene's effective local frame range, size, and first and last image names. Select a row for its exact scene and output paths, existing matching names, and possible conflicts with other jobs. Completed jobs are marked skipped.</p>
 <p>The review does not render or change scenes, the queue, or any output folder. It checks saved scene headers and ordinary local paths only. It does not check artwork, media, or write permissions; resolve any noted issues and use <b>Render Queue</b> separately when ready.</p>
+<h2 id="handoff-plan">Plan renders for a Storyboard handoff</h2>
+<p>Export a Storyboard <b>Scene Range as Animation Projects</b>. In Animation’s <b>File &gt; Database &gt; Batch Rendering</b>, choose <b>Storyboard Handoff Plan</b>. Select that exported folder, then an existing local folder for the proposed output. Each numbered scene gets its own proposed PNG folder, with its original Storyboard frames alongside the local Animation range.</p>
+<p>The plan reads the numbered scene headers and the new <code>handoff.json</code> only. It does not open projects, render, add jobs to the queue, or create folders. Older handoffs without the manifest still open as separate Animation projects; re-export them to get a plan.</p>
 <h2 id="smooth-edges">Smooth edges</h2>
 <ul>
 <li><b>Layer Properties &gt; Drawing &gt; Antialiasing</b>: <b>Low</b> draws hard edges, <b>Very High</b> works the edges out at twice the size. The <b>Exponent</b> makes the soft edge harder (above 1) or softer (below 1). <b>Pictures: Nearest</b> keeps each pixel of the layer's pictures square when they are scaled.</li>

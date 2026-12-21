@@ -112,7 +112,7 @@ void diagnoseOutputs(QVector<ReviewRow>& rows, QVector<Target> const& targets)
 
 }
 
-Review inspectQueue(QVector<RenderQueue::Job> const& jobs)
+Review inspectQueue(QVector<RenderQueue::Job> const& jobs, QHash<QString, SceneHeader> const& sceneHeaders)
 {
     Review result;
     QVector<int> order = priorityOrder(jobs);
@@ -120,7 +120,7 @@ Review inspectQueue(QVector<RenderQueue::Job> const& jobs)
     result.omitted = std::max<qsizetype>(0, order.size() - rowLimit);
     order.resize(std::min<qsizetype>(rowLimit, order.size()));
     qint64 remaining = 128 * 1024 * 1024;
-    QHash<QString, SceneHeader> headers;
+    QHash<QString, SceneHeader> headers = sceneHeaders;
     QHash<QString, Location> locations;
     QVector<Target> targets;
     auto const formats = QImageWriter::supportedImageFormats();

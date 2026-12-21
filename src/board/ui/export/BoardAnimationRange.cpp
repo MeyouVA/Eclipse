@@ -5,12 +5,15 @@
 #include "board/model/BoardDocument.h"
 #include "board/ui/BoardFrameNumbers.h"
 #include "audio/sound/Sound.h"
+#include "model/scene/AnimationHandoff.h"
 #include "model/scene/TextureBank.h"
 
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
+#include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
@@ -31,8 +34,7 @@
 namespace {
 namespace Transfer = BoardExport::AnimationScenes;
 namespace Batch = BoardExport::AnimationBatch;
-constexpr int maxScenes = 24;
-constexpr int maxFrames = 120000;
+namespace Handoff = animation_handoff;
 
 QString tr(char const* message)
 {
@@ -46,19 +48,9 @@ struct Shot {
     BoardSound sound;
 };
 
-QString ordinal(int number)
-{
-    return QStringLiteral("%1").arg(number, 4, 10, QChar(u'0'));
-}
-
-QString sceneFolder(Shot const& shot)
-{
-    return QStringLiteral("Scene-") + ordinal(shot.ordinal);
-}
-
 QString batchFolder(QVector<Shot> const& shots)
 {
-    return QStringLiteral("Animation Scenes %1-%2").arg(ordinal(shots.front().ordinal), ordinal(shots.back().ordinal));
+    return QStringLiteral("Animation Scenes %1-%2").arg(Handoff::padded(shots.front().ordinal), Handoff::padded(shots.back().ordinal));
 }
 
 QString boardFrames(BoardProject const& project, Shot const& shot)
@@ -100,7 +92,7 @@ QString preflight(BoardProject const& board, QVector<Shot> const& range)
 {
     if (range.isEmpty())
         return tr("Choose an ordered range of scenes.");
-    if (range.back().end - range.front().begin > maxFrames)
+    if (range.back().end - range.front().begin > Handoff::maxFrames)
         return tr("This range is too long for one batch. Export it in shorter ranges.");
     for (Shot const& shot : range) {
         int const index = shot.ordinal - 1;
@@ -149,8 +141,7 @@ bool writeIndex(QDir const& folder, BoardProject const& project, QVector<Shot> c
         .arg(tr("Scene").toHtmlEscaped(), tr("Storyboard frames").toHtmlEscaped(), tr("Animation frames").toHtmlEscaped(),
              tr("Soundtrack").toHtmlEscaped(), tr("Project file").toHtmlEscaped());
     for (Shot const& shot : range) {
-        QString const leaf = sceneFolder(shot);
-        QString const path = leaf + u'/' + leaf + QStringLiteral(".ecl");
+        QString const path = Handoff::scenePath(shot.ordinal);
         QString const label = tr("Scene %1: %2").arg(QString::number(shot.ordinal), project.shots[shot.ordinal - 1].name);
         html += QStringLiteral("<tr><td class=\"name\">%1</td><td>%2</td><td>%3</td><td>%4</td><td><a href=\"%5\">%5</a></td></tr>\n")
             .arg(label.toHtmlEscaped(), boardFrames(project, shot), animationFrames(shot), audioLabel(shot).toHtmlEscaped(), path);
@@ -160,6 +151,23 @@ bool writeIndex(QDir const& folder, BoardProject const& project, QVector<Shot> c
     QByteArray const bytes = html.toUtf8();
     if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
         return BoardExport::fail(error, tr("Could not write the batch index."));
+    return true;
+}
+
+bool writeManifest(QDir const& folder, BoardProject const& project, QVector<Shot> const& range, QString* error)
+{
+    QVector<Handoff::Shot> entries;
+    for (Shot const& shot : range) {
+        QFile file(folder.filePath(Handoff::scenePath(shot.ordinal)));
+        QCryptographicHash hash(QCryptographicHash::Sha256);
+        if (!file.open(QIODevice::ReadOnly) || !hash.addData(&file))
+            return BoardExport::fail(error, tr("Could not verify the exported file for Scene %1.").arg(shot.ordinal));
+        entries.append({shot.ordinal, BoardFrameNumbers::display(project.startFrame, shot.begin), shot.end - shot.begin, hash.result()});
+    }
+    QByteArray const bytes = Handoff::encode(entries);
+    QSaveFile file(folder.filePath(QLatin1String(Handoff::manifestFile)));
+    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
+        return BoardExport::fail(error, tr("Could not write the handoff manifest."));
     return true;
 }
 
@@ -248,9 +256,9 @@ void BoardExport::selectedAnimationRange(QMainWindow& owner, BoardDocument const
         range.clear();
         preview->clear();
         int const size = last->value() - first->value() + 1;
-        if (size < 1 || size > maxScenes) {
+        if (size < 1 || size > Handoff::maxScenes) {
             notice->setText(size < 1 ? tr("First scene must come before or match last scene.")
-                : tr("Choose up to %1 scenes for one batch.").arg(maxScenes));
+                : tr("Choose up to %1 scenes for one batch.").arg(Handoff::maxScenes));
             next->setEnabled(false);
             return;
         }
@@ -307,10 +315,10 @@ void BoardExport::selectedAnimationRange(QMainWindow& owner, BoardDocument const
         for (Shot const& shot : range) {
             auto const piece = Transfer::isolate(snapshot, shot.ordinal - 1, shot.begin, shot.end);
             QString sceneError;
-            if (!Transfer::writeFolder(piece, sound.projectFile, staging.filePath(sceneFolder(shot)), true, &sceneError))
+            if (!Transfer::writeFolder(piece, sound.projectFile, staging.filePath(Handoff::sceneStem(shot.ordinal)), true, &sceneError))
                 return fail(&error, tr("Could not export Scene %1: %2").arg(QString::number(shot.ordinal), sceneError));
         }
-        if (!writeIndex(staging, snapshot, range, &error))
+        if (!writeIndex(staging, snapshot, range, &error) || !writeManifest(staging, snapshot, range, &error))
             return false;
         if (!sound.unchanged())
             return fail(&error, tr("The storyboard soundtrack changed during the export. Start the export again."));

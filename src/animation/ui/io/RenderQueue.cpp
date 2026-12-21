@@ -1,6 +1,7 @@
 // Eclipse - Batch Rendering (see RenderQueue.h).
 #include "animation/ui/io/RenderQueue.h"
 
+#include "animation/ui/io/RenderQueueHandoff.h"
 #include "animation/ui/io/RenderQueueReview.h"
 
 #include <QApplication>
@@ -109,6 +110,16 @@ RenderQueue::RenderQueue(QWidget* parent) : QDialog(parent), m_jobs(load())
     m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     layout->addWidget(m_table, 1);
+    auto* const handoffTools = new QWidget(this);
+    auto* const tools = new QHBoxLayout(handoffTools);
+    tools->setContentsMargins(0, 0, 0, 0);
+    tools->addStretch(1);
+    auto* const handoff = new QPushButton(tr("Storyboard &Handoff Plan..."), handoffTools);
+    handoff->setObjectName(QStringLiteral("RenderQueueHandoffPlanButton"));
+    handoff->setAutoDefault(false);
+    handoff->setToolTip(tr("Review a proposed batch from a Storyboard handoff folder without adding jobs or rendering."));
+    tools->addWidget(handoff);
+    layout->insertWidget(0, handoffTools);
     QHBoxLayout* const edits = new QHBoxLayout;
     QHBoxLayout* const outputs = new QHBoxLayout;
     QPushButton* const add = new QPushButton(tr("Add Scene..."), this);
@@ -170,6 +181,7 @@ RenderQueue::RenderQueue(QWidget* parent) : QDialog(parent), m_jobs(load())
         save(m_jobs);
         fill();
     });
+    connect(handoff, &QPushButton::clicked, this, [this] { render_queue::showHandoffPlan(*this, m_jobs); });
     connect(review, &QPushButton::clicked, this, [this] { render_queue::showReview(this, m_jobs); });
     connect(run, &QPushButton::clicked, this, &RenderQueue::runQueue);
     connect(close, &QPushButton::clicked, this, &QDialog::accept);
@@ -221,7 +233,9 @@ void RenderQueue::removeJob(int row)
 void RenderQueue::runQueue()
 {
     auto* const review = findChild<QPushButton*>(QStringLiteral("RenderQueueReviewButton"));
+    auto* const handoff = findChild<QPushButton*>(QStringLiteral("RenderQueueHandoffPlanButton"));
     review->setEnabled(false);
+    handoff->setEnabled(false);
     QProgressDialog progress(tr("Batch Rendering"), tr("Stop"), 0, 1000, this);
     progress.setWindowModality(Qt::WindowModal);
     progress.setMinimumDuration(300);
@@ -235,4 +249,5 @@ void RenderQueue::runQueue()
     save(m_jobs);
     fill();
     review->setEnabled(true);
+    handoff->setEnabled(true);
 }
