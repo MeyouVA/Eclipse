@@ -75,7 +75,7 @@ void BoardTimeline::addSoundtrackSlipControl()
     m_soundSlip = new QToolButton(dock);
     m_soundSlip->setObjectName(QStringLiteral("BoardSoundSlipButton"));
     m_soundSlip->setAccessibleName(tr("Slip Soundtrack"));
-    m_soundSlip->setToolTip(tr("Slip Soundtrack: align source audio without moving the clip or picture."));
+    m_soundSlip->setToolTip(tr("Slip Soundtrack: align source audio without moving the clip or picture. Right-click, or focus it and use Menu or Shift+F10, for Export Soundtrack WAV."));
     m_soundSlip->setAccessibleDescription(m_soundSlip->toolTip());
     m_soundSlip->setAutoRaise(true);
     m_soundSlip->setStyleSheet(QStringLiteral("QToolButton { padding: 0px 3px; border: 1px solid transparent; }"
@@ -496,6 +496,46 @@ bool BoardTimeline::eventFilter(QObject* watched, QEvent* event)
 {
     auto* const rail = horizontalScrollBar();
     auto const type = event->type();
+    if (m_soundSlip && watched == m_soundSlip) {
+        if (type == QEvent::Hide || type == QEvent::UngrabMouse)
+            m_soundContextPressed = false;
+        if (m_soundSlip->isEnabled() && !m_soundSlip->visibleRegion().isEmpty()) {
+            if (type == QEvent::MouseButtonPress || type == QEvent::MouseButtonRelease) {
+                auto const* mouse = static_cast<QMouseEvent const*>(event);
+                if (mouse->button() == Qt::RightButton && mouse->modifiers() == Qt::NoModifier) {
+                    bool const inside = m_soundSlip->rect().contains(mouse->position().toPoint());
+                    if (type == QEvent::MouseButtonPress)
+                        m_soundContextPressed = inside;
+                    else {
+                        bool const requested = m_soundContextPressed && inside;
+                        m_soundContextPressed = false;
+                        if (requested) {
+                            event->accept();
+                            emit soundtrackWavMenuRequested(m_soundSlip);
+                            return true;
+                        }
+                    }
+                    event->accept();
+                    return true;
+                }
+            }
+            if (type == QEvent::ContextMenu) {
+                // The exact right-button and focused context-key paths below already handle the popup.
+                event->accept();
+                return true;
+            }
+            if (m_soundSlip->hasFocus() && (type == QEvent::ShortcutOverride || type == QEvent::KeyPress)) {
+                auto const* key = static_cast<QKeyEvent const*>(event);
+                if ((key->key() == Qt::Key_Menu && key->modifiers() == Qt::NoModifier)
+                    || (key->key() == Qt::Key_F10 && key->modifiers() == Qt::ShiftModifier)) {
+                    event->accept();
+                    if (type == QEvent::KeyPress && !key->isAutoRepeat())
+                        emit soundtrackWavMenuRequested(m_soundSlip);
+                    return true;
+                }
+            }
+        }
+    }
     auto* const gutterButton = watched == m_soundSlip ? m_soundSlip.data()
         : watched == m_panelReview ? m_panelReview.data() : nullptr;
     if (gutterButton && gutterButton->hasFocus() && gutterButton->isEnabled() && !gutterButton->visibleRegion().isEmpty()

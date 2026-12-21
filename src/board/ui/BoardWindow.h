@@ -182,6 +182,10 @@ private:
     void buildCutBoundaryControl();
     void showCutBoundary(QWidget& source);
     QString cutEditBlock() const;
+    void showSoundtrackWavMenu(QWidget* source);
+    void showSoundtrackWavExport(QWidget& source);
+    void showSoundtrackWavMessage(QWidget& source, QString const& text);
+    QString soundtrackWavBlock() const;
     void showSceneTimingPass(QWidget& source);
     QString panelTrayEditBlock(bool artworkHistory = false) const;
     void showPanelTray(QWidget& source);

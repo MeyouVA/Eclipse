@@ -15,5 +15,10 @@ The before and after waveforms are silent previews around the playhead. Choose a
 against the picture, or a negative shift to move it later. The file stays untouched and Apply Slip is one Undo.</p>
 <p>The clip must have spare whole source frames in a project-local mono or stereo 16-bit PCM WAV of up to 96 MiB.
 A clip that already fills its source cannot slip without a shorter source window.</p>
+<h2 id="soundtrack-reference">Export a Storyboard soundtrack reference</h2>
+<p>Right-click <b>Slip</b> (or <b>Slip Sound</b>) in the Timeline's sound row, or Tab to it and press the <b>Menu</b> key or <b>Shift+F10</b>. Choose <b>Export Soundtrack WAV</b>. This works even when the clip has no room to slip; ordinary left-click still opens Slip Sound.</p>
+<p>Choose the current panel, selected scene, a contiguous scene range, or the whole storyboard. The preview shows the inclusive displayed frame range, exact sample count, source rate, and lead or tail silence. Choose a new WAV outside the open storyboard's folder. Existing files are never replaced.</p>
+<p>The first sample aligns with the first shown frame. Each boundary is rounded on the original storyboard grid at the WAV's own sample rate; the trimmed source is anchored at the clip start, so a smaller export is a slice of a whole-board export. Source PCM and gain are unchanged: no resampling, pitch shift, or fades. Muted and non-overlapping ranges export disclosed silence. The WAV has no embedded frame number; use the displayed start or the suggested filename to place it.</p>
+<p>Pause playback and finish or cancel open edits before exporting. This option supports ordinary local Windows NTFS storyboard folders with mono or stereo 16-bit PCM WAV (8–192 kHz), up to 96 MiB for the source WAV and 96 MiB of output PCM. Packed or legacy boards and linked, missing or unsupported media are refused. No project or media file changes.</p>
 <p><a href="index.html">Contents</a></p>
 </body></html>

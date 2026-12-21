@@ -35,6 +35,7 @@ signals:
     void seek(int frame);
     void durationChanged(int shot, int panel, int frames);
     void soundtrackSlipRequested();
+    void soundtrackWavMenuRequested(QWidget* source);
     void panelReviewRequested(QWidget* source);
 
 protected:
@@ -80,6 +81,7 @@ private:
     QPointer<QToolButton> m_soundSlip;
     QPointer<QToolButton> m_panelReview;
     bool m_soundLabelBesideSlip = false;
+    bool m_soundContextPressed = false;
     int m_frame = 0;
     int m_length = 0;
     int m_startFrame = 0;

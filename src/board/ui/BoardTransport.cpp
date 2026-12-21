@@ -49,6 +49,7 @@ void BoardWindow::buildTimeline()
     m_timeline->addPanelReviewControl();
     connect(m_timeline, &BoardTimeline::panelReviewRequested, this, &BoardWindow::showPanelReview);
     connect(m_timeline, &BoardTimeline::soundtrackSlipRequested, this, &BoardWindow::showSoundtrackSlip);
+    connect(m_timeline, &BoardTimeline::soundtrackWavMenuRequested, this, &BoardWindow::showSoundtrackWavMenu);
     connect(m_timeline, &BoardTimeline::seek, m_playback, [this](int frame) { m_playback->seek(frame); });
     connect(m_timeline, &BoardTimeline::durationChanged, this, [this](int shot, int panel, int frames) {
         // A duration edit reloads Stage artwork and would detach a live text draft.
