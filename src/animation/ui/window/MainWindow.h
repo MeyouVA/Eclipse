@@ -290,6 +290,7 @@ public slots:
     void onActionOpenScene();
     bool onActionSave();
     bool onActionSaveAs();
+    void onActionPreparePortableSceneCopy();
     // Edit Template: the Library's template chosen opened in the window to be changed (the scene put aside till it is closed);
     // Save writes it back into its file; Close Template Edition brings the scene back.
     void onActionEditTemplate();

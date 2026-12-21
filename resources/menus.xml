@@ -22,6 +22,7 @@
    <separator/>
    <item id="Save" icon="file/save" text="&amp;Save" shortcut="shortcut.save" responder="window" slot="onActionSave()"/>
    <item id="SaveAs" icon="file/saveas" text="Save &amp;As..." shortcut="shortcut.saveAs" responder="window" slot="onActionSaveAs()"/>
+   <item id="PreparePortableSceneCopy" text="Prepare Portable Scene Copy..." responder="window" slot="onActionPreparePortableSceneCopy()" tooltip="Review and create an editable local copy without saving or switching the open scene."/>
    <item id="SaveNewVersion" icon="file/saveversion" text="Save as New &amp;Version" responder="window" slot="onActionSaveNewVersion()"/>
    <item id="ManageVersions" icon="file/saveversion" text="&amp;Manage Versions..." responder="window" slot="onActionManageVersions()"/>
    <item id="BackupScene" icon="file/backup" text="&amp;Backup Scene" responder="window" slot="onActionBackupScene()"/>
