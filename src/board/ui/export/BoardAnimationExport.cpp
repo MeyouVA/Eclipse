@@ -1,13 +1,26 @@
 #include "board/ui/export/BoardExport.h"
 #include "board/ui/export/BoardExportFiles.h"
-#include "board/model/BoardProject.h"
+#include "board/model/BoardDocument.h"
 #include "board/ui/BoardCameraCanvas.h"
+#include "board/ui/BoardFrameNumbers.h"
 #include "model/scene/Scene.h"
+#include "model/scene/SceneProject.h"
 
 #include <QCoreApplication>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QDir>
+#include <QFileDialog>
 #include <QFileInfo>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMainWindow>
 #include <QMap>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QStatusBar>
+#include <QVBoxLayout>
+#include <algorithm>
 #include <tuple>
 
 namespace {
@@ -59,10 +72,11 @@ bool addCamera(Scene& scene, BoardProject const& project, QVector<BoardSpan> con
     }
     return true;
 }
-}
 
-bool BoardExport::animation(BoardProject const& project, QString const& projectFile, QString const& folder, QString* error)
+bool writeAnimation(BoardProject const& project, QString const& projectFile, QString const& folder,
+                    bool requireLocalSound, QString* error)
 {
+    using BoardExport::fail;
     auto const spans = project.spans();
     if (spans.isEmpty())
         return fail(error, tr("The board has no panels."));
@@ -118,7 +132,126 @@ bool BoardExport::animation(BoardProject const& project, QString const& projectF
         clip.length = project.sound.length / project.fps;
         sound.soundClips.append(std::move(clip));
     }
-    return publishFolder(folder, [&](QDir const& staging) {
-        return scene.saveProject(staging.filePath(QFileInfo(folder).fileName() + QStringLiteral(".ecl")), error);
+    return BoardExport::publishFolder(folder, [&](QDir const& staging) {
+        if (!scene.saveProject(staging.filePath(QFileInfo(folder).fileName() + QStringLiteral(".ecl")), error))
+            return false;
+        if (requireLocalSound && !project.sound.asset.isEmpty()
+            && !QFileInfo(staging.filePath(QLatin1String(SceneProject::kAudio) + u'/' + project.sound.asset)).isFile())
+            return fail(error, tr("Could not copy the soundtrack into the Animation scene."));
+        return true;
     }, error);
+}
+
+void warning(QWidget& owner, QString const& detail)
+{
+    QMessageBox message(QMessageBox::Warning, tr("Animation Scene Not Exported"), detail, QMessageBox::Ok, &owner);
+    message.setTextFormat(Qt::PlainText);
+    message.exec();
+}
+
+bool blendsWithPrevious(BoardProject const& project, int shot)
+{
+    auto const& scene = project.shots[shot];
+    return shot > 0 && std::min(scene.dissolve, scene.panels.first().length) > 1;
+}
+}
+
+bool BoardExport::animation(BoardProject const& project, QString const& projectFile, QString const& folder, QString* error)
+{
+    return writeAnimation(project, projectFile, folder, false, error);
+}
+
+void BoardExport::selectedAnimationScene(QMainWindow& owner, BoardDocument const& document, int shot,
+                                         std::function<bool()> const& canExport)
+{
+    BoardProject project = document.project();
+    auto const spans = project.spans();
+    auto const [first, end] = std::ranges::equal_range(spans, shot, {}, &BoardSpan::shot);
+    if (first == end)
+        return;
+    if (blendsWithPrevious(project, shot)) {
+        warning(owner, tr("Scene %1 begins with a dissolve from Scene %2. Export an Animatic Movie to keep the dissolve.")
+            .arg(shot + 1).arg(shot));
+        return;
+    }
+    bool const outgoingDissolve = shot + 1 < project.shots.size() && blendsWithPrevious(project, shot + 1);
+    int const sourceStart = first->start;
+    int const sourceEnd = (end - 1)->start + (end - 1)->length;
+    BoardShot scene = project.shots[shot];
+    scene.dissolve = 0;
+    bool omittedReferences = false;
+    for (auto& panel : scene.panels) {
+        omittedReferences |= !panel.image.isEmpty();
+        panel.image.clear();
+    }
+    project.shots = {std::move(scene)};
+    bool const hadSound = !project.sound.asset.isEmpty();
+    project.sound = project.sound.within(sourceStart, sourceEnd);
+
+    QString const projectFile = document.path();
+    QString const packFile = document.packPath();
+    QString const outputName = project.name + QStringLiteral(" - ") + tr("Scene %1 Animation").arg(shot + 1);
+    QDialog chooser(&owner);
+    chooser.setObjectName(QStringLiteral("BoardSelectedAnimationSceneOptions"));
+    chooser.setWindowTitle(tr("Export Selected Scene as Animation"));
+    bool changed = false;
+    auto const changedProject = [&] { changed = true; };
+    QObject::connect(&document, &BoardDocument::projectAboutToReset, &chooser, changedProject);
+    QObject::connect(&document, &BoardDocument::projectChanged, &chooser, changedProject);
+    auto const ready = [&] {
+        if (!changed && document.path() == projectFile && document.packPath() == packFile)
+            return canExport();
+        owner.statusBar()->showMessage(tr("Animation scene not exported. The storyboard changed; open the export again."), 6000);
+        return false;
+    };
+
+    auto* const layout = new QVBoxLayout(&chooser);
+    auto const detail = [&](QString const& text) {
+        auto* const label = new QLabel(text, &chooser);
+        label->setTextFormat(Qt::PlainText);
+        label->setWordWrap(true);
+        layout->addWidget(label);
+    };
+    auto* const sceneLabel = new QLabel(tr("Scene %1").arg(shot + 1), &chooser);
+    auto* const sceneName = new QLineEdit(project.shots.first().name, &chooser);
+    sceneName->setReadOnly(true);
+    sceneName->setCursorPosition(0);
+    sceneLabel->setBuddy(sceneName);
+    layout->addWidget(sceneLabel);
+    layout->addWidget(sceneName);
+    detail(tr("Storyboard frames %1\u2013%2 become Animation frames 1\u2013%3.")
+        .arg(BoardFrameNumbers::display(project.startFrame, sourceStart))
+        .arg(BoardFrameNumbers::display(project.startFrame, sourceEnd - 1))
+        .arg(sourceEnd - sourceStart));
+    if (!project.sound.asset.isEmpty()) {
+        detail(project.sound.muted
+            ? tr("The overlapping soundtrack clip stays muted. The full source audio file is copied, not shortened.")
+            : tr("Only the overlapping part is placed on the Animation timeline. The full source audio file is copied, not shortened."));
+    } else if (hadSound) {
+        detail(tr("No soundtrack overlaps these frames."));
+    }
+    if (outgoingDissolve)
+        detail(tr("The dissolve into Scene %1 is outside this export.").arg(shot + 2));
+    if (omittedReferences)
+        detail(tr("Legacy panel image references are not included."));
+
+    auto* const buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &chooser);
+    auto* const next = buttons->button(QDialogButtonBox::Ok);
+    next->setText(tr("Choose Folder..."));
+    layout->addWidget(buttons);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &chooser, &QDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &chooser, &QDialog::reject);
+    next->setFocus();
+    if (chooser.exec() != QDialog::Accepted || !ready())
+        return;
+    QString const startFolder = QFileInfo(packFile.isEmpty() ? projectFile : packFile).absolutePath();
+    QString const parent = QFileDialog::getExistingDirectory(&owner, tr("Choose a Folder for Selected Scene Export"), startFolder);
+    if (parent.isEmpty() || !ready())
+        return;
+    QString const output = QDir(parent).filePath(outputName);
+    QString error;
+    if (writeAnimation(project, projectFile, output, true, &error))
+        owner.statusBar()->showMessage(tr("Exported to %1").arg(QDir::toNativeSeparators(output)), 6000);
+    else
+        warning(owner, error);
 }

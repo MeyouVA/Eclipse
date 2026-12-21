@@ -434,7 +434,7 @@ void BoardWindow::updatePanelActions()
     enabled("BoardDissolve", selected && shot > 0);
     for (auto id : {"BoardImportImageLayers", "BoardImportImageScenes", "BoardExportFrame",
                     "BoardExportPdf", "BoardExportCsv", "BoardExportReviewSheet", "BoardExportMovie", "BoardExportImages",
-                    "BoardExportAnimation"})
+                    "BoardExportAnimation", "BoardExportSelectedAnimationScene"})
         enabled(id, selected);
     enabled("BoardImportImageLibrary", !m_document.path().isEmpty() && m_document.project().library.size() < BoardProject::maxLibraryItems);
     updatePlaybackActions();

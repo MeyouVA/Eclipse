@@ -37,14 +37,26 @@ void BoardWindow::exportBoard(QString const& operation)
         return;
     }
     bool const animation = operation == QLatin1String("animation");
-    if (animation) {
+    bool const selectedScene = operation == QLatin1String("animation-scene");
+    auto const canExportAnimation = [this, selectedScene] {
         auto const* canvas = m_stage->canvas();
         if (canvas->hasTextEntryDraft() || canvas->textEntryComposing()) {
             statusBar()->showMessage(tr("Animation scene not exported. Use Go to Stage to finish or cancel the text."), 4500);
-            return;
+            return false;
         }
-    }
+        if (selectedScene && m_captions && m_captions->hasUncommittedPanelEdit()) {
+            statusBar()->showMessage(tr("Animation scene not exported. Finish or cancel the panel name or duration edit in the Inspector."), 6000);
+            return false;
+        }
+        return true;
+    };
+    if ((animation || selectedScene) && !canExportAnimation())
+        return;
     QScopedValueRollback<bool> const exporting(m_exporting, true);
+    if (selectedScene) {
+        BoardExport::selectedAnimationScene(*this, m_document, m_selected.first, canExportAnimation);
+        return;
+    }
     m_playback->stop();
     BoardProject const project = m_document.project();
     QString const projectFile = m_document.path();

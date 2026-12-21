@@ -16,5 +16,7 @@ bool movie(BoardProject const& project, QString const& projectFile, QString cons
            Progress const& progress, QString* error);
 bool images(BoardProject const& project, QString const& folder, bool transparent, Progress const& progress, QString* error);
 bool animation(BoardProject const& project, QString const& projectFile, QString const& folder, QString* error);
+void selectedAnimationScene(QMainWindow& owner, BoardDocument const& document, int shot,
+                            std::function<bool()> const& canExport);
 void reviewSheet(QMainWindow& owner, BoardDocument const& document, int shot, int panel);
 }
