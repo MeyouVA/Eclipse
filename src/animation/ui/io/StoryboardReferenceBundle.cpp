@@ -693,7 +693,7 @@ struct Comparison::Data {
         });
     }
 
-    std::array<QImage, 2> readPair(int row, bool reviewed, QString& issue)
+    std::array<QImage, 2> readPair(int row, bool reviewed, QString& issue, QImage* originalB = nullptr)
     {
         std::array<QImage, 2> pair;
         size_t const at = size_t(row) + 1;
@@ -701,7 +701,8 @@ struct Comparison::Data {
             auto& side = sides[i];
             auto const& pin = side.opened->pins[at];
             auto const png = reviewed ? side.source.reviewed(pin, at) : side.source.read(pin, at);
-            auto image = checkedPicture(png, contents.size).convertToFormat(QImage::Format_ARGB32_Premultiplied);
+            auto decoded = checkedPicture(png, contents.size);
+            auto image = decoded.convertToFormat(QImage::Format_ARGB32_Premultiplied);
             if (image.isNull()) {
                 issue = tr("%1: %2 changed or is not an intact native-size 8-bit sRGB picture.")
                     .arg(i == 0 ? tr("A") : tr("B"), side.source.inputs[at].name);
@@ -709,24 +710,33 @@ struct Comparison::Data {
             }
             if (!reviewed)
                 side.source.inputs[at].digest = ClosedInputs::fingerprint(png);
+            if (i == 1 && originalB)
+                *originalB = std::move(decoded);
             pair[i] = std::move(image);
         }
         return pair;
     }
 
-    static qint64 difference(std::array<QImage, 2> const& pair)
+    static qint64 difference(QImage const& a, QImage const& b)
     {
         qint64 changed = 0;
-        for (int y = 0; y < pair[0].height(); ++y) {
-            auto const* a = reinterpret_cast<QRgb const*>(pair[0].constScanLine(y));
-            auto const* b = reinterpret_cast<QRgb const*>(pair[1].constScanLine(y));
-            for (int x = 0; x < pair[0].width(); ++x)
-                changed += a[x] != b[x];
+        for (int y = 0; y < a.height(); ++y) {
+            auto const* first = reinterpret_cast<QRgb const*>(a.constScanLine(y));
+            auto const* second = reinterpret_cast<QRgb const*>(b.constScanLine(y));
+            for (int x = 0; x < a.width(); ++x)
+                changed += first[x] != second[x];
         }
         return changed;
     }
 
-    Result scan(std::array<QString, 2> const& manifests, Progress const& step, QString& issue)
+    struct Update {
+        QSize size;
+        double fps;
+        QVector<QImage> const& stored;
+        QVector<QImage> replacements;
+    };
+
+    Result scan(std::array<QString, 2> const& manifests, Progress const& step, QString& issue, Update* update = nullptr)
     {
         auto const work = tr("Checking the two picture range indexes...");
         if (!step(0, 1, work))
@@ -750,22 +760,40 @@ struct Comparison::Data {
             return fail("A and B must have the same pixel dimensions and frame rate. No scaling or retiming is done.");
         if (a.frames != b.frames)
             return fail("The scene or panel positions, panel-relative frames, or dissolve boundaries differ. Export the same timing in both revisions.");
+        if (update && (a.size != update->size || a.fps != update->fps || a.frames.size() != update->stored.size()))
+            return fail("The index does not match the selected reference's exact native size, frame rate and number of local frames.");
 
         contents = a;
         contents.audio.reset();
         int const count = int(contents.frames.size());
+        if (update)
+            update->replacements.resize(count);
         for (int i = 0; i < count; ++i) {
             if (!step(i, count + 1, tr("Comparing displayed frame %1...").arg(contents.frames[i].label)))
                 return Result::Cancelled;
-            auto const pair = readPair(i, false, issue);
+            QImage originalB;
+            auto const pair = readPair(i, false, issue, update ? &originalB : nullptr);
             if (pair[0].isNull())
                 return Result::Failed;
-            changes.append(difference(pair));
+            qint64 const changed = difference(pair[0], pair[1]);
+            changes.append(changed);
+            if (update) {
+                auto const old = update->stored[i].convertToFormat(QImage::Format_ARGB32_Premultiplied);
+                if (old.isNull() || old.size() != a.size || difference(old, pair[0])) {
+                    issue = tr("The selected layer does not match A at local frame %1 (displayed frame %2). Nothing was changed.")
+                        .arg(i + 1).arg(a.frames[i].label);
+                    return Result::Failed;
+                }
+                if (changed)
+                    update->replacements[i] = std::move(originalB);
+            }
         }
         if (!step(count + 1, count + 1, tr("Checking the compared sources...")))
             return Result::Cancelled;
         if (!stillCurrent())
             return fail("A picture range changed during comparison. Choose the two indexes again.");
+        if (update && std::none_of(changes.cbegin(), changes.cend(), [](qint64 n) { return n != 0; }))
+            return fail("A and B have identical pictures. Nothing was changed.");
         return Result::Complete;
     }
 #endif
@@ -790,6 +818,59 @@ Result Comparison::scan(std::array<QString, 2> const& manifests, Progress const&
     issue = tr("Comparing Storyboard revisions currently requires ordinary local Windows NTFS files.");
     return Result::Failed;
 #endif
+}
+
+Result Comparison::scanUpdate(std::array<QString, 2> const& manifests, QSize size, double fps, QVector<QImage> const& stored,
+                              QVector<QImage>& replacements, Progress const& progress, QString& issue)
+{
+    m_data = std::make_unique<Data>();
+    issue.clear();
+    replacements.clear();
+#ifdef Q_OS_WIN
+    auto result = std::make_unique<Data>();
+    Data::Update update{size, fps, stored, {}};
+    auto const status = result->scan(manifests, progress, issue, &update);
+    if (status == Result::Complete) {
+        replacements = std::move(update.replacements);
+        m_data = std::move(result);
+    }
+    return status;
+#else
+    Q_UNUSED(manifests);
+    Q_UNUSED(size);
+    Q_UNUSED(fps);
+    Q_UNUSED(stored);
+    Q_UNUSED(progress);
+    issue = tr("Updating Storyboard reference pictures currently requires ordinary local Windows NTFS files.");
+    return Result::Failed;
+#endif
+}
+
+Result Comparison::validateUpdateSources(Progress const& progress, QString& issue) const
+{
+    issue.clear();
+#ifdef Q_OS_WIN
+    auto const& data = *m_data;
+    if (!data.changes.isEmpty() && data.stillCurrent()) {
+        int const count = int(data.contents.frames.size());
+        for (int i = 0; i < count; ++i) {
+            if (!progress(i, count, tr("Rechecking displayed frame %1...").arg(data.contents.frames[i].label)))
+                return Result::Cancelled;
+            size_t const at = size_t(i) + 1;
+            for (auto const& side : data.sides)
+                if (side.source.reviewed(side.opened->pins[at], at).isEmpty()) {
+                    issue = tr("A picture changed after the comparison. Nothing was updated.");
+                    return Result::Failed;
+                }
+        }
+        if (data.stillCurrent())
+            return Result::Complete;
+    }
+#else
+    Q_UNUSED(progress);
+#endif
+    issue = tr("A compared picture range changed or is no longer available. Nothing was updated.");
+    return Result::Failed;
 }
 
 Contents const& Comparison::contents() const { return m_data->contents; }

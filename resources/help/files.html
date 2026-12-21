@@ -93,6 +93,18 @@ range indexes and supported 8-bit sRGB PNGs in ordinary local Windows NTFS folde
 33,554,432 pixels, 64 MiB of PNGs and 32 MiB of PCM for the range. Pause and finish or cancel live Camera
 or Drawing edits first. The scene appears only once all of its files are ready; an existing folder is never replaced.</p>
 
+<h2 id="update-storyboard-reference">Update Storyboard reference pictures</h2>
+<p>In an open prepared Animation scene, select the exact locked reference layer in the Timeline and
+use <b>Ref…</b> in its header (<b>Update Storyboard Reference Pictures</b>). Supply the old export as A and
+the proposed export as B. Eclipse checks that every embedded picture matches A and that both ranges
+use the same displayed frame numbers, size, rate and panel timing. This aligns pictures by frame;
+it does not verify shot identity. Confirm that B is intended for this layer before choosing <b>Update Pictures</b>.</p>
+<p>The update replaces only changed embedded pictures in one Undo step. The scene's own artwork, keys,
+exposures and audio are not replaced; neither export's WAV is read. Nothing is saved by the command.
+Use the original local, untransformed, locked reference with one picture at each scene frame from
+frame 1. Multiple suitable layers, custom graph or effect dependencies and changed lengths are not supported.
+Pause and finish or cancel any pending edit first.</p>
+
 <h2 id="keeping-work-safe">Keeping work safe</h2>
 <ul>
 <li><b>Save as New Version</b> saves beside the scene as name_v2, name_v3...</li>

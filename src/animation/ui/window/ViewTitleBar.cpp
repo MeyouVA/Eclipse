@@ -508,6 +508,15 @@ void ViewTitleBar::setContextWidget(QWidget* widget)
     row->insertWidget(index, region, 1);
 }
 
+void ViewTitleBar::setDockUtility(QToolButton* button)
+{
+    if (!m_dock || m_dockUtility)
+        return;
+    m_dockUtility = button;
+    auto* const row = static_cast<QHBoxLayout*>(layout());
+    row->insertWidget(row->indexOf(m_menu) + 1, button);
+}
+
 QToolButton* ViewTitleBar::makeTab()
 {
     auto* const b = new ViewTabButton(this, m_dock != nullptr);
@@ -580,7 +589,12 @@ void ViewTitleBar::refresh()
         b->deleteLater();
     }
     if (newTabStop) {
-        QWidget::setTabOrder(m_menu, newTabStop);
+        if (m_dockUtility) {
+            QWidget::setTabOrder(m_menu, m_dockUtility);
+            QWidget::setTabOrder(m_dockUtility, newTabStop);
+        } else {
+            QWidget::setTabOrder(m_menu, newTabStop);
+        }
         QWidget::setTabOrder(newTabStop, m_tabOverflow ? m_tabOverflow : (m_add ? m_add : m_close));
         if (m_tabOverflow)
             QWidget::setTabOrder(m_tabOverflow, m_add);
@@ -618,8 +632,9 @@ void ViewTitleBar::updateTabWidths()
     // Qt shrinks siblings towards a shared width. Keep the native direct strip when
     // that still leaves each label readable, including short tabs beside longer ones.
     QMargins const margins = layout()->contentsMargins();
+    int const utility = m_dockUtility && !m_dockUtility->isHidden() ? m_dockUtility->width() + layout()->spacing() : 0;
     int const available = width() - margins.left() - margins.right() - m_menu->width() - m_add->width()
-        - m_close->width() - 3 * layout()->spacing();
+        - m_close->width() - 3 * layout()->spacing() - utility;
     int const remaining = available - m_tabOverflow->width() - 1;
     int full = qMax(0, count - 1) * m_tabs->spacing();
     for (int width : std::as_const(preferred))

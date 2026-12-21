@@ -46,6 +46,7 @@ class PalettePanel;
 class ColourEditor;
 #include "animation/ui/timeline/Timeline.h"
 class ViewTitleBar;
+class QToolButton;
 class WorkspaceShelf;
 struct WindowRigPoseShelf;
 struct WindowFrameComparison;
@@ -1051,6 +1052,9 @@ private:
     void createCameraView();
     void createTimelineView();
     std::function<void(QMenu&)> createPlaybackRangesMenu(QDockWidget& dock);
+    void addStoryboardReferenceUpdate(ViewTitleBar& bar);
+    int selectedStoryboardReference() const;
+    void showStoryboardRevisionDialog(QToolButton* updateButton = nullptr);
     void createWindowsMenuViews();
     QWidget* createOnionSkinView();
     QWidget* createMessageLogView();

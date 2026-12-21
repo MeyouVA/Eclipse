@@ -165,6 +165,7 @@ public:
     void extendSelectionToColumn(int frame, int column);
     // The layers of the columns selected, left to right (each once).
     QVector<int> selectedLayers() const;
+    bool hasPendingEntry() const { return m_entry || m_note; }
     // The columns selected (places in columns()).
     QVector<int> selectedColumns() const;
     bool hasSelection() const { return m_extent >= 0 || m_extentColumn >= 0; }

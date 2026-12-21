@@ -1,12 +1,18 @@
-// Eclipse - read-only A/B of two explicitly selected Storyboard picture range exports.
+// Eclipse - verify and compare two explicitly selected Storyboard picture range exports.
 #include "animation/ui/window/MainWindow.h"
 
 #include "animation/ui/io/StoryboardReferenceBundle.h"
 #include "animation/ui/views/CameraFrameComparison.h"
+#include "animation/ui/timeline/Xsheet.h"
+#include "animation/ui/window/ViewTitleBar.h"
 #include "canvas/Canvas.h"
 #include "model/document/Commands.h"
+#ifdef Q_OS_WIN
+#include "platform/LocalFilesWindows.h"
+#endif
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -23,6 +29,8 @@
 #include <QScreen>
 #include <QSlider>
 #include <QStatusBar>
+#include <QToolButton>
+#include <QToolTip>
 #include <QUrl>
 #include <QVBoxLayout>
 
@@ -131,29 +139,140 @@ QLineEdit* sourceLabel(QDialog& parent, QString const& name, QString const& path
     text->setCursorPosition(0);
     return text;
 }
+
+#ifdef Q_OS_WIN
+// Pin the already-open manifest's identity without reading its project bytes, media or sidecars.
+// No save operation is performed here. Normal autosave resumes on every exit.
+class ActiveProjectPin {
+public:
+    bool pin(QString const& file)
+    {
+        auto path = local_files_windows::absolute(file);
+        if (!path || path->parts.size() < 2)
+            return false;
+        auto const leaf = path->parts.takeLast();
+        if (!leaf.endsWith(QLatin1String(".ecl"), Qt::CaseInsensitive))
+            return false;
+        root = local_files_windows::directory(*path);
+        if (!root)
+            return false;
+        held = local_files_windows::openAt(root->leaf(), leaf, false, FILE_READ_DATA);
+        stamp = local_files_windows::inspect(held, false);
+        return stamp && stamp->size && stamp->id.volume == root->identity().volume;
+    }
+    bool current() const { return stamp && local_files_windows::inspect(held, false) == stamp; }
+
+private:
+    std::optional<local_files_windows::Directory> root;
+    local_files_windows::Handle held;
+    std::optional<local_files_windows::Stamp> stamp;
+};
+#endif
 } // namespace
 
 void MainWindow::onActionCompareStoryboardRevisions()
 {
+    showStoryboardRevisionDialog();
+}
+
+int MainWindow::selectedStoryboardReference() const
+{
+    int const at = m_timeline->currentLayer();
+    auto const& scene = m_document->scene();
+    if (at < 0 || at >= scene.layers.size() || m_timeline->rowOfLayer(at) < 0
+        || m_timeline->selectedLayers() != QVector<int>{at})
+        return 0;
+    auto const& layer = scene.layers[at];
+    return layer.holdsDrawings() && layer.bitmap && layer.locked && layer.colourSpace == QLatin1String("sRGB")
+        && !layer.drawings.isEmpty() && layer.drawings.size() == scene.frameCount() ? layer.id : 0;
+}
+
+void MainWindow::addStoryboardReferenceUpdate(ViewTitleBar& bar)
+{
+#ifdef Q_OS_WIN
+    auto* const button = new QToolButton(&bar);
+    auto const title = tr("Update Storyboard Reference Pictures");
+    button->setObjectName(QStringLiteral("UpdateStoryboardReferencePictures"));
+    button->setProperty("viewUtility", true);
+    button->setText(tr("Ref…"));
+    button->setToolTip(title);
+    button->setAccessibleName(title);
+    button->setAccessibleDescription(tr("Review two picture exports before updating the selected locked reference layer."));
+    button->setAutoRaise(true);
+    button->setFixedSize(36, 20);
+    // Unlike a popup, this pointer route does not move focus out of a pending inline edit.
+    // The command can refuse it without letting the edit be accepted by a focus-out.
+    button->setFocusPolicy(Qt::TabFocus);
+    button->hide();
+    bar.setDockUtility(button);
+    auto const refresh = [this, button, &bar] {
+        bool const show = selectedStoryboardReference() > 0;
+        if (show == button->isHidden()) {
+            button->setVisible(show);
+            bar.refresh();
+        }
+    };
+    connect(m_document, &Document::changed, button, refresh);
+    connect(m_timeline, &Timeline::currentCellChanged, button, refresh);
+    connect(m_timeline, &Timeline::selectionChanged, button, refresh);
+    connect(button, &QToolButton::clicked, this, [this, button] { showStoryboardRevisionDialog(button); });
+    refresh();
+#else
+    Q_UNUSED(bar);
+#endif
+}
+
+void MainWindow::showStoryboardRevisionDialog(QToolButton* updateButton)
+{
     namespace Ref = storyboard_reference;
     if (m_storyboardRangeBusy || QApplication::activeModalWidget())
         return;
-    auto const unavailable = [this] {
+    bool const updating = updateButton != nullptr;
+    QWidget* const host = updating ? updateButton->window() : this;
+    auto const report = [this, updateButton](QString const& reason, int duration = 7500) {
+        statusBar()->showMessage(reason, duration);
+        if (updateButton && updateButton->window() != this)
+            QToolTip::showText(updateButton->mapToGlobal(QPoint(0, updateButton->height())), reason, updateButton);
+    };
+    auto const unavailable = [this, updating] {
+        if (updating && (m_playTimer.isActive() || m_shuttleTimer.isActive() || m_mini || (m_shuttle && m_shuttle->isSliderDown())))
+            return tr("Pause playback or stop shuttling before updating reference pictures.");
+        if (updating && (m_dbReadOnly || !m_dbScene.isEmpty() || editingTemplate() || m_document->insideSymbol()))
+            return tr("Open the standalone Animation scene before updating reference pictures.");
+        if (updating && ((m_timeline && m_timeline->hasPendingEntry()) || (m_xsheet && m_xsheet->hasPendingEntry())))
+            return tr("Finish or cancel the active Timeline or Xsheet entry before updating reference pictures.");
         if (m_playTimer.isActive())
             return tr("Pause playback before comparing Storyboard revisions.");
         if (hasSceneTextEditor())
-            return tr("Finish or cancel the text in Camera or Drawing before comparing Storyboard revisions.");
+            return updating ? tr("Finish or cancel the text in Camera or Drawing before updating reference pictures.")
+                            : tr("Finish or cancel the text in Camera or Drawing before comparing Storyboard revisions.");
         if ((m_canvas && m_canvas->planeInputActive()) || (drawingWindowView() && drawingWindowView()->planeInputActive()))
-            return tr("Finish or cancel the drawing gesture before comparing Storyboard revisions.");
+            return updating ? tr("Finish or cancel the drawing gesture before updating reference pictures.")
+                            : tr("Finish or cancel the drawing gesture before comparing Storyboard revisions.");
         return QString();
     };
     if (QString const reason = unavailable(); !reason.isEmpty()) {
-        statusBar()->showMessage(reason, 6000);
+        report(reason, 6000);
         return;
     }
 
     QScopedValueRollback<bool> const working(m_storyboardRangeBusy, true);
     QString const prior = m_path;
+    Document::StoryboardReferenceTarget target;
+#ifdef Q_OS_WIN
+    ActiveProjectPin project;
+    if (updating) {
+        target = m_document->inspectStoryboardReference(selectedStoryboardReference());
+        if (!target.issue.isEmpty()) {
+            report(target.issue);
+            return;
+        }
+        if (!project.pin(prior)) {
+            report(tr("The already-open scene must be an ordinary local Windows NTFS project. No pictures were changed."));
+            return;
+        }
+    }
+#endif
     bool changed = false;
     QObject observation;
     auto const invalidate = [&changed] { changed = true; };
@@ -161,29 +280,61 @@ void MainWindow::onActionCompareStoryboardRevisions()
     connect(m_document, &Document::resetDone, &observation, invalidate);
     connect(m_document, &Document::levelChanged, &observation, invalidate);
     connect(m_timeline, &Timeline::currentCellChanged, &observation, invalidate);
-    auto const current = [&] { return !changed && m_path == prior && unavailable().isEmpty(); };
-    auto const title = tr("Compare Storyboard Revisions");
+    if (updating)
+        connect(m_timeline, &Timeline::selectionChanged, &observation, [&] {
+            if (selectedStoryboardReference() != target.layerId)
+                changed = true;
+        });
+    auto const current = [&] {
+        if (changed || m_path != prior || !unavailable().isEmpty())
+            return false;
+#ifdef Q_OS_WIN
+        return !updating || (selectedStoryboardReference() == target.layerId && project.current());
+#else
+        return !updating;
+#endif
+    };
+    auto const title = updating ? tr("Update Storyboard Reference Pictures") : tr("Compare Storyboard Revisions");
+    auto const stale = [&] {
+        if (updating)
+            report(tr("The scene, selection or active edit changed. No reference pictures were updated."));
+    };
 
-    QDialog input(this);
-    input.setObjectName(QStringLiteral("StoryboardRevisionInputs"));
+    QDialog input(host);
+    input.setObjectName(updating ? QStringLiteral("StoryboardReferenceUpdateInputs") : QStringLiteral("StoryboardRevisionInputs"));
     input.setWindowTitle(title);
     input.setWindowModality(Qt::ApplicationModal);
     auto* const layout = new QVBoxLayout(&input);
+    auto const addTarget = [&target, this](QDialog& dialog, QVBoxLayout& column) {
+        auto* const name = new QLineEdit(target.layerName, &dialog);
+        name->setObjectName(QStringLiteral("StoryboardReferenceUpdateLayer"));
+        name->setReadOnly(true);
+        name->setCursorPosition(0);
+        auto const label = tr("Selected locked layer · ID %1").arg(target.layerId);
+        name->setAccessibleName(label);
+        name->setToolTip(target.layerName);
+        auto* const row = new QFormLayout;
+        row->addRow(label, name);
+        column.addLayout(row);
+    };
+    if (updating)
+        addTarget(input, *layout);
     layout->addWidget(words(&input, QStringLiteral("StoryboardRevisionInputHelp"),
         tr("Drop each exported picture-range.json into its box, or paste the full file path. Quoted paths from Copy as path also work.")));
     auto* const fields = new QFormLayout;
     auto* const left = new IndexField(QStringLiteral("StoryboardRevisionPathA"), &input);
     auto* const right = new IndexField(QStringLiteral("StoryboardRevisionPathB"), &input);
-    fields->addRow(tr("Revision &A:"), left);
-    fields->addRow(tr("Revision &B:"), right);
+    fields->addRow(updating ? tr("Old revision &A:") : tr("Revision &A:"), left);
+    fields->addRow(updating ? tr("New revision &B:") : tr("Revision &B:"), right);
     layout->addLayout(fields);
     layout->addWidget(words(&input, QStringLiteral("StoryboardRevisionInputScope"),
-        tr("Use the same displayed frames, picture size, frame rate and panel timing in both exports. Audio files are not read.")));
+        updating ? tr("A must match every stored picture. B must use the same displayed frames, picture size, frame rate and panel timing. Neither WAV is read; scene audio stays as it is.")
+                 : tr("Use the same displayed frames, picture size, frame rate and panel timing in both exports. Audio files are not read.")));
     auto* const error = words(&input, QStringLiteral("StoryboardRevisionInputIssue"));
     error->hide();
     layout->addWidget(error);
     auto* const buttons = new QDialogButtonBox(QDialogButtonBox::Cancel, &input);
-    auto* const compare = buttons->addButton(tr("Compare"), QDialogButtonBox::AcceptRole);
+    auto* const compare = buttons->addButton(updating ? tr("Verify and Compare") : tr("Compare"), QDialogButtonBox::AcceptRole);
     compare->setObjectName(QStringLiteral("StoryboardRevisionCompare"));
     compare->setEnabled(false);
     layout->addWidget(buttons);
@@ -196,35 +347,47 @@ void MainWindow::onActionCompareStoryboardRevisions()
 
     Ref::Comparison revisions;
     std::array<QString, 2> paths;
+    QVector<QImage> replacements;
     QString issue;
+    auto const progress = [&](QString const& label, auto work) {
+        QProgressDialog dialog(label, tr("Cancel"), 0, 2, host);
+        dialog.setObjectName(QStringLiteral("StoryboardRevisionProgress"));
+        dialog.setWindowTitle(title);
+        dialog.setWindowModality(Qt::ApplicationModal);
+        dialog.setMinimumDuration(0);
+        dialog.setAutoClose(false);
+        dialog.setAutoReset(false);
+        dialog.show();
+        return work([&](int done, int total, QString const& text) {
+            if (dialog.wasCanceled() || !current())
+                return false;
+            dialog.setLabelText(text);
+            if (dialog.maximum() != total + 1)
+                dialog.setRange(0, total + 1);
+            dialog.setValue(done);
+            QApplication::processEvents();
+            return !dialog.wasCanceled() && current();
+        });
+    };
     left->setFocus();
     for (;;) {
         fit(input, QSize(535, 240));
-        if (input.exec() != QDialog::Accepted || !current())
+        if (input.exec() != QDialog::Accepted)
             return;
-        paths = {left->path(), right->path()};
-        Ref::Result result;
-        {
-            QProgressDialog progress(tr("Comparing the pictures..."), tr("Cancel"), 0, 2, this);
-            progress.setObjectName(QStringLiteral("StoryboardRevisionProgress"));
-            progress.setWindowTitle(title);
-            progress.setWindowModality(Qt::ApplicationModal);
-            progress.setMinimumDuration(0);
-            progress.setAutoClose(false);
-            progress.setAutoReset(false);
-            progress.show();
-            result = revisions.scan(paths, [&](int done, int total, QString const& label) {
-                if (progress.wasCanceled() || !current())
-                    return false;
-                progress.setLabelText(label);
-                if (progress.maximum() != total + 1)
-                    progress.setRange(0, total + 1);
-                progress.setValue(done);
-                QApplication::processEvents();
-                return !progress.wasCanceled() && current();
-            }, issue);
+        if (!current()) {
+            stale();
+            return;
         }
-        if (!current() || result == Ref::Result::Cancelled)
+        paths = {left->path(), right->path()};
+        auto const result = progress(tr("Comparing the pictures..."), [&](Ref::Progress const& step) {
+            return updating ? revisions.scanUpdate(paths, target.size, target.fps, target.images, replacements, step, issue)
+                            : revisions.scan(paths, step, issue);
+        });
+        if (!current()) {
+            stale();
+            return;
+        }
+        if (result == Ref::Result::Cancelled)
             return;
         if (result == Ref::Result::Complete)
             break;
@@ -233,13 +396,15 @@ void MainWindow::onActionCompareStoryboardRevisions()
         left->setFocus(Qt::OtherFocusReason);
     }
 
-    QDialog review(this);
-    review.setObjectName(QStringLiteral("StoryboardRevisionReview"));
+    QDialog review(host);
+    review.setObjectName(updating ? QStringLiteral("StoryboardReferenceUpdateReview") : QStringLiteral("StoryboardRevisionReview"));
     review.setWindowTitle(title);
     review.setWindowModality(Qt::ApplicationModal);
     auto* const view = new QVBoxLayout(&review);
     view->setContentsMargins(10, 8, 10, 8);
     view->setSpacing(5);
+    if (updating)
+        addTarget(review, *view);
 
     auto const& content = revisions.contents();
     auto const& changes = revisions.changedPixels();
@@ -260,7 +425,9 @@ void MainWindow::onActionCompareStoryboardRevisions()
     sources->addWidget(b, 1);
     view->addLayout(sources);
     view->addWidget(words(&review, QStringLiteral("StoryboardRevisionAlignment"),
-        tr("Aligned by displayed frame, not verified shot identity. Audio is not compared. Wipe: A left, B right.")));
+        updating ? tr("Local frames 1 to %1 all match A. Aligned by displayed frame, not verified shot identity. Only changed pictures can be replaced; scene audio stays unchanged. Wipe: A left, B right.")
+                       .arg(content.frames.size())
+                 : tr("Aligned by displayed frame, not verified shot identity. Audio is not compared. Wipe: A left, B right.")));
 
     WindowFrameComparison display;
     auto* const image = new camera_frame_comparison::Preview(display, &review);
@@ -317,12 +484,28 @@ void MainWindow::onActionCompareStoryboardRevisions()
     auto* const detail = words(&review, QStringLiteral("StoryboardRevisionFrameDetail"));
     view->addWidget(detail);
     auto* const close = new QDialogButtonBox(QDialogButtonBox::Close, &review);
+    if (updating) {
+        auto* const confirm = new QCheckBox(tr("B is the revision I want for this layer"), &review);
+        confirm->setObjectName(QStringLiteral("StoryboardReferenceUpdateConfirm"));
+        view->addWidget(confirm, 0, Qt::AlignLeft);
+        auto* const apply = close->addButton(tr("Update Pictures"), QDialogButtonBox::ApplyRole);
+        apply->setObjectName(QStringLiteral("StoryboardReferenceUpdateApply"));
+        apply->setAutoDefault(false);
+        apply->setEnabled(false);
+        connect(confirm, &QCheckBox::toggled, apply, &QPushButton::setEnabled);
+        connect(apply, &QPushButton::clicked, &review, &QDialog::accept);
+    }
     view->addWidget(close);
     connect(close, &QDialogButtonBox::rejected, &review, &QDialog::reject);
     connect(m_document, &Document::changed, &review, &QDialog::reject);
     connect(m_document, &Document::resetDone, &review, &QDialog::reject);
     connect(m_document, &Document::levelChanged, &review, &QDialog::reject);
     connect(m_timeline, &Timeline::currentCellChanged, &review, &QDialog::reject);
+    if (updating)
+        connect(m_timeline, &Timeline::selectionChanged, &review, [&] {
+            if (!current())
+                review.reject();
+        });
 
     std::array<QImage, 2> pictures;
     auto const updateWipe = [&] {
@@ -364,8 +547,30 @@ void MainWindow::onActionCompareStoryboardRevisions()
         });
         fit(review, QSize(665, 518));
         frame->setFocus();
-        review.exec();
+        if (review.exec() == QDialog::Accepted && updating) {
+            if (!current()) {
+                stale();
+                return;
+            }
+            auto const result = progress(tr("Rechecking both picture ranges..."), [&](Ref::Progress const& step) {
+                return revisions.validateUpdateSources(step, issue);
+            });
+            if (!current()) {
+                stale();
+                return;
+            }
+            if (result == Ref::Result::Complete) {
+                issue = m_document->replaceStoryboardReferencePictures(target, replacements);
+                if (issue.isEmpty())
+                    report(tr("Updated %1 reference pictures in the selected layer. Scene audio is unchanged.").arg(changedCount));
+                else
+                    report(issue);
+                return;
+            }
+        }
     }
     if (!issue.isEmpty() && current())
-        statusBar()->showMessage(issue, 7500);
+        report(issue);
+    else if (!current())
+        stale();
 }

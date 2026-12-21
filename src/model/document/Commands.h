@@ -129,6 +129,21 @@ public:
     PaletteRemapReview inspectPaletteRemap(int source, QVector<PaletteRemapUse> const& targets) const;
     bool remapPaletteUses(int source, int replacement, QVector<PaletteRemapUse> const& reviewed);
 
+
+    // A guarded reference review binds actual artwork slots and immutable image objects, not labels.
+    struct StoryboardReferenceTarget {
+        QString issue;
+        QString layerName;
+        int layerId = 0;
+        QSize size;
+        double fps = 0.0;
+        QVector<quint64> identities;
+        QVector<QImage> images;
+    };
+    StoryboardReferenceTarget inspectStoryboardReference(int layerId) const;
+    // Null replacements leave that exact local frame unchanged. A returned issue means no edit.
+    QString replaceStoryboardReferencePictures(StoryboardReferenceTarget const& reviewed, QVector<QImage> const& replacements);
+
     // ---- palette ------------------------------------------------------------------------
     int addSwatch(QString const& name, QColor const& color, int palette = 0);
     // Another palette of the scene, with one colour to start with.  Returns its place.
@@ -674,6 +689,7 @@ signals:
 private:
     friend class SceneStateCommand;
     friend class AddStrokeCommand;
+    friend class StoryboardReferencePicturesCommand;
     friend class SymbolLevelCommand;
 
     // Runs `edit` on a copy of the scene and pushes the result as one undo step.

@@ -36,6 +36,7 @@ public:
 
     int currentLayer() const { return m_layer; }
     int currentFrame() const { return m_frame; }
+    bool hasPendingEntry() const { return m_entry != nullptr; }
 
     // The switches at the left of a row.
     enum Switch { Enable, Solo, Lock, Onion, Colour };

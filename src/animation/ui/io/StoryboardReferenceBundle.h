@@ -67,6 +67,11 @@ public:
     Contents const& contents() const;
     QVector<qint64> const& changedPixels() const;
     std::array<QImage, 2> pictures(int row, QString& issue) const;
+    // An independently authored match to A is required at every local frame. Non-null outputs
+    // are the original decoded B pictures for changed frames only, never a scaled wipe.
+    Result scanUpdate(std::array<QString, 2> const& manifests, QSize size, double fps, QVector<QImage> const& stored,
+                      QVector<QImage>& replacements, Progress const& progress, QString& issue);
+    Result validateUpdateSources(Progress const& progress, QString& issue) const;
 
 private:
     struct Data;
