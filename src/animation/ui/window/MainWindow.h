@@ -1048,6 +1048,7 @@ private:
     QDockWidget* addView(QString const& title, QString const& name, QWidget* content, Qt::DockWidgetArea area);
     void createCameraView();
     void createTimelineView();
+    std::function<void(QMenu&)> createPlaybackRangesMenu(QDockWidget& dock);
     void createWindowsMenuViews();
     QWidget* createOnionSkinView();
     QWidget* createMessageLogView();

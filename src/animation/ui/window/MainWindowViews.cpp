@@ -506,7 +506,8 @@ void MainWindow::createViews()
                             : id == QLatin1String("DeskDock") ? QStringLiteral("menu.deskView")
                             : id == QLatin1String("FunctionDock") ? QStringLiteral("menu.functionView") : QString();
         if (!own.isEmpty())
-            bar->setViewMenu([this, d, own] {
+            bar->setViewMenu([this, d, own, ranges = id == QLatin1String("TimelineDock")
+                                           ? createPlaybackRangesMenu(*d) : std::function<void(QMenu&)>()] {
                 bool const nodeView = own == QLatin1String("menu.nodeView");
                 if (nodeView)
                     syncNodeViewChecks();
@@ -519,6 +520,7 @@ void MainWindow::createViews()
                     if (QAction* const centre = m_actions->action(QStringLiteral("CentreOnSelection"));
                         centre && !menu->actions().contains(centre))
                         menu->insertAction(menu->actions().value(0), centre);
+                    ranges(*menu);
                 }
                 if (menu && (nodeView || timeline) && d->isFloating()) {
                     QAction* const find = m_actions->action(QStringLiteral("FindToolsAndViews"));
