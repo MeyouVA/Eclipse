@@ -50,6 +50,7 @@ class QToolButton;
 class WorkspaceShelf;
 struct WindowRigPoseShelf;
 struct WindowFrameComparison;
+struct WindowDrawingTakes;
 
 struct MovieChoices {
     int first = 0;
@@ -1054,6 +1055,8 @@ private:
     std::function<void(QMenu&)> createPlaybackRangesMenu(QDockWidget& dock);
     void addStoryboardReferenceUpdate(ViewTitleBar& bar);
     void addRepeatPegCycle(ViewTitleBar& bar);
+    void addDrawingTakes(ViewTitleBar& bar);
+    void showDrawingTakes(QToolButton& button);
     int selectedRepeatPeg() const;
     void reviewRepeatPegCycle(QToolButton& button);
     int selectedStoryboardReference() const;
@@ -1294,6 +1297,7 @@ private:     // while a template is being edited: the scene put aside
     WorkspaceShelf* m_workspaceShelf = nullptr;
     std::shared_ptr<WindowRigPoseShelf> m_rigPoseShelf;
     std::shared_ptr<WindowFrameComparison> m_frameComparison;
+    std::shared_ptr<WindowDrawingTakes> m_drawingTakes;
     Xsheet* m_xsheet = nullptr;
     // Inside symbols: for each one entered, the cells of the layer showing it and the frame of the scene around it.
     struct GlobalFrame {
@@ -1364,6 +1368,7 @@ private:     // while a template is being edited: the scene put aside
     QTimer m_autoSave;
     bool m_storyboardRangeBusy = false; // Do not autosave the open scene during a Storyboard range command's dialogs.
     bool m_reviewingTransformCycle = false; // Keep the review separate from the ordinary periodic save.
+    bool m_reviewingDrawingTakes = false;
     int m_playSpeed = 100;
     int m_loopPause = 0;        // ms the last frame is held before a loop plays again (Preferences)
     int m_playStop = -1;   // -1: the end of the scene, however long it gets

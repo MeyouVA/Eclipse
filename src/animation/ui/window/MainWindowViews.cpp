@@ -501,6 +501,8 @@ void MainWindow::createViews()
             addStoryboardReferenceUpdate(*bar);
             addRepeatPegCycle(*bar);
         }
+        if (id == QLatin1String("DrawingSubstitutionDock"))
+            addDrawingTakes(*bar);
         QString const own = id == QLatin1String("TimelineDock") ? QStringLiteral("menu.timeline")
                             : id == QLatin1String("XsheetDock") ? QStringLiteral("menu.xsheet")
                             : id == QLatin1String("NodeViewDock") ? QStringLiteral("menu.nodeView")
