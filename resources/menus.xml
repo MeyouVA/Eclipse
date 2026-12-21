@@ -2014,6 +2014,7 @@
   </menu>
   <item id="NodeViewBookmarks" text="View Bookmarks..." responder="window" slot="onActionNodeViewBookmarks()"/>
   <item id="NodeTraceToDisplay" text="Trace to Display..." responder="nodeView" slot="onActionTraceToDisplay()" tooltip="Inspect the selected drawing's picture wiring without changing the graph or scene output."/>
+  <item id="NodeCompareDisplays" text="Compare Displays..." responder="window" slot="onActionCompareNodeDisplays()" tooltip="Compare two explicit outputs at the same paused frame without switching the scene output."/>
   <menu id="NodeViewInsert" text="Insert">
    <item id="InsertDrawing"/>
    <item id="InsertPeg"/>

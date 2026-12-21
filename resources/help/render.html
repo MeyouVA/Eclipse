@@ -9,6 +9,13 @@
 <li><b>Preview Resolution</b> (beside the mode box in the Render View) renders at a half, a quarter or an eighth of the size, quicker. <b>Progressive Render Preview</b> shows a rough picture at once and the full frame a moment later.</li>
 <li><b>Time limits</b> (Preferences: Effect Render Timeout, Render Timeout): past them the Normal View leaves out the effects, then the layers, still to be drawn, and says so at the foot of the view. <b>View &gt; Disable View Timeout</b> draws everything for now.</li>
 </ul>
+<h2 id="compare-displays">Compare Node View Displays</h2>
+<p>Pause on the frame you want to inspect and open <b>Node View &gt; Options &gt; Compare Displays</b>.
+Choose two top-level Displays by name and node number. <b>Scene output</b> identifies the Display Camera is using.
+Choose <b>Render Comparison</b>, then drag the wipe: 0% shows only B; 100% shows only A. The checkerboard shows transparency.</p>
+<p>This is an in-memory preview of one frame. It never switches Camera's output, changes the graph, or writes files.
+It supports bounded, flat 2D graphs with local drawing art, ordinary composites, Tint and Transparency.
+Larger supported scenes use a reduced preview size, shown in the dialog. Nested graphs, linked media, external effects and write outputs are refused.</p>
 <h2 id="writing-frames">Writing frames</h2>
 <ul>
 <li><b>Formats</b>: PNG, Targa (TGA), TIFF, Photoshop (PSD), OpenEXR (linear light, half float), SGI, DPX (10-bit), JPEG and BMP. Those marked <i>with transparency</i> keep the clear parts clear.</li>
