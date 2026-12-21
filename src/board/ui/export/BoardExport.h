@@ -21,6 +21,8 @@ void selectedAnimationScene(QMainWindow& owner, BoardDocument const& document, i
                             std::function<bool()> const& canExport);
 void selectedAnimationRange(QMainWindow& owner, BoardDocument const& document, int currentShot,
                             std::function<bool()> const& canExport);
+void pictureRange(QMainWindow& owner, QWidget& host, BoardDocument const& document, int shot, int panel,
+                  std::function<QString()> const& block);
 void reviewSheet(QMainWindow& owner, BoardDocument const& document, int shot, int panel,
                  std::function<QString()> const& illustratedBlock = {}, QWidget* host = nullptr);
 }

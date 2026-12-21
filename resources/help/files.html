@@ -41,6 +41,21 @@ even if you have not saved them yet. The export does not save the board.</p>
 <p>Pause playback and finish or cancel unfinished edits first. The illustrated option supports plain local Windows NTFS
 boards with self-contained 8-bit art, at most 48 panels, images fitting within 720 × 480 pixels, and up to 24 MiB of
 embedded data. Choose a new HTML filename. Existing files are never replaced.</p>
+<h2 id="board-picture-range">Storyboard picture range handoff</h2>
+<p>Right-click <b>Review</b> beside the Timeline's Panels track, or Tab to it and press <b>Menu</b> or
+<b>Shift+F10</b>. Choose <b>Export Picture Range</b> and use the selected panel, selected scene, or enter a
+first and last displayed frame (both included). The preview lists the exact scene and panel numbers, picture count,
+size, filenames and new folder. The ordinary <b>File &gt; Export &gt; PNG Image Sequence</b> is unchanged.</p>
+<p>Each PNG is an 8-bit transparent picture at the storyboard's native size, with its authored camera and display
+frame number. A small <code>picture-range.json</code> index lists the same numbers and relative filenames.
+There is no audio or source path in the handoff. If the start would include a dissolve from outside your range,
+include the previous frame or start after the blend.</p>
+<p>Pause and finish or cancel unfinished Stage and Inspector edits first. This export supports plain local Windows NTFS
+boards with self-contained vector and embedded 8-bit artwork. Use up to 120 frames (fewer at large resolutions),
+no more than 4,194,304 pixels per frame or 4096 on either side, and at most 192 MiB of encoded PNGs.
+Choose an existing parent folder outside the storyboard folder. Eclipse publishes the new folder only after all
+pictures and the index have been written, never replaces an existing folder, and does not save the board.</p>
+
 <h2 id="keeping-work-safe">Keeping work safe</h2>
 <ul>
 <li><b>Save as New Version</b> saves beside the scene as name_v2, name_v3...</li>

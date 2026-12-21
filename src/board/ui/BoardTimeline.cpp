@@ -184,7 +184,7 @@ void BoardTimeline::addPanelReviewControl()
     m_panelReview = new ReviewGutterButton(dock, [this] { emit illustratedReviewMenuRequested(m_panelReview); });
     m_panelReview->setObjectName(QStringLiteral("BoardPanelReviewButton"));
     m_panelReview->setAccessibleName(tr("Panel Review"));
-    m_panelReview->setToolTip(tr("Panel Review: browse, filter and mark storyboard panels. Right-click, or focus it and use Menu or Shift+F10, to export a Review Sheet with optional artwork."));
+    m_panelReview->setToolTip(tr("Panel Review: browse, filter and mark storyboard panels. Right-click, or focus it and use Menu or Shift+F10, to export a Review Sheet or a PNG picture range."));
     m_panelReview->setAccessibleDescription(m_panelReview->toolTip());
     m_panelReview->setAutoRaise(true);
     m_panelReview->setStyleSheet(QStringLiteral("QToolButton { padding: 0px 3px; border: 1px solid transparent; }"

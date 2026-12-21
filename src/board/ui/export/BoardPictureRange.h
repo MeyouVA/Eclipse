@@ -1,0 +1,46 @@
+// Eclipse - an explicit, bounded picture-only Storyboard handoff.
+#pragma once
+
+#include <QSize>
+#include <QString>
+#include <QVector>
+#include <functional>
+#include <optional>
+
+#include "board/ui/export/BoardReviewIllustrations.h"
+
+struct BoardProject;
+struct BoardSpan;
+
+namespace board_picture_range {
+
+constexpr int maxFrames = 120;
+constexpr qint64 maxPixelsPerFrame = 4 * 1024 * 1024;
+constexpr qint64 maxTotalPixels = 160 * 1024 * 1024;
+constexpr qint64 maxPngBytes = 192 * 1024 * 1024;
+constexpr int maxSide = 4096;
+
+struct Plan {
+    int first = 0;
+    int end = 0;
+    qsizetype firstRow = 0;
+    qsizetype lastRow = 0;
+    int displayOffset = 0;
+    int digits = 6;
+    QSize size;
+
+    int count() const { return end - first; }
+    qint64 display(int frame) const;
+    QString fileName(int frame) const;
+    QString folderName() const;
+};
+
+std::optional<Plan> plan(BoardProject const& project, QVector<BoardSpan> const& spans,
+                         int first, int end, QString& issue);
+QString artworkProblem(BoardProject const& project, QVector<BoardSpan> const& spans, Plan const& plan);
+enum class Result { Published, Cancelled, Failed };
+Result publish(BoardProject const& project, QVector<BoardSpan> const& spans, Plan const& range,
+               board_review_art::Source const& source, QString const& parent,
+               std::function<bool(int)> const& step, QString& issue);
+
+} // namespace board_picture_range

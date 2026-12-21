@@ -1,5 +1,6 @@
 // Eclipse - closed, bounded review imagery and atomic publication of a new local HTML file.
 #include "board/ui/export/BoardReviewIllustrations.h"
+#include "board/ui/export/BoardClosedPictureArt.h"
 
 #include "board/model/BoardDocument.h"
 #include "board/ui/export/BoardRender.h"
@@ -14,7 +15,7 @@
 #include <utility>
 
 #ifdef Q_OS_WIN
-#include "platform/LocalFilesWindows.h"
+#include "board/ui/export/BoardLocalPictureSourceWindows.h"
 #endif
 
 namespace {
@@ -51,7 +52,9 @@ bool safeStroke(Stroke const& stroke)
     });
 }
 
-bool safeArtwork(BoardPanel const& panel)
+} // namespace
+
+bool board_closed_picture::supported(BoardPanel const& panel)
 {
     if (!BoardDocument::canPickUpPanel(panel))
         return false;
@@ -87,6 +90,7 @@ bool safeArtwork(BoardPanel const& panel)
     return true;
 }
 
+namespace {
 bool blended(BoardProject const& project, BoardSpan const& span)
 {
     // At the first local frame BoardRender blends only if the effective incoming fade exceeds one frame.
@@ -96,28 +100,7 @@ bool blended(BoardProject const& project, BoardSpan const& span)
 #ifdef Q_OS_WIN
 namespace Local = local_files_windows;
 
-struct PinnedSource {
-    Local::Directory parent;
-    Local::Handle handle;
-    board_review_art::Source stamp;
-};
-
-std::optional<PinnedSource> pinSource(QString const& filename)
-{
-    auto path = Local::absolute(filename);
-    if (!path || path->parts.isEmpty() || !path->parts.last().endsWith(u".ecb", Qt::CaseInsensitive))
-        return std::nullopt;
-    QString const leaf = path->parts.takeLast();
-    auto directory = Local::directory(*path);
-    if (!directory)
-        return std::nullopt;
-    auto file = Local::openAt(directory->leaf(), leaf, false, 0);
-    auto const info = Local::inspect(file, false);
-    if (!info)
-        return std::nullopt;
-    return PinnedSource{std::move(*directory), std::move(file),
-        {filename, info->id.volume, info->id.index, info->size, info->changed, info->written}};
-}
+using board_local_picture::pinSource;
 
 struct Temporary {
     Local::Handle file;
@@ -210,7 +193,7 @@ QVector<Still> capture(BoardProject const& project, QVector<BoardSpan> const& sp
             return {};
         }
         working -= weight;
-        if (!safeArtwork(panel)
+        if (!board_closed_picture::supported(panel)
             || !std::all_of(panel.camera.cbegin(), panel.camera.cend(), [](BoardCameraKey const& key) { return BoardCamera::valid(key.pose); })) {
             error = tr("Scene %1, panel %2 has linked or unsupported artwork. Illustrated sheets support ordinary local vector art and embedded 8-bit pictures.")
                 .arg(span.shot + 1).arg(span.panel + 1);

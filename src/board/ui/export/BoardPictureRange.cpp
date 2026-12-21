@@ -1,0 +1,198 @@
+// Eclipse - bounded Storyboard PNGs published together without replacing an existing name.
+#include "board/ui/export/BoardPictureRange.h"
+
+#include "board/model/BoardDocument.h"
+#include "board/ui/BoardFrameNumbers.h"
+#include "board/ui/export/BoardClosedPictureArt.h"
+#include "board/ui/export/BoardRender.h"
+
+#include <QBuffer>
+#include <QColorSpace>
+#include <QCoreApplication>
+#include <QImageWriter>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <algorithm>
+
+#ifdef Q_OS_WIN
+#include "board/ui/export/BoardLocalPictureSourceWindows.h"
+#include "platform/LocalFolderStagingWindows.h"
+#endif
+
+namespace {
+QString tr(char const* text) { return QCoreApplication::translate("BoardPictureRange", text); }
+
+qsizetype rowAt(QVector<BoardSpan> const& spans, int frame)
+{
+    return std::upper_bound(spans.cbegin(), spans.cend(), frame,
+        [](int frameNumber, BoardSpan const& row) { return frameNumber < row.start; }) - spans.cbegin() - 1;
+}
+
+bool blends(BoardProject const& project, BoardSpan const& span, int frame)
+{
+    return span.shot > 0 && span.panel == 0
+        && frame - span.start + 1 < std::min(span.length, project.shots[span.shot].dissolve);
+}
+}
+
+namespace board_picture_range {
+
+qint64 Plan::display(int frame) const
+{
+    return BoardFrameNumbers::display(displayOffset, frame);
+}
+
+QString Plan::fileName(int frame) const
+{
+    return QStringLiteral("frame_%1.png").arg(display(frame), digits, 10, QLatin1Char('0'));
+}
+
+QString Plan::folderName() const
+{
+    return QStringLiteral("Pictures_%1-%2").arg(display(first), digits, 10, QLatin1Char('0'))
+        .arg(display(end - 1), digits, 10, QLatin1Char('0'));
+}
+
+std::optional<Plan> plan(BoardProject const& project, QVector<BoardSpan> const& spans,
+                         int first, int end, QString& issue)
+{
+    auto const fail = [&](char const* text) -> std::optional<Plan> { issue = tr(text); return std::nullopt; };
+    issue.clear();
+    if (spans.isEmpty() || !BoardProject::validFormat(project.width, project.height, project.fps))
+        return fail("This storyboard has no supported picture range.");
+    int const length = spans.last().start + spans.last().length;
+    if (first < 0 || end <= first || end > length)
+        return fail("Enter a first and last displayed frame within the storyboard, in forward order.");
+    qint64 const pixels = qint64(project.width) * project.height;
+    if (pixels > maxPixelsPerFrame || project.width > maxSide || project.height > maxSide)
+        return fail("Native-size pictures must be no more than 4096 pixels on either side and 4,194,304 pixels per frame.");
+    int const maximum = int(std::min<qint64>(maxFrames, maxTotalPixels / pixels));
+    if (end - first > maximum) {
+        issue = tr("At this size, choose at most %1 frames. No pictures are resized or skipped.").arg(maximum);
+        return std::nullopt;
+    }
+    qsizetype const firstRow = rowAt(spans, first);
+    qsizetype const lastRow = rowAt(spans, end - 1);
+    if (firstRow < 0 || lastRow < firstRow)
+        return fail("The selected frames no longer identify storyboard panels.");
+    if (blends(project, spans[firstRow], first))
+        return fail("The first frame still dissolves from a panel outside this range. Include the preceding frame or start after the blend.");
+    int const digits = std::max(6, int(QString::number(BoardFrameNumbers::display(project.startFrame, length - 1)).size()));
+    return Plan{first, end, firstRow, lastRow, project.startFrame, digits, QSize(project.width, project.height)};
+}
+
+QString artworkProblem(BoardProject const& project, QVector<BoardSpan> const& spans, Plan const& range)
+{
+    qint64 remaining = 96 * 1024 * 1024;
+    for (qsizetype row = range.firstRow; row <= range.lastRow; ++row) {
+        auto const& span = spans[row];
+        auto const& panel = project.shots[span.shot].panels[span.panel];
+        qint64 const weight = BoardDocument::panelPickupWeight(panel);
+        if (weight < 0 || weight > remaining)
+            return tr("Scene %1, panel %2 exceeds the artwork limit. Choose a smaller range.")
+                .arg(span.shot + 1).arg(span.panel + 1);
+        remaining -= weight;
+        if (!board_closed_picture::supported(panel))
+            return tr("Scene %1, panel %2 has linked or unsupported artwork. Picture ranges use ordinary vector art and embedded 8-bit images.")
+                .arg(span.shot + 1).arg(span.panel + 1);
+        int previous = -1;
+        for (auto const& key : panel.camera) {
+            if (key.frame <= previous || key.frame >= panel.length || !BoardCamera::valid(key.pose))
+                return tr("Scene %1, panel %2 has unsupported camera keys.").arg(span.shot + 1).arg(span.panel + 1);
+            previous = key.frame;
+        }
+    }
+    return {};
+}
+
+Result publish(BoardProject const& project, QVector<BoardSpan> const& spans, Plan const& range,
+               board_review_art::Source const& source, QString const& parent,
+               std::function<bool(int)> const& step, QString& issue)
+{
+    auto const fail = [&](char const* text) { issue = tr(text); return Result::Failed; };
+#ifdef Q_OS_WIN
+    namespace Local = local_files_windows;
+    issue.clear();
+    if (!step(0))
+        return Result::Cancelled;
+    auto const input = board_local_picture::pinSource(source.path);
+    if (!input || input->stamp != source)
+        return fail("The source storyboard file changed or is unavailable. Open the picture export again.");
+
+    auto const path = Local::absolute(parent);
+    if (!path || path->parts.isEmpty()
+        || path->text().size() + 64 + range.fileName(range.first).size() > Local::maxPath)
+        return fail("Choose an existing local NTFS folder with room for the picture names.");
+    auto const output = Local::directory(*path, FILE_TRAVERSE | FILE_ADD_SUBDIRECTORY);
+    if (!output)
+        return fail("The destination must be a writable local NTFS folder without links.");
+    if (std::find(output->ids.cbegin(), output->ids.cend(), input->parent.identity()) != output->ids.cend())
+        return fail("Choose a folder outside the source storyboard folder.");
+    QString const folder = range.folderName();
+    if (!Local::absent(output->leaf(), folder))
+        return fail("That picture folder already exists or is unavailable. Choose another parent folder; nothing is replaced.");
+
+    Local::StagedFolder stage(output->leaf(), QStringLiteral(".eclipse-pictures-"));
+    if (!stage.isValid())
+        return fail("Could not create a temporary sibling folder. No picture folder was published.");
+    BoardRender render(project);
+    QJsonArray files;
+    qint64 remaining = maxPngBytes;
+    qsizetype row = range.firstRow;
+    for (int frame = range.first; frame < range.end; ++frame) {
+        if (frame != range.first && !step(frame - range.first))
+            return Result::Cancelled;
+        if (frame >= spans[row].start + spans[row].length)
+            ++row;
+        auto const& span = spans[row];
+        auto picture = render.frame(frame, range.size, Qt::transparent, false);
+        if (picture.size() != range.size || picture.format() != QImage::Format_ARGB32_Premultiplied) {
+            issue = tr("Could not render frame %1. No picture folder was published.").arg(range.display(frame));
+            return Result::Failed;
+        }
+        picture.setColorSpace(QColorSpace::SRgb);
+        QByteArray png;
+        QBuffer buffer(&png);
+        QImageWriter writer(&buffer, QByteArrayLiteral("png"));
+        if (!buffer.open(QIODevice::WriteOnly) || !writer.write(picture) || png.isEmpty()) {
+            issue = tr("Could not encode frame %1. No picture folder was published.").arg(range.display(frame));
+            return Result::Failed;
+        }
+        if (png.size() > remaining)
+            return fail("The sequence exceeds the 192 MiB PNG limit. Choose a shorter range.");
+        remaining -= png.size();
+        QString const name = range.fileName(frame);
+        if (!stage.addFolderFile(name, png)) {
+            issue = tr("Could not write %1. No picture folder was published.").arg(name);
+            return Result::Failed;
+        }
+        files.append(QJsonObject{{"file", name}, {"frame", range.display(frame)}, {"scene", span.shot + 1},
+            {"panel", span.panel + 1}, {"panelFrame", frame - span.start + 1}, {"dissolve", blends(project, span, frame)}});
+    }
+    QJsonObject const index{{"format", QStringLiteral("Eclipse Storyboard Picture Range")}, {"version", 1},
+        {"width", range.size.width()}, {"height", range.size.height()}, {"fps", project.fps},
+        {"firstFrame", range.display(range.first)}, {"lastFrame", range.display(range.end - 1)},
+        {"frameCount", range.count()}, {"transparent", true}, {"frames", files}};
+    auto const bytes = QJsonDocument(index).toJson(QJsonDocument::Compact);
+    if (bytes.isEmpty() || bytes.size() > 32 * 1024 || !stage.addFolderFile(QStringLiteral("picture-range.json"), bytes))
+        return fail("Could not write the picture range index. No picture folder was published.");
+    if (!step(range.count()))
+        return Result::Cancelled;
+    auto const latest = Local::inspect(input->handle, false);
+    if (!latest || board_local_picture::sourceStamp(source.path, *latest) != source)
+        return fail("The source storyboard file changed. No picture folder was published.");
+    if (!Local::inspect(output->leaf(), true) || !stage.publish(output->leaf(), folder))
+        return fail("Could not publish the picture folder. Existing files were not replaced.");
+    return Result::Published;
+#else
+    Q_UNUSED(project);
+    Q_UNUSED(spans);
+    Q_UNUSED(range);
+    Q_UNUSED(source);
+    Q_UNUSED(parent);
+    Q_UNUSED(step);
+    return fail("Picture ranges currently require a local Windows NTFS folder.");
+#endif
+}
+} // namespace board_picture_range

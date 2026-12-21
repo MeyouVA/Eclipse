@@ -1,4 +1,4 @@
-// Eclipse - reach the optional visual review from the non-editing Timeline gutter.
+// Eclipse - reach scoped picture exports from the non-editing Timeline gutter.
 #include "board/ui/BoardWindow.h"
 
 #include "board/ui/BoardCameraCanvas.h"
@@ -31,16 +31,16 @@ void BoardWindow::showIllustratedReviewMenu(QWidget* source)
             || selected != m_selected || frame != m_timeline->frame())
             return tr("The storyboard or selected panel changed. Reopen Review to export the current selection.");
         if (m_playback->playing())
-            return tr("Pause playback before exporting an illustrated Review Sheet.");
+            return tr("Pause playback before exporting from the Timeline Review menu.");
         if (m_stage->canvas()->textEntryActive())
-            return tr("Use Go to Stage to finish or cancel the text before exporting an illustrated Review Sheet.");
+            return tr("Use Go to Stage to finish or cancel the text before exporting from Review.");
         if (m_captions->hasUncommittedPanelEdit() || m_captions->panelFieldHasFocus())
-            return tr("Finish or cancel the pending panel name or duration in Inspector before exporting an illustrated Review Sheet.");
+            return tr("Finish or cancel the pending panel name or duration in Inspector before exporting from Review.");
         auto const* caption = qobject_cast<QPlainTextEdit*>(QApplication::focusWidget());
         if (caption && m_captions->isAncestorOf(caption))
-            return tr("Leave the caption field before opening the illustrated Review Sheet.");
+            return tr("Leave the caption field before opening the Review export menu.");
         if (m_stage->canvas()->planeInputActive())
-            return tr("Finish or cancel the drawing gesture before exporting an illustrated Review Sheet.");
+            return tr("Finish or cancel the drawing gesture before exporting from Review.");
         return {};
     };
     if (QString const reason = block(); !reason.isEmpty()) {
@@ -54,12 +54,18 @@ void BoardWindow::showIllustratedReviewMenu(QWidget* source)
     menu.setObjectName(QStringLiteral("BoardIllustratedReviewMenu"));
     auto* const review = menu.addAction(tr("Export Review Sheet..."));
     review->setObjectName(QStringLiteral("BoardIllustratedReviewExport"));
+    auto* const pictures = menu.addAction(tr("Export Picture Range..."));
+    pictures->setObjectName(QStringLiteral("BoardPictureRangeExport"));
     auto const invalidate = [&] { changed = true; menu.close(); };
     connect(&m_document, &BoardDocument::projectAboutToReset, &menu, invalidate);
     connect(&m_document, &BoardDocument::projectChanged, &menu, invalidate);
     connect(m_playback, &BoardPlayback::frameChanged, &menu, [&](int at) { if (at != frame) invalidate(); });
-    if (menu.exec(source->mapToGlobal(QPoint(0, source->height()))) != review || !owner || !block().isEmpty())
+    auto* const chosen = menu.exec(source->mapToGlobal(QPoint(0, source->height())));
+    if ((chosen != review && chosen != pictures) || !owner || !block().isEmpty())
         return;
     QScopedValueRollback<bool> const exporting(m_exporting, true);
-    BoardExport::reviewSheet(*this, m_document, selected.first, selected.second, block, owner->window());
+    if (chosen == pictures)
+        BoardExport::pictureRange(*this, *owner->window(), m_document, selected.first, selected.second, block);
+    else
+        BoardExport::reviewSheet(*this, m_document, selected.first, selected.second, block, owner->window());
 }
