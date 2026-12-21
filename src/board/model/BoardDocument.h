@@ -85,6 +85,16 @@ public:
     };
     CutBoundary inspectCutAfter(int shot, int left) const;
     bool adjustCutAfter(int shot, int left, int by);
+    static constexpr int minTimingPassPanels = 3;
+    static constexpr int maxTimingPassPanels = 8;
+    static constexpr int maxTimingHold = 1000000;
+    struct TimingPass {
+        QVector<int> holds;
+        qint64 total = 0;
+        QString issue;
+    };
+    TimingPass inspectTimingPass(int shot, int first, int count) const;
+    bool applyTimingPass(int shot, int first, QVector<int> const& reviewed, QVector<int> const& proposed);
     bool setDissolve(int shot, int frames);
     bool canSetCameraKey(int shot, int panel, int frame, BoardCameraPose const& pose) const;
     bool setCameraKey(int shot, int panel, int frame, BoardCameraPose const& pose);

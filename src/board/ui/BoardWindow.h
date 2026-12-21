@@ -181,6 +181,8 @@ private:
     void buildPanelTrayControls();
     void buildCutBoundaryControl();
     void showCutBoundary(QWidget& source);
+    QString cutEditBlock() const;
+    void showSceneTimingPass(QWidget& source);
     QString panelTrayEditBlock(bool artworkHistory = false) const;
     void showPanelTray(QWidget& source);
     void showPanelComparison(QWidget& source);
