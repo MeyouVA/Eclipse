@@ -181,7 +181,7 @@ private:
     void buildPanelTrayControls();
     void buildCutBoundaryControl();
     void showCutBoundary(QWidget& source);
-    QString panelTrayEditBlock() const;
+    QString panelTrayEditBlock(bool artworkHistory = false) const;
     void showPanelTray(QWidget& source);
     void showPanelComparison(QWidget& source);
     void updateCameraActions();
@@ -251,10 +251,14 @@ private:
         double fps;
         qint64 weight;
         quint64 serial;
+        quint64 projectSession;
+        QString projectPath;
+        QString packPath;
         QImage preview;
     };
     QVector<TrayPanel> m_panelTray;
     quint64 m_nextTraySerial = 0;
+    quint64 m_panelTrayProjectSession = 0;
     bool m_usingPanelTray = false;
     bool m_customPanelNames = false;
     bool m_exporting = false;

@@ -51,6 +51,31 @@ private:
 };
 
 namespace {
+class PanelArtworkEdit final : public QUndoCommand {
+public:
+    PanelArtworkEdit(BoardProject& board, unsigned& changes, int shot, int panel, QVector<BoardLayer> layers)
+        : QUndoCommand(BoardDocument::tr("Replace Panel Artwork")), m_board(board), m_changes(changes),
+          m_shot(shot), m_panel(panel), m_before(board.shots[shot].panels[panel].layers), m_after(std::move(layers)) {}
+
+    void redo() override { put(m_after); }
+    void undo() override { put(m_before); }
+
+private:
+    void put(QVector<BoardLayer> const& layers)
+    {
+        // The normal stack order restores the panel address before undoing its artwork.
+        m_board.shots[m_shot].panels[m_panel].layers = layers;
+        m_changes |= contentChanged;
+    }
+
+    BoardProject& m_board;
+    unsigned& m_changes;
+    int m_shot;
+    int m_panel;
+    QVector<BoardLayer> m_before;
+    QVector<BoardLayer> m_after;
+};
+
 class ReviewStatusEdit final : public QUndoCommand {
 public:
     using Status = BoardPanel::ReviewStatus;
@@ -224,6 +249,17 @@ bool BoardDocument::canGrow(qsizetype panels, qint64 frames) const
 void BoardDocument::apply(BoardProject project, QString const& label, quint64 session, QString const& missingRelinkSource)
 {
     m_undo.push(new BoardEdit(m_project, m_historyChanges, std::move(project), label, session, missingRelinkSource));
+}
+
+void BoardDocument::applyPanelArtwork(int shot, int panel, QVector<BoardLayer> layers)
+{
+    m_undo.push(new PanelArtworkEdit(m_project, m_historyChanges, shot, panel, std::move(layers)));
+}
+
+bool BoardDocument::nextHistoryReplacesPanelArtwork(bool redo) const
+{
+    int const step = redo ? m_undo.index() : m_undo.index() - 1;
+    return step >= 0 && step < m_undo.count() && dynamic_cast<PanelArtworkEdit const*>(m_undo.command(step));
 }
 
 bool BoardDocument::setPanelReviewStatus(int scene, int panel, BoardPanel::ReviewStatus expected, BoardPanel::ReviewStatus status)

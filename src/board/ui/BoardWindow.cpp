@@ -276,5 +276,24 @@ void BoardWindow::sizeDefaultLayoutSoon()
     });
 }
 
-void BoardWindow::undo() { m_document.undoStack()->undo(); }
-void BoardWindow::redo() { m_document.undoStack()->redo(); }
+void BoardWindow::undo()
+{
+    if (m_document.nextHistoryReplacesPanelArtwork(false)) {
+        if (QString const blocked = panelTrayEditBlock(true); !blocked.isEmpty()) {
+            statusBar()->showMessage(blocked, 5500);
+            return;
+        }
+    }
+    m_document.undoStack()->undo();
+}
+
+void BoardWindow::redo()
+{
+    if (m_document.nextHistoryReplacesPanelArtwork(true)) {
+        if (QString const blocked = panelTrayEditBlock(true); !blocked.isEmpty()) {
+            statusBar()->showMessage(blocked, 5500);
+            return;
+        }
+    }
+    m_document.undoStack()->redo();
+}

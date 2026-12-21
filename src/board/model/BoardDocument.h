@@ -118,6 +118,10 @@ public:
     bool canDuplicatePanel(int shot, int panel) const;
     bool duplicatePanel(int shot, int panel);
     static bool canPickUpPanel(BoardPanel const& item);
+    static qint64 panelPickupWeight(BoardPanel const& item);
+    QString panelArtworkReplacementBlock(int shot, int panel, BoardPanel const& pickup) const;
+    bool replacePanelArtwork(int shot, int panel, BoardPanel const& pickup, QString* error = nullptr);
+    bool nextHistoryReplacesPanelArtwork(bool redo) const;
     QString panelCopyInsertionBlock(int shot, int anchor, bool after, BoardPanel const& item) const;
     int insertPanelCopy(int shot, int anchor, bool after, BoardPanel const& item, QString* error = nullptr);
     bool splitPanel(int shot, int panel, int firstFrames);
@@ -158,6 +162,7 @@ private:
     void clearRecovery();
     void leavePack();
     void resetProject(BoardProject project, QString path, bool legacy = false);
+    void applyPanelArtwork(int shot, int panel, QVector<BoardLayer> layers);
     void apply(BoardProject project, QString const& label, quint64 session = 0, QString const& missingRelinkSource = {});
 
     BoardProject m_project;
