@@ -38,6 +38,7 @@
     <item id="BoardExportImages" icon="file/exportframes" text="PNG Image Sequence..." shortcut="shortcut.BoardExportImages" responder="window" slot="exportBoard(QString)" itemParameter="images"/>
     <item id="BoardExportAnimation" text="Eclipse Animation Scene..." shortcut="shortcut.BoardExportAnimation" responder="window" slot="exportBoard(QString)" itemParameter="animation"/>
     <item id="BoardExportSelectedAnimationScene" text="Selected Scene as Animation..." responder="window" slot="exportBoard(QString)" itemParameter="animation-scene"/>
+    <item id="BoardExportAnimationRange" text="Scene Range as Animation Projects..." responder="window" slot="exportBoard(QString)" itemParameter="animation-range"/>
    </menu>
    <separator/>
    <item id="BoardQuit" text="&amp;Quit" shortcut="shortcut.quit" responder="window" slot="close()"/>

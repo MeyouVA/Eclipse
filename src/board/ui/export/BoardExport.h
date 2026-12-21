@@ -18,5 +18,7 @@ bool images(BoardProject const& project, QString const& folder, bool transparent
 bool animation(BoardProject const& project, QString const& projectFile, QString const& folder, QString* error);
 void selectedAnimationScene(QMainWindow& owner, BoardDocument const& document, int shot,
                             std::function<bool()> const& canExport);
+void selectedAnimationRange(QMainWindow& owner, BoardDocument const& document, int currentShot,
+                            std::function<bool()> const& canExport);
 void reviewSheet(QMainWindow& owner, BoardDocument const& document, int shot, int panel);
 }

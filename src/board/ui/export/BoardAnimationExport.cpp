@@ -1,4 +1,5 @@
 #include "board/ui/export/BoardExport.h"
+#include "board/ui/export/BoardAnimationSceneWriter.h"
 #include "board/ui/export/BoardExportFiles.h"
 #include "board/model/BoardDocument.h"
 #include "board/ui/BoardCameraCanvas.h"
@@ -156,6 +157,29 @@ bool blendsWithPrevious(BoardProject const& project, int shot)
 }
 }
 
+bool BoardExport::AnimationScenes::hasIncomingDissolve(BoardProject const& project, int shot)
+{
+    return shot > 0 && shot < project.shots.size() && !project.shots[shot].panels.isEmpty()
+        && blendsWithPrevious(project, shot);
+}
+
+BoardProject BoardExport::AnimationScenes::isolate(BoardProject const& source, int shot, int begin, int end)
+{
+    BoardProject result = source;
+    result.shots = {source.shots[shot]};
+    result.shots.front().dissolve = 0;
+    for (BoardPanel& panel : result.shots.front().panels)
+        panel.image.clear();
+    result.sound = source.sound.within(begin, end);
+    return result;
+}
+
+bool BoardExport::AnimationScenes::writeFolder(BoardProject const& project, QString const& projectFile, QString const& folder,
+                                               bool requireLocalSound, QString* error)
+{
+    return writeAnimation(project, projectFile, folder, requireLocalSound, error);
+}
+
 bool BoardExport::animation(BoardProject const& project, QString const& projectFile, QString const& folder, QString* error)
 {
     return writeAnimation(project, projectFile, folder, false, error);
@@ -177,16 +201,12 @@ void BoardExport::selectedAnimationScene(QMainWindow& owner, BoardDocument const
     bool const outgoingDissolve = shot + 1 < project.shots.size() && blendsWithPrevious(project, shot + 1);
     int const sourceStart = first->start;
     int const sourceEnd = (end - 1)->start + (end - 1)->length;
-    BoardShot scene = project.shots[shot];
-    scene.dissolve = 0;
-    bool omittedReferences = false;
-    for (auto& panel : scene.panels) {
-        omittedReferences |= !panel.image.isEmpty();
-        panel.image.clear();
-    }
-    project.shots = {std::move(scene)};
+    auto const& panels = project.shots[shot].panels;
+    bool const omittedReferences = std::any_of(panels.cbegin(), panels.cend(), [](BoardPanel const& panel) {
+        return !panel.image.isEmpty();
+    });
     bool const hadSound = !project.sound.asset.isEmpty();
-    project.sound = project.sound.within(sourceStart, sourceEnd);
+    project = AnimationScenes::isolate(project, shot, sourceStart, sourceEnd);
 
     QString const projectFile = document.path();
     QString const packFile = document.packPath();

@@ -38,23 +38,30 @@ void BoardWindow::exportBoard(QString const& operation)
     }
     bool const animation = operation == QLatin1String("animation");
     bool const selectedScene = operation == QLatin1String("animation-scene");
-    auto const canExportAnimation = [this, selectedScene] {
+    bool const sceneRange = operation == QLatin1String("animation-range");
+    auto const canExportAnimation = [this, selectedScene, sceneRange] {
         auto const* canvas = m_stage->canvas();
         if (canvas->hasTextEntryDraft() || canvas->textEntryComposing()) {
-            statusBar()->showMessage(tr("Animation scene not exported. Use Go to Stage to finish or cancel the text."), 4500);
+            statusBar()->showMessage(sceneRange ? tr("Scene batch not exported. Use Go to Stage to finish or cancel the text.")
+                : tr("Animation scene not exported. Use Go to Stage to finish or cancel the text."), 4500);
             return false;
         }
-        if (selectedScene && m_captions && m_captions->hasUncommittedPanelEdit()) {
-            statusBar()->showMessage(tr("Animation scene not exported. Finish or cancel the panel name or duration edit in the Inspector."), 6000);
+        if ((selectedScene || sceneRange) && m_captions && m_captions->hasUncommittedPanelEdit()) {
+            statusBar()->showMessage(sceneRange ? tr("Scene batch not exported. Finish or cancel the panel name or duration edit in the Inspector.")
+                : tr("Animation scene not exported. Finish or cancel the panel name or duration edit in the Inspector."), 6000);
             return false;
         }
         return true;
     };
-    if ((animation || selectedScene) && !canExportAnimation())
+    if ((animation || selectedScene || sceneRange) && !canExportAnimation())
         return;
     QScopedValueRollback<bool> const exporting(m_exporting, true);
     if (selectedScene) {
         BoardExport::selectedAnimationScene(*this, m_document, m_selected.first, canExportAnimation);
+        return;
+    }
+    if (sceneRange) {
+        BoardExport::selectedAnimationRange(*this, m_document, m_selected.first, canExportAnimation);
         return;
     }
     m_playback->stop();
