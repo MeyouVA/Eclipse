@@ -1931,6 +1931,9 @@
   <menu id="NodeViewFileMenu" text="File">
    <item id="PrintNodeView"/>
    <item id="Print"/>
+   <separator/>
+   <item id="NodeSaveWiredGroup" text="Save Wired Group..." responder="window" slot="onActionWiredGroupRig(QString)" itemParameter="save"/>
+   <item id="NodeInsertWiredGroup" text="Insert Wired Group..." responder="window" slot="onActionWiredGroupRig(QString)" itemParameter="insert"/>
   </menu>
   <menu id="NodeViewEditMenu" text="Edit">
    <item id="EditCut"/>

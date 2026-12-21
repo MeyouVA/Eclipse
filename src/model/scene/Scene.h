@@ -469,6 +469,7 @@ public:
     static bool& lastLoadUsedFolder();
 
 private:
+    friend class WiredGroupRig;
     static IkOptions s_ik;
 
     int m_frameCount = 24;

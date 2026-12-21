@@ -669,6 +669,7 @@ public slots:
     // File > Print Node View...: the Node View as it is at its level, on paper.
     void onActionPrintNodeView();
     void onActionNodeViewBookmarks();
+    void onActionWiredGroupRig(QString const& operation);
     // The Node View menu's switches made to show how the view is (they can be changed by its own keys too).
     void syncNodeViewChecks();
     // ---- attributes ----
@@ -1259,6 +1260,7 @@ private:     // while a template is being edited: the scene put aside
     int m_dbVersion = 0;
     bool m_dbReadOnly = false;
     bool m_openingFromDatabase = false;
+    bool m_wiredGroupDialog = false;
     QList<QDockWidget*> m_docks;
     QList<ViewTitleBar*> m_titleBars;
     QWidget* m_activeView = nullptr;
