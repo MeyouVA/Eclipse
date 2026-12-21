@@ -28,6 +28,15 @@ or the same command in the Timeline context menu. Enter a negative offset to mov
 <p>The preview shows each original and proposed scene frame. Shifts that would land on or pass an unselected key are refused. The scene length,
 drawing exposures, camera keys and function columns stay in place. Children can follow their parent, and in-betweens near unselected keys can
 change. Linked or rigged motion, custom curve handles and motion paths are not supported by this command. The shift is one Undo step.</p>
+<h2 id="rig-poses">Rig Poses</h2>
+<p>In the Timeline, click a cell on the first peg, then Shift-click the last peg on the same frame. Select two to twelve
+visible, unlocked pegs in one connected, ordinary 2D parent branch. Each peg needs an existing full transform key;
+the exact frame you capture can be an in-between.</p>
+<p>Choose <b>Animation &gt; Rig Poses</b> or use the Timeline context menu. Name the pose and choose <b>Capture Pose</b>.
+Poses are kept only in this window, not in the project or across changes to the scene's layer structure. On another frame,
+select the same exact pegs to compare the local X, Y and rotation. <b>Apply Pose</b> sets only differing channels as one Undo,
+without replacing different authored keys on that frame. Nearby in-betweens and attached artwork can move; drawings,
+exposures and scene length are unchanged. Custom node graphs, driven motion, and linked or protected branches aren't supported.</p>
 <h2 id="the-ruler">The ruler</h2>
 <ul>
 <li>Drag along it to go through the frames. The red brackets are the start and end of the scene.</li>

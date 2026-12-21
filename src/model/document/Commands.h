@@ -241,6 +241,32 @@ public:
     static QString transformKeyShiftConflict(TransformKeyShift const& plan, int by);
     bool shiftTransformKeys(QVector<int> const& layerIds, int first, int last, int by);
 
+    struct RigPoseChannels {
+        int id = 0;
+        double x = 0.0, y = 0.0, rotation = 0.0;
+    };
+    struct RigPoseCapture {
+        QString issue;
+        QByteArray layout;
+        QVector<RigPoseChannels> values;
+        int frame = -1;
+    };
+    struct RigPoseReview {
+        struct Peg {
+            QString label;
+            int layer = -1;
+            RigPoseChannels current, proposed;
+            int changes = 0, conflicts = 0;
+        };
+        QString issue;
+        QVector<Peg> pegs;
+        int changes = 0;
+    };
+    QByteArray rigPoseLayout() const;
+    RigPoseCapture captureRigPose(QVector<int> const& pegIds, int frame) const;
+    RigPoseReview reviewRigPose(RigPoseCapture const& pose, QVector<int> const& pegIds, int frame) const;
+    bool applyRigPose(RigPoseCapture const& pose, QVector<int> const& pegIds, int frame);
+
     // ---- morphing ---------------------------------------------------------------------------
     // From the key drawing `frame` shows to the next key drawing of the layer: the frames in
     // between show drawings made on the way from the one to the other.  False when there is

@@ -573,6 +573,7 @@
    <item id="SnapKeyframe" text="Snap &amp;Keyframe" shortcut="shortcut.toggleSnapKeyframe" checkable="true" responder="window" slot="onActionSnapKeyframe(bool)"/>
    <item id="DeleteKeyframe" icon="timeline/deletekey" text="&amp;Delete Keyframe" shortcut="shortcut.deleteKeyframe" responder="window" slot="onActionDeleteKeyframe()"/>
    <item id="ShiftTransformKeys" text="Shift Transform Keys..." responder="window" slot="onActionShiftTransformKeys()" tooltip="Preview and shift owned transform keys across selected Timeline layers, without moving drawing exposures."/>
+   <item id="TimelineRigPoses" text="Rig Poses..." responder="window" slot="onActionRigPoseShelf()" tooltip="Capture and preview local position and rotation on the same selected pegs, then apply at one Timeline frame."/>
    <separator/>
    <menu id="AnimationTools" text="&amp;Tools">
     <item id="ToolTransform" icon="tool/transform" text="&amp;Transform" shortcut="shortcut.toolTransform" checkable="true" group="tools" responder="window" slot="onActionChooseTool(QString)" itemParameter="transform"/>
@@ -1447,6 +1448,7 @@
   <item id="InsertKeyframeAndDuplicate"/>
   <item id="DeleteKeyframe"/>
   <item id="ShiftTransformKeys"/>
+  <item id="TimelineRigPoses"/>
   <item id="SetMotionKeyframe"/>
   <item id="SetStopMotionKeyframe"/>
   <item id="ResetTransformation"/>

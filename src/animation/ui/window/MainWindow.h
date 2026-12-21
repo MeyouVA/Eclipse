@@ -47,6 +47,7 @@ class ColourEditor;
 #include "animation/ui/timeline/Timeline.h"
 class ViewTitleBar;
 class WorkspaceShelf;
+struct WindowRigPoseShelf;
 
 struct MovieChoices {
     int first = 0;
@@ -834,6 +835,7 @@ public slots:
     void onActionHoldExposure();
     void onActionRedistributeExposureHolds();
     void onActionShiftTransformKeys();
+    void onActionRigPoseShelf();
     void onActionSetExposureAsk();
     void onActionEasyFlip(bool on);
     void onActionInsertInbetween();
@@ -1274,6 +1276,7 @@ private:     // while a template is being edited: the scene put aside
     bool m_persistWorkspaces = false;  // set once the saved arrangement has been restored
     QComboBox* m_workspaceBox = nullptr;
     WorkspaceShelf* m_workspaceShelf = nullptr;
+    std::shared_ptr<WindowRigPoseShelf> m_rigPoseShelf;
     Xsheet* m_xsheet = nullptr;
     // Inside symbols: for each one entered, the cells of the layer showing it and the frame of the scene around it.
     struct GlobalFrame {
