@@ -46,6 +46,7 @@ struct ECLIPSE_BOARD_MODEL_API BoardProject {
     int startFrame = 0;
     static constexpr int maxStartFrame = 100000000;
     BoardView view = {};
+    QString reviewExchangeId = {}; // optional identity of an explicitly prepared review cut
 
     QString create(QString const& directory, QString* error = nullptr) const;
     bool save(QString const& path, QString* error = nullptr) const;

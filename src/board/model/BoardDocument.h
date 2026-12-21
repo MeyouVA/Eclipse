@@ -9,6 +9,7 @@
 #include <optional>
 
 class QLockFile;
+namespace BoardReviewExchange { struct Packet; struct Preview; }
 
 class ECLIPSE_BOARD_MODEL_API BoardDocument : public QObject {
     Q_OBJECT
@@ -60,6 +61,8 @@ public:
     bool setSceneDetails(int scene, QString const& name, QString const& sequence, QString const& act);
     bool setPanelName(int scene, int panel, QString const& name);
     bool setPanelReviewStatus(int scene, int panel, BoardPanel::ReviewStatus expected, BoardPanel::ReviewStatus status);
+    bool setUpReviewExchange(QString* error);
+    bool applyReviewExchange(BoardReviewExchange::Packet const& packet, BoardReviewExchange::Preview const& reviewed, QString* error);
     bool setSceneNamesLocked(int scene, bool locked);
     bool renameSceneGroup(int scene, BoardProject::SceneGroup group, QString const& name);
     bool setTitles(QString const& title, QString const& subtitle);
@@ -133,7 +136,7 @@ public:
 signals:
     void projectAboutToReset();
     void projectChanged();
-    // Label-only history steps do not invalidate the Stage, Timeline or library.
+    // Review-only history steps do not invalidate the Stage, Timeline or library.
     void panelReviewStatusChanged();
 
 private:
@@ -163,6 +166,7 @@ private:
     void leavePack();
     void resetProject(BoardProject project, QString path, bool legacy = false);
     void applyPanelArtwork(int shot, int panel, QVector<BoardLayer> layers);
+    void renewPanelReviewIdentity(BoardPanel& panel) const;
     void apply(BoardProject project, QString const& label, quint64 session = 0, QString const& missingRelinkSource = {});
 
     BoardProject m_project;

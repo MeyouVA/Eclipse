@@ -21,6 +21,7 @@ struct BoardPanel : Storyboard::Panel {
     QVector<BoardCameraKey> camera;
     // A manual editorial mark, not a statement that current artwork was checked.
     ReviewStatus reviewStatus = ReviewStatus::NotMarked;
+    QString reviewExchangeId = {}; // optional durable identity, shared only by deliberate copies of the review cut
 };
 
 struct BoardShot {

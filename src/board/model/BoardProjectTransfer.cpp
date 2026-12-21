@@ -64,6 +64,10 @@ QString BoardDocument::writeSceneRange(int first, int last, QString const& name,
     BoardProject extracted = m_project;
     extracted.name = name;
     extracted.shots = m_project.shots.mid(first, last - first + 1);
+    extracted.reviewExchangeId.clear();
+    for (auto& shot : extracted.shots)
+        for (auto& panel : shot.panels)
+            panel.reviewExchangeId.clear();
     extracted.shots.first().dissolve = 0;
     auto const spans = m_project.spans();
     extracted.sound = m_project.sound.within(frameOfScene(spans, first), frameOfScene(spans, last + 1));
@@ -160,6 +164,7 @@ bool BoardDocument::insertProject(BoardProject source, QString const& sourceFile
         names.insert(shot.name.toCaseFolded());
         for (auto& panel : shot.panels) {
             panel.reviewStatus = BoardPanel::ReviewStatus::NotMarked;
+            renewPanelReviewIdentity(panel);
             for (auto& caption : panel.captions)
                 caption.field = fields.value(caption.field.toCaseFolded(), caption.field);
         }

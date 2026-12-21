@@ -1,5 +1,6 @@
 #include "board/model/BoardDocument.h"
 #include "board/model/BoardPackCache.h"
+#include "board/model/BoardReviewExchange.h"
 
 #include <QFileInfo>
 #include <QLockFile>
@@ -103,6 +104,53 @@ private:
     unsigned& m_changes;
     int m_scene, m_panel;
     Status m_before, m_after;
+};
+
+struct ExchangeChange {
+    int scene, panel;
+    QString beforeId, afterId;
+    BoardPanel::ReviewStatus beforeMark, afterMark;
+};
+
+class ReviewExchangeEdit final : public QUndoCommand {
+public:
+    ReviewExchangeEdit(BoardProject& project, unsigned& changes, QString after, QVector<ExchangeChange> rows, QString const& label)
+        : QUndoCommand(label), m_project(project), m_changes(changes), m_before(project.reviewExchangeId),
+          m_after(std::move(after)), m_rows(std::move(rows)) {}
+
+    void redo() override { put(true); }
+    void undo() override { put(false); }
+
+private:
+    void put(bool forward)
+    {
+        // The same history stack restores any intervening structural edits before these addresses are reused.
+        // Check the complete batch first. Never restore a project snapshot or refresh Stage/Timeline for review metadata.
+        m_changes |= reviewStatusChanged;
+        auto const& current = std::as_const(m_project);
+        if (current.reviewExchangeId != (forward ? m_before : m_after))
+            return;
+        for (auto const& row : m_rows) {
+            if (row.scene < 0 || row.scene >= current.shots.size() || row.panel < 0
+                || row.panel >= current.shots[row.scene].panels.size())
+                return;
+            auto const& panel = current.shots[row.scene].panels[row.panel];
+            if (panel.reviewExchangeId != (forward ? row.beforeId : row.afterId)
+                || panel.reviewStatus != (forward ? row.beforeMark : row.afterMark))
+                return;
+        }
+        m_project.reviewExchangeId = forward ? m_after : m_before;
+        for (auto const& row : m_rows) {
+            auto& panel = m_project.shots[row.scene].panels[row.panel];
+            panel.reviewExchangeId = forward ? row.afterId : row.beforeId;
+            panel.reviewStatus = forward ? row.afterMark : row.beforeMark;
+        }
+    }
+
+    BoardProject& m_project;
+    unsigned& m_changes;
+    QString m_before, m_after;
+    QVector<ExchangeChange> m_rows;
 };
 }
 
@@ -274,6 +322,56 @@ bool BoardDocument::setPanelReviewStatus(int scene, int panel, BoardPanel::Revie
     return true;
 }
 
+void BoardDocument::renewPanelReviewIdentity(BoardPanel& panel) const
+{
+    panel.reviewExchangeId = BoardReviewExchange::validId(m_project.reviewExchangeId) ? BoardReviewExchange::newId() : QString();
+}
+
+bool BoardDocument::setUpReviewExchange(QString* error)
+{
+    if (error)
+        error->clear();
+    auto fail = [error](QString const& reason) { if (error) *error = reason; return false; };
+    if (m_path.isEmpty())
+        return fail(tr("Open a saved storyboard before setting up the review cut."));
+    if (BoardReviewExchange::hasIdentities(m_project))
+        return fail(tr("This board already has review identities. They were not replaced."));
+    if (QString const issue = BoardReviewExchange::setupProblem(m_project); !issue.isEmpty())
+        return fail(issue);
+    QVector<ExchangeChange> rows;
+    for (int s = 0; s < m_project.shots.size(); ++s) {
+        auto const& scene = m_project.shots[s];
+        for (int p = 0; p < scene.panels.size(); ++p) {
+            auto const& panel = scene.panels[p];
+            rows.append({s, p, panel.reviewExchangeId, BoardReviewExchange::newId(), panel.reviewStatus, panel.reviewStatus});
+        }
+    }
+    m_undo.push(new ReviewExchangeEdit(m_project, m_historyChanges, BoardReviewExchange::newId(), std::move(rows), tr("Set Up Review Cut")));
+    return true;
+}
+
+bool BoardDocument::applyReviewExchange(BoardReviewExchange::Packet const& packet, BoardReviewExchange::Preview const& reviewed, QString* error)
+{
+    if (error)
+        error->clear();
+    auto fail = [error](QString const& reason) { if (error) *error = reason; return false; };
+    if (m_path.isEmpty())
+        return fail(tr("The storyboard is no longer open."));
+    auto const current = BoardReviewExchange::inspect(m_project, packet);
+    if (!current.issue.isEmpty())
+        return fail(current.issue);
+    if (current != reviewed)
+        return fail(tr("The local review marks changed. Open the import again to see what would be applied."));
+    QVector<ExchangeChange> rows;
+    for (auto const& row : current.rows)
+        if (row.action == BoardReviewExchange::Row::Action::Apply)
+            rows.append({row.scene, row.panel, row.panelId, row.panelId, row.current, row.proposed});
+    if (rows.isEmpty())
+        return fail(tr("There are no eligible unmarked panels. Nothing was changed."));
+    m_undo.push(new ReviewExchangeEdit(m_project, m_historyChanges, m_project.reviewExchangeId, std::move(rows), tr("Import Review Marks")));
+    return true;
+}
+
 bool BoardDocument::setTitles(QString const& title, QString const& subtitle)
 {
     if (m_path.isEmpty() || title.size() > 4096 || subtitle.size() > 4096
@@ -311,7 +409,9 @@ bool BoardDocument::addShot(QString const& name, int frames, int after)
         return false;
     auto next = m_project;
     int const index = after < 0 ? int(next.shots.size()) : std::min(after, int(next.shots.size()) - 1) + 1;
-    next.shots.insert(index, {uniqueShotName(name.trimmed()), {}, {}, {BoardProject::blankPanel(frames)}});
+    auto panel = BoardProject::blankPanel(frames);
+    renewPanelReviewIdentity(panel);
+    next.shots.insert(index, {uniqueShotName(name.trimmed()), {}, {}, {std::move(panel)}});
     apply(std::move(next), tr("Add Scene"));
     return true;
 }
@@ -338,7 +438,9 @@ bool BoardDocument::addPanel(int shot, int frames, int after)
     auto next = m_project;
     auto& panels = next.shots[shot].panels;
     int const index = after < 0 ? int(panels.size()) : std::min(after, int(panels.size()) - 1) + 1;
-    panels.insert(index, BoardProject::blankPanel(frames));
+    auto item = BoardProject::blankPanel(frames);
+    renewPanelReviewIdentity(item);
+    panels.insert(index, std::move(item));
     apply(std::move(next), tr("Add Panel"));
     return true;
 }

@@ -95,6 +95,7 @@ bool BoardDocument::importPictures(int shot, int panel, QVector<QPair<QString, Q
             name = tr("%1 (%2)").arg(layer.name).arg(i);
         names.insert(name.toCaseFolded());
         BoardPanel item = BoardProject::blankPanel(framesPerScene);
+        renewPanelReviewIdentity(item);
         item.layers.prepend(std::move(layer));
         imported.append({name, sequence, act, {std::move(item)}});
     }

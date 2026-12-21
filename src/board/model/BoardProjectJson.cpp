@@ -1,5 +1,6 @@
 #include "board/model/BoardProjectJson.h"
 #include "board/model/BoardProject.h"
+#include "board/model/BoardReviewExchange.h"
 #include "model/scene/SceneReadParts.h"
 #include "model/scene/SceneWriteParts.h"
 #include "render/images/ImageFiles.h"
@@ -211,6 +212,9 @@ bool BoardProjectJson::encode(BoardProject const& project, QJsonObject& json, QS
 {
     if (!validSound(project.sound))
         return fail(error, "The sound track is invalid.");
+    bool const reviewIds = BoardReviewExchange::validId(project.reviewExchangeId);
+    if (reviewIds)
+        json["reviewExchangeId"] = project.reviewExchangeId;
     if (!project.sound.asset.isEmpty()) {
         auto const& sound = project.sound;
         QJsonObject stored{{"asset", sound.asset}, {"name", sound.name}, {"start", sound.start},
@@ -268,6 +272,8 @@ bool BoardProjectJson::encode(BoardProject const& project, QJsonObject& json, QS
                 if (!encodeLayer(layer, layers))
                     return false;
             panel["layers"] = layers;
+            if (reviewIds && BoardReviewExchange::validId(project.shots[s].panels[p].reviewExchangeId))
+                panel["reviewExchangeId"] = project.shots[s].panels[p].reviewExchangeId;
             if (QString const mark = reviewMark(project.shots[s].panels[p].reviewStatus); !mark.isEmpty())
                 panel["reviewStatus"] = mark;
             if (!writeCamera(project.shots[s].panels[p], panel))
@@ -289,6 +295,8 @@ bool BoardProjectJson::encode(BoardProject const& project, QJsonObject& json, QS
 
 bool BoardProjectJson::decode(QJsonObject const& json, BoardProject& project, QString* error)
 {
+    QString const reviewId = json["reviewExchangeId"].toString();
+    project.reviewExchangeId = BoardReviewExchange::validId(reviewId) ? reviewId : QString();
     if (json.contains("sound")) {
         auto const audio = json["sound"].toObject();
         project.sound = {audio["asset"].toString(), audio["name"].toString(),
@@ -339,6 +347,11 @@ bool BoardProjectJson::decode(QJsonObject const& json, BoardProject& project, QS
             static_cast<Storyboard::Panel&>(panel) = timed.panels[p];
             auto const panelObject = panels[p].toObject();
             panel.reviewStatus = readReviewMark(panelObject["reviewStatus"]);
+            if (!project.reviewExchangeId.isEmpty()) {
+                QString const identity = panelObject["reviewExchangeId"].toString();
+                if (BoardReviewExchange::validId(identity))
+                    panel.reviewExchangeId = identity;
+            }
             if (!readCamera(panelObject["camera"], panel))
                 return fail(error, "A panel contains an invalid camera key.");
             auto const layers = panelObject["layers"];

@@ -4,6 +4,7 @@
 #include "board/ui/BoardCameraCanvas.h"
 #include "board/ui/BoardCaptions.h"
 #include "board/ui/BoardPlayback.h"
+#include "board/ui/BoardReviewExchangeDialog.h"
 #include "board/ui/BoardStage.h"
 #include "board/ui/BoardTimeline.h"
 
@@ -13,6 +14,7 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
+#include <QHBoxLayout>
 #include <QItemSelectionModel>
 #include <QLabel>
 #include <QListView>
@@ -22,6 +24,7 @@
 #include <QScreen>
 #include <QSignalBlocker>
 #include <QStatusBar>
+#include <QToolButton>
 #include <QToolTip>
 #include <QVBoxLayout>
 
@@ -226,7 +229,12 @@ void BoardWindow::showPanelReview(QWidget* source)
     go->setToolTip(tr("Go to the first frame of the selected panel without setting its status."));
     for (auto* button : {apply, go, buttons->button(QDialogButtonBox::Close)})
         button->setAutoDefault(false);
-    layout->addWidget(buttons);
+    auto* const exchange = new QToolButton(&dialog);
+    auto* const footer = new QHBoxLayout;
+    footer->addWidget(exchange);
+    footer->addStretch();
+    footer->addWidget(buttons);
+    layout->addLayout(footer);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
 
     bool invalidated = false;
@@ -349,11 +357,24 @@ void BoardWindow::showPanelReview(QWidget* source)
         dialog.accept();
     });
 
+    QString exchangeCompleted;
+    BoardReviewExchangeDialog::attach(*exchange, dialog, m_document, unavailable, statusName, [&](QString const& text, bool closeReview) {
+        if (closeReview) {
+            exchangeCompleted = text;
+            dialog.reject();
+        } else {
+            message = text;
+            update();
+        }
+    });
     updateMark();
     update();
     dialog.resize(QSize(550, 430).boundedTo(source->screen()->availableGeometry().size() - QSize(24, 32)));
     filter->setFocus();
-    if (dialog.exec() == QDialog::Accepted && destination.first >= 0 && destination.second >= 0 && unavailable().isEmpty()
+    int const result = dialog.exec();
+    if (!exchangeCompleted.isEmpty())
+        statusBar()->showMessage(exchangeCompleted, 6000);
+    if (result == QDialog::Accepted && destination.first >= 0 && destination.second >= 0 && unavailable().isEmpty()
         && m_selected != destination && m_document.panel(destination.first, destination.second))
         selectPanel(destination.first, destination.second);
 }
