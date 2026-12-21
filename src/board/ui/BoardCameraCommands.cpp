@@ -11,6 +11,7 @@
 #include <QDoubleSpinBox>
 #include <QFormLayout>
 #include <QStatusBar>
+#include <QToolButton>
 
 void BoardWindow::updateCameraActions()
 {
@@ -26,6 +27,8 @@ void BoardWindow::updateCameraActions()
     for (auto id : {"BoardCameraTool", "BoardCameraPreview", "BoardCameraEdit", "BoardCameraAdd",
                     "BoardCameraStart", "BoardCameraEnd"})
         enable(id, current != nullptr);
+    if (m_cameraPoseButton)
+        m_cameraPoseButton->setEnabled(current != nullptr);
     enable("BoardCameraRemove", keyed);
     enable("BoardCameraPrevious", current && at > 0);
     enable("BoardCameraNext", current && at + int(keyed) < current->camera.size());

@@ -47,6 +47,7 @@ BoardWindow::BoardWindow(QWidget* parent) : QMainWindow(parent), m_actions(new A
     QString error;
     if (m_actions->load(QDir(resources).filePath(QStringLiteral("board")), &error)) {
         m_actions->populateMenuBar(QStringLiteral("menu.main"), menuBar());
+        buildCameraPoseButton();
         for (QString const& id : m_actions->toolbarIds()) {
             if (auto* toolbar = m_actions->createToolbar(id, this)) {
                 toolbar->setIconSize(QSize(20, 20));

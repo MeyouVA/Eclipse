@@ -25,6 +25,7 @@ class QPlainTextEdit;
 class QTabWidget;
 class QTimer;
 class QToolBar;
+class QToolButton;
 
 class ECLIPSE_BOARD_UI_API BoardWindow : public QMainWindow {
     Q_OBJECT
@@ -84,6 +85,7 @@ private slots:
     void exportBoardFrame();
     void exportBoard(QString const& operation);
     void editCamera(QString const& operation);
+    void showCameraPoseLibrary();
     void showCameraPreview(bool show);
     void showCameraGuide(bool show);
     void stageView(QString const& command);
@@ -170,6 +172,7 @@ private:
     void showPlaybackFrame(int frame);
     void updatePlaybackActions();
     void navigateBoard(QString const& operation);
+    void buildCameraPoseButton();
     void updateCameraActions();
     void importBoardSound(bool relink);
     ActionManager* m_actions;
@@ -214,6 +217,13 @@ private:
     CollapsedViews m_collapsedBottom;
     std::optional<WorkspacePreview> m_workspacePreview;
     bool m_cameraPreview = false;
+    struct CameraPosePreset {
+        QString name;
+        QSize format;
+        BoardCameraPose pose;
+    };
+    QVector<CameraPosePreset> m_cameraPosePresets;
+    QToolButton* m_cameraPoseButton = nullptr;
     bool m_customPanelNames = false;
     bool m_exporting = false;
     bool m_sizeDefaultOnMaximize = false;
