@@ -256,18 +256,16 @@ int Scene::insert(Scene const& piece, int frame)
                     inner.symbolId = symbolOf.value(inner.symbolId, 0);
         symbols += brought;
     }
-    bool const haveCamera = std::any_of(layers.begin(), layers.end(), [](Layer const& l) { return l.kind == Layer::Camera; });
     QHash<int, int> idOf;       // of the layers brought in: the id they had -> the id they get
     int firstIndex = -1;
     QVector<int> added;
-    for (Layer const& theirs : piece.layers) {
-        if (theirs.kind == Layer::Camera && haveCamera)
-            continue;           // a scene is seen through one camera
+    for (TemplateLayerInsertion const& insertion : templateLayerInsertions(piece)) {
+        Layer const& theirs = piece.layers[insertion.source];
         Layer layer = theirs;
         TemplateFunctions::relink(layer, columns);
         layer.id = m_nextLayerId++;
         idOf.insert(theirs.id, layer.id);
-        layer.name = uniqueLayerName(theirs.name);
+        layer.name = insertion.name;
         layer.nodePlaced = false;
         if (layer.showsSymbol())
             layer.symbolId = symbolOf.value(layer.symbolId, 0);

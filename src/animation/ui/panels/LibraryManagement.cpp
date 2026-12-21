@@ -56,6 +56,9 @@ void LibraryView::setupManagement()
     auto* pasteItem=add(items,tr("Paste"),"LibraryPaste",paste); folders->addAction(pasteItem);
     auto* optimize=add(items,tr("Optimize Template"),"LibraryOptimize",[this] { QString report; if(optimizeCurrent(true,&report)) QMessageBox::information(this,tr("Optimize Template"),report); else if(!report.isEmpty()) QMessageBox::warning(this,tr("Optimize Template"),report); });
     auto* preview=add(items,tr("Preview Template"),"LibraryPreviewTemplate",[this] { previewCurrent(); });
+    auto* review=add(items,tr("Review Template Insertion..."),"LibraryReviewTemplateInsertion",
+                     [this] { if(m_document && isTemplate(currentTemplate())) emit reviewTemplateInsertionRequested(); });
+    connect(items,&QMenu::aboutToShow,this,[this,review] { review->setVisible(m_document && isTemplate(currentTemplate())); });
     auto* edit=add(items,tr("Edit Template"),"LibraryEditTemplate",[this] { if(isTemplate(currentTemplate())) emit editTemplateRequested(currentTemplate()); });
     auto* scale=add(items,tr("Set Scale Factor..."),"LibrarySetScaleFactor",[this] { if(isTemplate(currentTemplate())) emit scaleFactorRequested(currentTemplate()); });
     auto* replace=add(items,tr("Replace Drawing"),"LibraryReplaceDrawing",[this] { if(isPictureFile(currentTemplate())) emit replaceDrawingRequested(currentTemplate()); });

@@ -7,6 +7,8 @@
 #include <QSet>
 
 #include <algorithm>
+
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 
@@ -56,14 +58,9 @@ void Scene::setFrameCount(int count)
                 ++it;
 }
 
-QString Scene::uniqueLayerName(QString const& base) const
+namespace {
+template<class Taken> QString unusedLayerName(QString const& base, Taken taken)
 {
-    auto taken = [this](QString const& name) {
-        for (Layer const& l : layers)
-            if (l.name == name)
-                return true;
-        return false;
-    };
     if (!taken(base))
         return base;
     for (int n = 2;; ++n) {
@@ -71,6 +68,36 @@ QString Scene::uniqueLayerName(QString const& base) const
         if (!taken(candidate))
             return candidate;
     }
+}
+}
+
+QString Scene::uniqueLayerName(QString const& base) const
+{
+    return unusedLayerName(base, [this](QString const& name) {
+        return std::any_of(layers.begin(), layers.end(), [&](Layer const& layer) { return layer.name == name; });
+    });
+}
+
+QVector<Scene::TemplateLayerInsertion> Scene::templateLayerInsertions(Scene const& piece) const
+{
+    QSet<QString> names;
+    names.reserve(layers.size() + piece.layers.size());
+    bool haveCamera = false;
+    for (Layer const& layer : layers) {
+        names.insert(layer.name);
+        haveCamera = haveCamera || layer.kind == Layer::Camera;
+    }
+    QVector<TemplateLayerInsertion> insertions;
+    insertions.reserve(piece.layers.size());
+    for (int i = 0; i < piece.layers.size(); ++i) {
+        Layer const& layer = piece.layers[i];
+        if (layer.kind == Layer::Camera && haveCamera)
+            continue; // keep the destination camera, as with the original layer insertion
+        QString const name = unusedLayerName(layer.name, [&](QString const& candidate) { return names.contains(candidate); });
+        names.insert(name);
+        insertions.append({i, name});
+    }
+    return insertions;
 }
 
 int Scene::layerIndex(int id) const

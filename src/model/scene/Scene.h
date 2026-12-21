@@ -385,6 +385,12 @@ public:
     // scene of its own: what a template file holds.  A layer that was moved by keyframes
     // outside those frames keeps the pose it had on `first`.
     Scene extract(QVector<int> const& layers, int first, int last) const;
+    struct TemplateLayerInsertion {
+        int source;    // the index in the layer template, not a destination layer index
+        QString name;  // its destination name, after avoiding full-name collisions
+    };
+    // The exact layer/name plan for an as-new insertion, without changing either scene.
+    QVector<TemplateLayerInsertion> templateLayerInsertions(Scene const& piece) const;
     int insert(Scene const& piece, int frame);
     int pasteOnto(Scene const& piece, int frame, bool drawings = true, bool keys = true);
     static Scene pasteReady(Scene piece, bool drawings, bool keys, int room);

@@ -385,6 +385,7 @@ void MainWindow::createViews()
     // Library: templates kept in folders, put into the scene by a double click or by dragging.
     m_library = new LibraryView(this);
     connect(m_library, &LibraryView::insertRequested, this, [this](QString const& path) { dropTemplate(path, frame()); });
+    connect(m_library, &LibraryView::reviewTemplateInsertionRequested, this, [this] { m_library->reviewTemplateInsertion(frame()); });
     connect(m_library, &LibraryView::createRequested, this, &MainWindow::onActionCreateTemplate);
     m_library->setDocument(m_document);
     m_library->setActions(m_actions);

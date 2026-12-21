@@ -99,6 +99,7 @@ public:
     bool optimizeCurrent(bool ask, QString* report);
     // Preview Template: the template chosen played in a window of its own.
     void previewCurrent();
+    void reviewTemplateInsertion(int frame);
     // The folder of files packed with a template (Walk.files beside Walk.ecltpl) taken along when it is renamed, moved,
     // copied or deleted, and the template pointed at its new place.  Such folders are not listed as library folders.
     static bool isPackFolder(QString const& folder);
@@ -115,6 +116,8 @@ protected:
 signals:
     // Insert pressed, or a template double-clicked.
     void insertRequested(QString const& path);
+    // Read-only review of the selected file template against the current scene/frame.
+    void reviewTemplateInsertionRequested();
     // "As Symbol" pressed: the template is to come in as a symbol, on one layer.
     void insertAsSymbolRequested(QString const& path);
     // "Paste Special..." pressed: the template is to come in the way a window asks.
