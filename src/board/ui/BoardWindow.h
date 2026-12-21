@@ -83,6 +83,7 @@ private slots:
     void loopPlayback(bool enabled);
     void editTiming(QString const& operation);
     void editSound(QString const& operation);
+    void showSoundtrackSlip();
     void importBoardImages(QString const& operation);
     void exportBoardFrame();
     void exportBoard(QString const& operation);

@@ -3,10 +3,12 @@
 #include "board/model/BoardContent.h"
 
 #include <QAbstractScrollArea>
+#include <QPointer>
 #include <optional>
 
 struct BoardProject;
 class QFontMetrics;
+class QToolButton;
 class QWheelEvent;
 
 class BoardTimeline : public QAbstractScrollArea {
@@ -15,6 +17,7 @@ public:
     explicit BoardTimeline(QWidget* parent = nullptr);
     void setProject(BoardProject const& project);
     void setOverviewRail(bool compact);
+    void addSoundtrackSlipControl();
     void setFrame(int frame, bool follow);
     void revealCurrentFrame();  // Scroll without seeking or changing the current frame.
     bool canRevealSoundtrackStart() const;
@@ -30,6 +33,7 @@ public:
 signals:
     void seek(int frame);
     void durationChanged(int shot, int panel, int frames);
+    void soundtrackSlipRequested();
 
 protected:
     bool event(QEvent* event) override;
@@ -61,6 +65,7 @@ private:
     QRect soundClipHitRect(int gutter) const;
     QString soundClipToolTip() const;
     void hideTrackToolTip();
+    void updateSoundtrackSlipControl(bool exposed = true);
     std::optional<int> cameraKeyAt(QPointF pos, int gutter) const;
     BoardSpan const* resizeEdgeAt(QPointF pos, int gutter) const;
     void updateResizeCursor(QPointF pos);
@@ -69,6 +74,8 @@ private:
     QVector<int> m_dissolves;
     QVector<int> m_cameraKeys;
     BoardSound m_sound;
+    QPointer<QToolButton> m_soundSlip;
+    bool m_soundLabelBesideSlip = false;
     int m_frame = 0;
     int m_length = 0;
     int m_startFrame = 0;

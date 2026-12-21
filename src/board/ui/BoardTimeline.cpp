@@ -11,6 +11,7 @@
 #include <QPainter>
 #include <QResizeEvent>
 #include <QScrollBar>
+#include <QToolButton>
 #include <QToolTip>
 #include <QWheelEvent>
 #include <cmath>
@@ -64,6 +65,60 @@ BoardTimeline::BoardTimeline(QWidget* parent) : QAbstractScrollArea(parent)
     });
 }
 
+void BoardTimeline::addSoundtrackSlipControl()
+{
+    auto* const dock = qobject_cast<QDockWidget*>(parentWidget());
+    if (m_soundSlip || !dock)
+        return;
+    // A viewport child inherits the scroll area's click-to-focus path and
+    // could submit an Inspector field before the Slip command sees it.
+    m_soundSlip = new QToolButton(dock);
+    m_soundSlip->setObjectName(QStringLiteral("BoardSoundSlipButton"));
+    m_soundSlip->setAccessibleName(tr("Slip Soundtrack"));
+    m_soundSlip->setToolTip(tr("Slip Soundtrack: align source audio without moving the clip or picture."));
+    m_soundSlip->setAccessibleDescription(m_soundSlip->toolTip());
+    m_soundSlip->setAutoRaise(true);
+    m_soundSlip->setStyleSheet(QStringLiteral("QToolButton { padding: 0px 3px; border: 1px solid transparent; }"
+                                            "QToolButton:hover { background-color: palette(button); }"
+                                            "QToolButton:focus { border-color: palette(highlight); }"));
+    m_soundSlip->installEventFilter(this);
+    setTabOrder(horizontalScrollBar(), m_soundSlip);
+    connect(dock, &QDockWidget::visibilityChanged, this, &BoardTimeline::updateSoundtrackSlipControl);
+    connect(m_soundSlip, &QToolButton::clicked, this, &BoardTimeline::soundtrackSlipRequested);
+    updateSoundtrackSlipControl();
+}
+
+void BoardTimeline::updateSoundtrackSlipControl(bool exposed)
+{
+    if (!m_soundSlip)
+        return;
+    int const gutter = std::min(rulerGutter(), viewport()->width());
+    bool const show = !m_sound.asset.isEmpty() && gutter >= 36;
+    auto const metrics = m_soundSlip->fontMetrics();
+    int const labelEnd = rulerInset + viewport()->fontMetrics().horizontalAdvance(tr("Sound")) + 3;
+    QString const compact = tr("Slip");
+    QString const full = tr("Slip Sound");
+    int const compactWidth = std::max(26, metrics.horizontalAdvance(compact) + 9);
+    m_soundLabelBesideSlip = labelEnd + compactWidth + 3 <= gutter;
+    int const left = m_soundLabelBesideSlip ? labelEnd : rulerInset - 2;
+    int const room = std::max(0, gutter - left - 3);
+    QString const text = !m_soundLabelBesideSlip && metrics.horizontalAdvance(full) + 9 <= room ? full : compact;
+    m_soundSlip->setText(text);
+    QRect const target(left, rulerHeight + panelHeight + 3, std::min(room, metrics.horizontalAdvance(text) + 9), audioHeight - 6);
+    QPoint const anchor = viewport()->mapTo(m_soundSlip->parentWidget(), target.topLeft());
+    m_soundSlip->setGeometry(QRect(anchor, target.size()));
+    // Keep a parked native tab out of the focus chain. The button only
+    // covers its own painted-gutter space, never a frame or clip hit.
+    bool const showing = show && exposed && viewport()->isVisible()
+        && viewport()->rect().contains(target) && !viewport()->visibleRegion().isEmpty();
+    m_soundSlip->setFocusPolicy(showing ? Qt::TabFocus : Qt::NoFocus);
+    if (!showing && m_soundSlip->hasFocus())
+        m_soundSlip->clearFocus();
+    m_soundSlip->setVisible(showing);
+    if (showing)
+        m_soundSlip->raise();
+}
+
 void BoardTimeline::setOverviewRail(bool compact)
 {
     QString const sheet = compact ? QStringLiteral("QAbstractScrollArea#BoardTimeline { border: none; }") : QString();
@@ -102,6 +157,7 @@ void BoardTimeline::setProject(BoardProject const& project)
         m_dissolves.push_back(shot.dissolve);
     m_length = m_spans.isEmpty() ? 0 : m_spans.last().start + m_spans.last().length;
     m_frame = std::clamp(m_frame, 0, std::max(0, m_length - 1));
+    updateSoundtrackSlipControl();
     updateFrameDescription();
     updateScrollBar();
     updateResizeCursor(m_resizeHover);
@@ -270,6 +326,7 @@ void BoardTimeline::resizeEvent(QResizeEvent* event)
         && priorX >= gutter && priorX < oldWidth && viewport()->isVisible() && !viewport()->visibleRegion().isEmpty();
 
     QAbstractScrollArea::resizeEvent(event);
+    updateSoundtrackSlipControl();
     updateScrollBar();
     if (keepVisible && xAt(m_frame, gutter) >= newWidth)
         revealCurrentFrame();
@@ -390,6 +447,14 @@ bool BoardTimeline::eventFilter(QObject* watched, QEvent* event)
 {
     auto* const rail = horizontalScrollBar();
     auto const type = event->type();
+    if (watched == m_soundSlip && m_soundSlip->hasFocus() && m_soundSlip->isEnabled() && !m_soundSlip->visibleRegion().isEmpty()
+        && type == QEvent::ShortcutOverride) {
+        auto* const key = static_cast<QKeyEvent const*>(event);
+        if (key->key() == Qt::Key_Space && key->modifiers() == Qt::NoModifier) {
+            event->accept(); // The exact focused button, not a remapped Playback action, owns Space.
+            return true;
+        }
+    }
     if (watched == rail && rail->hasFocus() && rail->isEnabled() && !rail->visibleRegion().isEmpty()
         && (type == QEvent::ShortcutOverride || type == QEvent::KeyPress)) {
         auto* const key = static_cast<QKeyEvent*>(event);
@@ -422,6 +487,9 @@ bool BoardTimeline::viewportEvent(QEvent* event)
     if (type == QEvent::UngrabMouse || type == QEvent::Hide || type == QEvent::Move
         || type == QEvent::StyleChange || type == QEvent::FontChange)
         hideResizePreview();
+    if (event->type() == QEvent::Show || event->type() == QEvent::Hide || event->type() == QEvent::Move
+        || event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange)
+        updateSoundtrackSlipControl(event->type() != QEvent::Hide);
     if (event->type() == QEvent::Wheel && panPixelWheel(static_cast<QWheelEvent*>(event)))
         return true;
     if (event->type() == QEvent::ToolTip) {
@@ -479,7 +547,8 @@ void BoardTimeline::paintEvent(QPaintEvent*)
     if (m_length > 0)
         painter.drawText(rulerInset, 16, frameLabel(m_frame));
     painter.drawText(6, rulerHeight + 25, tr("Panels"));
-    painter.drawText(6, rulerHeight + panelHeight + 19, tr("Sound"));
+    if (!m_soundSlip || m_soundSlip->isHidden() || m_soundLabelBesideSlip)
+        painter.drawText(6, rulerHeight + panelHeight + 19, tr("Sound"));
     int const gutter = rulerGutter();
     painter.setClipRect(QRect(gutter, 0, std::max(0, area.width() - gutter), area.height()));
     int const first = horizontalScrollBar()->value();

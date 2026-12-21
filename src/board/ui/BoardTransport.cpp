@@ -45,6 +45,8 @@ void BoardWindow::buildTimeline()
     tabifyDockWidget(m_thumbnailDock, m_timelineDock);
     m_thumbnailDock->raise();
     m_playback = new BoardPlayback(&m_document, this);
+    m_timeline->addSoundtrackSlipControl();
+    connect(m_timeline, &BoardTimeline::soundtrackSlipRequested, this, &BoardWindow::showSoundtrackSlip);
     connect(m_timeline, &BoardTimeline::seek, m_playback, [this](int frame) { m_playback->seek(frame); });
     connect(m_timeline, &BoardTimeline::durationChanged, this, [this](int shot, int panel, int frames) {
         // A duration edit reloads Stage artwork and would detach a live text draft.

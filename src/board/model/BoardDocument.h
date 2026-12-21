@@ -86,6 +86,7 @@ public:
     bool setCameraKey(int shot, int panel, int frame, BoardCameraPose const& pose);
     bool removeCameraKey(int shot, int panel, int frame);
     bool setSound(BoardSound const& sound);
+    bool slipSound(BoardSound const& reviewed, QByteArray const& signature, int sourceOffset);
     bool relinkSound(QString const& asset);
     bool addLayer(int shot, int panel, QString const& name, BoardLayer::Kind kind, int before = -1);
     bool removeLayer(int shot, int panel, int layer);
