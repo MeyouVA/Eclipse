@@ -443,6 +443,7 @@ public slots:
     void onActionCameraViewMode(QString const& mode);
     void onActionRenderCurrentFrame();
     void onActionCompareCameraFrames();
+    void onActionCompareStoryboardRevisions();
     void addCameraRegistrationGuideMenu(QMenu& options);
     QString cameraRegistrationGuideBlock() const;
     void onActionViewAutoRender(bool on);
@@ -1354,7 +1355,7 @@ private:     // while a template is being edited: the scene put aside
     int m_preroll = 0;              // play starts so many frames before the current one
     bool m_preferencesApplied = false;  // (what only sets how things start is set the first time only)
     QTimer m_autoSave;
-    bool m_preparingStoryboardReference = false;
+    bool m_storyboardRangeBusy = false; // Do not autosave the open scene during a Storyboard range command's dialogs.
     int m_playSpeed = 100;
     int m_loopPause = 0;        // ms the last frame is held before a loop plays again (Preferences)
     int m_playStop = -1;   // -1: the end of the scene, however long it gets

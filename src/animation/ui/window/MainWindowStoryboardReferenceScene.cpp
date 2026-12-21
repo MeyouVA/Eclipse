@@ -26,7 +26,7 @@
 void MainWindow::onActionPrepareStoryboardReferenceScene()
 {
     namespace Ref = storyboard_reference;
-    if (m_preparingStoryboardReference || QApplication::activeModalWidget())
+    if (m_storyboardRangeBusy || QApplication::activeModalWidget())
         return;
     auto const title = tr("Prepare Storyboard Reference Scene");
     auto const warning = [&](QString const& text) {
@@ -39,7 +39,7 @@ void MainWindow::onActionPrepareStoryboardReferenceScene()
     warning(tr("Preparing a Storyboard reference scene currently requires a local Windows NTFS folder."));
     return;
 #endif
-    QScopedValueRollback<bool> preparing(m_preparingStoryboardReference, true);
+    QScopedValueRollback<bool> preparing(m_storyboardRangeBusy, true);
     auto unavailable = [&]() -> QString {
         if (m_playTimer.isActive())
             return tr("Pause playback before preparing a Storyboard reference scene.");

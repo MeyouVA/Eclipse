@@ -1,10 +1,12 @@
 // Eclipse - prepare an independent Animation scene from one closed Storyboard picture range.
 #pragma once
 
+#include <QImage>
 #include <QSize>
 #include <QString>
 #include <QVector>
 
+#include <array>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -17,6 +19,7 @@ struct Frame {
     int panel = 0;
     int panelFrame = 0;
     bool dissolve = false;
+    bool operator==(Frame const&) const = default;
 };
 
 struct Audio {
@@ -49,6 +52,21 @@ public:
     QString selectParent(QString const& parent, QString const& activeScene);
     Result publish(Progress const& progress, QString& issue);
     QString output() const;
+
+private:
+    struct Data;
+    std::unique_ptr<Data> m_data;
+};
+
+// Read-only comparison with checked native handles to both closed inputs. No WAV file is opened.
+class Comparison {
+public:
+    Comparison();
+    ~Comparison();
+    Result scan(std::array<QString, 2> const& manifests, Progress const& progress, QString& issue);
+    Contents const& contents() const;
+    QVector<qint64> const& changedPixels() const;
+    std::array<QImage, 2> pictures(int row, QString& issue) const;
 
 private:
     struct Data;

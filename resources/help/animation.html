@@ -27,6 +27,7 @@ The see-through guide lines up with the output frame, not with world objects. Ca
 animated camera movement changes the live picture, not the frozen guide. Use the same menu to show, hide, change opacity or clear it.
 The guide is a session-only overlay: it is omitted from playback, Snapshots, Render View and exports. Changing the output size hides it until the size matches or you capture again.
 A different scene clears it. Capture only works while paused in live Normal View, with no open text or drawing gesture, and uses the same bounded local 8-bit capture as Camera comparison.</p>
+<p><b>File &gt; Import &gt; Compare Storyboard Revisions</b> compares two exported picture ranges without changing the open scene. Drop or paste the two picture-range.json paths. Frame numbers, picture format and panel timing must match; the wipe and changed ranges compare picture pixels, not soundtrack files or shot identity.</p>
 <p>To compare two frozen renders, choose <b>Compare Camera Frames</b> in Camera Options or <b>View &gt; Snapshots</b>.
 Pause playback, capture A, then close the comparison to keep working. Reopen it to capture B on another frame or after editing the
 same frame. The Wipe shows A from the left and B from the right. <b>Changed pixels</b> marks exact 8-bit colour or opacity changes in gold.

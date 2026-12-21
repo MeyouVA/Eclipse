@@ -400,7 +400,7 @@ int MainWindow::frame() const
 void MainWindow::autoSaveNow()
 {
     // The independent Storyboard reference workflow does not save the open scene, even while its dialogs run a modal loop.
-    if (m_preparingStoryboardReference || m_path.isEmpty() || !m_document->unsaved() || m_playTimer.isActive())
+    if (m_storyboardRangeBusy || m_path.isEmpty() || !m_document->unsaved() || m_playTimer.isActive())
         return;
     // Not in the middle of a stroke: once nothing has been done for a moment (Preferences); until then, tried again.
     if (m_lastInput.isValid() && m_lastInput.elapsed() < m_autoSaveQuiet * 1000) {

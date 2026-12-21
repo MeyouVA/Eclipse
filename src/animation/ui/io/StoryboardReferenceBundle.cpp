@@ -280,14 +280,10 @@ QImage checkedPicture(QByteArrayView bytes, QSize size)
     picture.setColorSpace(QColorSpace::SRgb);
     return picture;
 }
-#endif
-} // namespace
-struct Plan::Data {
-    Contents contents;
-    QString leaf;
-    QString published;
 
-#ifdef Q_OS_WIN
+enum class SoundFiles { Include, Ignore };
+
+struct ClosedInputs {
     struct File {
         QString name;
         Local::Stamp stamp;
@@ -296,9 +292,12 @@ struct Plan::Data {
     Local::Path root;
     Local::Identity sourceId;
     std::vector<File> inputs;
-    std::optional<Local::Path> destination;
-    Local::Identity destinationId;
-    std::optional<Local::Identity> activeId;
+
+    struct Opened {
+        Local::Directory directory;
+        std::vector<Local::Handle> pins;
+        Index index;
+    };
 
     static bool defaultStream(Local::Handle const& file)
     {
@@ -342,14 +341,17 @@ struct Plan::Data {
         return !data.isEmpty() && fingerprint(data) == inputs[i].digest ? data : QByteArray();
     }
 
-    Result verify(QString const& path, Progress const& step, QString& issue)
+    std::optional<Opened> open(QString const& path, SoundFiles sound, QString& issue)
     {
-        auto const fail = [&](char const* message) { issue = tr(message); return Result::Failed; };
+        auto const fail = [&](char const* message) -> std::optional<Opened> {
+            issue = tr(message);
+            return std::nullopt;
+        };
         auto selected = Local::absolute(path);
         if (!selected || selected->parts.size() < 2 || selected->parts.takeLast() != QLatin1String(manifestName))
             return fail("Choose the picture-range.json file from an ordinary local Storyboard picture range folder.");
         root = *selected;
-        auto const dir = Local::directory(root);
+        auto dir = Local::directory(root);
         if (!dir)
             return fail("The picture range must be in a local Windows NTFS folder without links or redirected locations.");
         sourceId = dir->identity();
@@ -361,7 +363,7 @@ struct Plan::Data {
             return fail("The picture range index could not be read unchanged.");
         auto parsed = parse(bytes, issue);
         if (!parsed)
-            return Result::Failed;
+            return std::nullopt;
 
         // Pin and measure ALL data before passing any input bytes to the PNG reader.
         inputs.front().digest = fingerprint(bytes);
@@ -369,16 +371,56 @@ struct Plan::Data {
         for (QString const& name : parsed->pictures) {
             if (!pin(*dir, name, std::min(remaining, maxOnePng), pins)) {
                 issue = tr("Could not safely read %1. Pictures must be ordinary local files within the 64 MiB PNG total.").arg(name);
-                return Result::Failed;
+                return std::nullopt;
             }
             remaining -= inputs.back().stamp.size;
         }
-        int const total = int(parsed->pictures.size()) + (parsed->contents.audio ? 1 : 0);
-        if (auto const& audio = parsed->contents.audio) {
-            quint64 const size = 44 + quint64(audio->samples) * quint64(audio->channels) * 2;
+        if (sound == SoundFiles::Include && parsed->contents.audio) {
+            auto const& audio = *parsed->contents.audio;
+            quint64 const size = 44 + quint64(audio.samples) * quint64(audio.channels) * 2;
             if (!pin(*dir, QLatin1String(waveName), size, pins) || inputs.back().stamp.size != size)
                 return fail("The listed soundtrack WAV is missing, changed, or not an ordinary local file with the listed size.");
         }
+        return Opened{std::move(*dir), std::move(pins), std::move(*parsed)};
+    }
+
+    bool current(Opened const& opened) const
+    {
+        auto const rootInfo = Local::inspect(opened.directory.leaf(), true);
+        if (!rootInfo || rootInfo->id != sourceId || opened.pins.size() != inputs.size())
+            return false;
+        for (size_t i = 0; i < inputs.size(); ++i)
+            if (Local::inspect(opened.pins[i], false) != inputs[i].stamp || !defaultStream(opened.pins[i]))
+                return false;
+        return !reviewed(opened.pins.front(), 0).isEmpty();
+    }
+};
+#endif
+} // namespace
+
+struct Plan::Data
+#ifdef Q_OS_WIN
+    : ClosedInputs
+#endif
+{
+    Contents contents;
+    QString leaf;
+    QString published;
+
+#ifdef Q_OS_WIN
+    std::optional<Local::Path> destination;
+    Local::Identity destinationId;
+    std::optional<Local::Identity> activeId;
+
+    Result verify(QString const& path, Progress const& step, QString& issue)
+    {
+        auto const fail = [&](char const* message) { issue = tr(message); return Result::Failed; };
+        auto source = open(path, SoundFiles::Include, issue);
+        if (!source)
+            return Result::Failed;
+        auto* const parsed = &source->index;
+        auto const& pins = source->pins;
+        int const total = int(parsed->pictures.size()) + (parsed->contents.audio ? 1 : 0);
         auto const work = tr("Checking the picture range files...");
         if (!step(0, total + 1, work))
             return Result::Cancelled;
@@ -630,6 +672,140 @@ Result Plan::publish(Progress const& progress, QString& issue)
     issue = tr("Preparing a Storyboard reference scene currently requires a local Windows NTFS folder.");
     return Result::Failed;
 #endif
+}
+
+
+struct Comparison::Data {
+    Contents contents;
+    QVector<qint64> changes;
+
+#ifdef Q_OS_WIN
+    struct Side {
+        ClosedInputs source;
+        std::optional<ClosedInputs::Opened> opened;
+    };
+    std::array<Side, 2> sides;
+
+    bool stillCurrent() const
+    {
+        return std::all_of(sides.cbegin(), sides.cend(), [](Side const& side) {
+            return side.opened && side.source.current(*side.opened);
+        });
+    }
+
+    std::array<QImage, 2> readPair(int row, bool reviewed, QString& issue)
+    {
+        std::array<QImage, 2> pair;
+        size_t const at = size_t(row) + 1;
+        for (size_t i = 0; i < sides.size(); ++i) {
+            auto& side = sides[i];
+            auto const& pin = side.opened->pins[at];
+            auto const png = reviewed ? side.source.reviewed(pin, at) : side.source.read(pin, at);
+            auto image = checkedPicture(png, contents.size).convertToFormat(QImage::Format_ARGB32_Premultiplied);
+            if (image.isNull()) {
+                issue = tr("%1: %2 changed or is not an intact native-size 8-bit sRGB picture.")
+                    .arg(i == 0 ? tr("A") : tr("B"), side.source.inputs[at].name);
+                return {};
+            }
+            if (!reviewed)
+                side.source.inputs[at].digest = ClosedInputs::fingerprint(png);
+            pair[i] = std::move(image);
+        }
+        return pair;
+    }
+
+    static qint64 difference(std::array<QImage, 2> const& pair)
+    {
+        qint64 changed = 0;
+        for (int y = 0; y < pair[0].height(); ++y) {
+            auto const* a = reinterpret_cast<QRgb const*>(pair[0].constScanLine(y));
+            auto const* b = reinterpret_cast<QRgb const*>(pair[1].constScanLine(y));
+            for (int x = 0; x < pair[0].width(); ++x)
+                changed += a[x] != b[x];
+        }
+        return changed;
+    }
+
+    Result scan(std::array<QString, 2> const& manifests, Progress const& step, QString& issue)
+    {
+        auto const work = tr("Checking the two picture range indexes...");
+        if (!step(0, 1, work))
+            return Result::Cancelled;
+        for (size_t i = 0; i < sides.size(); ++i) {
+            auto& side = sides[i];
+            side.opened = side.source.open(manifests[i], SoundFiles::Ignore, issue);
+            if (!side.opened) {
+                issue = tr("%1: %2").arg(i == 0 ? tr("A") : tr("B"), issue);
+                return Result::Failed;
+            }
+        }
+
+        auto const& a = sides[0].opened->index.contents;
+        auto const& b = sides[1].opened->index.contents;
+        auto const fail = [&](char const* text) { issue = tr(text); return Result::Failed; };
+        if (a.frames.size() != b.frames.size() || a.frames.first().label != b.frames.first().label
+            || a.frames.last().label != b.frames.last().label)
+            return fail("A and B must cover the same displayed frames, not just the same number of pictures.");
+        if (a.size != b.size || a.fps != b.fps)
+            return fail("A and B must have the same pixel dimensions and frame rate. No scaling or retiming is done.");
+        if (a.frames != b.frames)
+            return fail("The scene or panel positions, panel-relative frames, or dissolve boundaries differ. Export the same timing in both revisions.");
+
+        contents = a;
+        contents.audio.reset();
+        int const count = int(contents.frames.size());
+        for (int i = 0; i < count; ++i) {
+            if (!step(i, count + 1, tr("Comparing displayed frame %1...").arg(contents.frames[i].label)))
+                return Result::Cancelled;
+            auto const pair = readPair(i, false, issue);
+            if (pair[0].isNull())
+                return Result::Failed;
+            changes.append(difference(pair));
+        }
+        if (!step(count + 1, count + 1, tr("Checking the compared sources...")))
+            return Result::Cancelled;
+        if (!stillCurrent())
+            return fail("A picture range changed during comparison. Choose the two indexes again.");
+        return Result::Complete;
+    }
+#endif
+};
+
+Comparison::Comparison() : m_data(std::make_unique<Data>()) {}
+Comparison::~Comparison() = default;
+
+Result Comparison::scan(std::array<QString, 2> const& manifests, Progress const& progress, QString& issue)
+{
+    m_data = std::make_unique<Data>();
+    issue.clear();
+#ifdef Q_OS_WIN
+    auto result = std::make_unique<Data>();
+    auto const status = result->scan(manifests, progress, issue);
+    if (status == Result::Complete)
+        m_data = std::move(result);
+    return status;
+#else
+    Q_UNUSED(manifests);
+    Q_UNUSED(progress);
+    issue = tr("Comparing Storyboard revisions currently requires ordinary local Windows NTFS files.");
+    return Result::Failed;
+#endif
+}
+
+Contents const& Comparison::contents() const { return m_data->contents; }
+QVector<qint64> const& Comparison::changedPixels() const { return m_data->changes; }
+
+std::array<QImage, 2> Comparison::pictures(int row, QString& issue) const
+{
+    issue.clear();
+#ifdef Q_OS_WIN
+    if (row >= 0 && row < m_data->changes.size() && m_data->stillCurrent())
+        return m_data->readPair(row, true, issue);
+#else
+    Q_UNUSED(row);
+#endif
+    issue = tr("A compared picture range changed or is no longer available. Choose the indexes again.");
+    return {};
 }
 
 } // namespace storyboard_reference
