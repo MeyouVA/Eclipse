@@ -611,6 +611,7 @@
      <item id="SetExposure3"/>
      <item id="SetExposureAsk" text="Set E&amp;xposure..." shortcut="shortcut.setExposure" responder="window" slot="onActionSetExposureAsk()"/>
     </menu>
+    <item id="RedistributeExposureHolds" text="Redistribute Exposure Holds..." responder="window" slot="onActionRedistributeExposureHolds()" tooltip="Change each hold in a selected span without shifting the drawing order or total frames."/>
     <menu id="CellHoldExposure" text="&amp;Hold Exposure">
      <item id="Hold1" text="Hold &amp;1 Cell" shortcut="shortcut.hold1" responder="window" slot="onActionHoldCells(QString)" itemParameter="1"/>
      <item id="Hold2" text="Hold &amp;2 Cells" shortcut="shortcut.hold2" responder="window" slot="onActionHoldCells(QString)" itemParameter="2"/>
@@ -1430,6 +1431,7 @@
    <item id="FillSelection"/>
    <item id="SequenceFill"/>
    <item id="HoldExposure"/>
+   <item id="RedistributeExposureHolds"/>
    <item id="InsertBlankCell" icon="timeline/insertblankcell" text="Insert Blank Cell" responder="window" slot="onActionInsertBlankCell()"/>
    <separator/>
    <item id="ClearExposure"/>
