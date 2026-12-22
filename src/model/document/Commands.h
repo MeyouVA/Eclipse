@@ -289,6 +289,18 @@ public:
     PegPositionCycle inspectPegPositionCycle(int layerId, int first, int last, int repeats) const;
     bool repeatPegPositionCycle(PegPositionCycle const& expected);
 
+    static constexpr int maxExposurePatternFrames = 120;
+    struct ExposurePattern {
+        int layerId = 0, first = -1;
+        QVector<quint64> cells;     // Drawing edit identities, or zero for a blank cell.
+        QString issue;
+        bool operator==(ExposurePattern const&) const = default;
+    };
+    ExposurePattern captureExposurePattern(int layerId, int first, int last) const;
+    QString exposurePatternStampIssue(ExposurePattern const& pattern, int layerId, int first, int last) const;
+    bool stampExposurePattern(ExposurePattern const& pattern, int layerId, int first, int last);
+    bool isExposurePatternHistoryStep(bool redo) const;
+
     struct RigPoseChannels {
         int id = 0;
         double x = 0.0, y = 0.0, rotation = 0.0;
@@ -708,6 +720,10 @@ private:
     friend class AddStrokeCommand;
     friend class StoryboardReferencePicturesCommand;
     friend class RepeatPegCycleCommand;
+    friend class ExposurePatternCommand;
+
+    QString planExposurePatternStamp(ExposurePattern const& pattern, int layerId, int first, int last,
+                                    QVector<int>* replacement) const;
     friend class SymbolLevelCommand;
 
     // Runs `edit` on a copy of the scene and pushes the result as one undo step.

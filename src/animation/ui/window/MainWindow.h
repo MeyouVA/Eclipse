@@ -1053,6 +1053,8 @@ private:
     void createCameraView();
     void createTimelineView();
     std::function<void(QMenu&)> createPlaybackRangesMenu(QDockWidget& dock);
+    void addExposurePatterns(ViewTitleBar& bar);
+    QString exposurePatternsBlocker() const;
     void addStoryboardReferenceUpdate(ViewTitleBar& bar);
     void addRepeatPegCycle(ViewTitleBar& bar);
     void addDrawingTakes(ViewTitleBar& bar);
@@ -1369,6 +1371,7 @@ private:     // while a template is being edited: the scene put aside
     bool m_storyboardRangeBusy = false; // Do not autosave the open scene during a Storyboard range command's dialogs.
     bool m_reviewingTransformCycle = false; // Keep the review separate from the ordinary periodic save.
     bool m_reviewingDrawingTakes = false;
+    bool m_reviewingExposurePatterns = false;
     int m_playSpeed = 100;
     int m_loopPause = 0;        // ms the last frame is held before a loop plays again (Preferences)
     int m_playStop = -1;   // -1: the end of the scene, however long it gets

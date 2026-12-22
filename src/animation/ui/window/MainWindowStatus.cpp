@@ -219,6 +219,12 @@ QByteArray drawingPrint(Drawing const& d)
 void MainWindow::stepUndo(bool redo)
 {
     QUndoStack* const stack = m_document->undoStack();
+    if (m_document->isExposurePatternHistoryStep(redo)) {
+        if (QString const issue = exposurePatternsBlocker(); !issue.isEmpty()) {
+            statusBar()->showMessage(issue, 6500);
+            return;
+        }
+    }
     if (!m_restoreDrawingOnUndo) {
         redo ? stack->redo() : stack->undo();
         return;
