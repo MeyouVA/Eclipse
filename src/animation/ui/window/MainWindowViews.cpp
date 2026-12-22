@@ -500,7 +500,7 @@ void MainWindow::createViews()
         if (id == QLatin1String("TimelineDock")) {
             addStoryboardReferenceUpdate(*bar);
             addRepeatPegCycle(*bar);
-            addExposurePatterns(*bar);
+            addExposurePatterns(*bar, true);
         }
         if (id == QLatin1String("DrawingSubstitutionDock"))
             addDrawingTakes(*bar);

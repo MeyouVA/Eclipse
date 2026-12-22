@@ -225,7 +225,7 @@ void MainWindow::stepUndo(bool redo)
             return;
         }
     }
-    if (!m_restoreDrawingOnUndo) {
+    if (!m_restoreDrawingOnUndo || m_document->isSynchronizedExposureHistoryStep(redo)) {
         redo ? stack->redo() : stack->undo();
         return;
     }

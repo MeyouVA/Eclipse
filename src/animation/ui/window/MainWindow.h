@@ -1055,7 +1055,7 @@ private:
     void addCameraContactSheet(QWidget& context, QHBoxLayout& row);
     void createTimelineView();
     std::function<void(QMenu&)> createPlaybackRangesMenu(QDockWidget& dock);
-    void addExposurePatterns(ViewTitleBar& bar);
+    void addExposurePatterns(ViewTitleBar& bar, bool synchronized = false);
     QString exposurePatternsBlocker() const;
     void addStoryboardReferenceUpdate(ViewTitleBar& bar);
     void addRepeatPegCycle(ViewTitleBar& bar);

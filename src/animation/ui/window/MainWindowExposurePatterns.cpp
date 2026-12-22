@@ -28,17 +28,20 @@
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <memory>
+#include <utility>
 
 namespace {
 
 struct Pick {
-    int layer = -1, id = 0, first = -1, last = -1, frame = -1;
+    QVector<int> layers, ids;
+    int first = -1, last = -1, frame = -1;
     bool operator==(Pick const&) const = default;
 };
 
 struct PatternShelf {
-    Document::ExposurePattern pattern;
+    Document::SynchronizedExposurePattern pattern;
     QString path;
     quint64 revision = 0;
 };
@@ -76,7 +79,7 @@ private:
 };
 
 struct ReviewState {
-    Document::ExposurePattern selected;
+    Document::SynchronizedExposurePattern selected;
     bool stale = false, applyRequested = false, restoreFocus = false;
 };
 
@@ -91,6 +94,17 @@ QLabel* words(QWidget& dialog, QString const& text)
 void literal(ElidedLabel& label, QString const& text)
 {
     label.setFullText(text, QStringLiteral("<span>%1</span>").arg(text.toHtmlEscaped()));
+}
+
+Document::SynchronizedExposurePattern readPattern(Document const& document, QVector<int> const& ids,
+                                                  int first, int last, bool synchronized)
+{
+    if (synchronized)
+        return document.captureSynchronizedExposurePattern(ids, first, last);
+    auto row = document.captureExposurePattern(ids.front(), first, last);
+    if (!row.issue.isEmpty())
+        return {{}, {}, row.issue};
+    return {{std::move(row)}, {}, {}};
 }
 
 } // namespace
@@ -110,18 +124,24 @@ QString MainWindow::exposurePatternsBlocker() const
     return {};
 }
 
-void MainWindow::addExposurePatterns(ViewTitleBar& bar)
+void MainWindow::addExposurePatterns(ViewTitleBar& bar, bool withSync)
 {
     auto* const host = qobject_cast<QDockWidget*>(bar.parentWidget());
     if (!host)
         return;
     auto* const button = new PatternsButton(&bar);
-    button->setObjectName(QStringLiteral("ExposurePatterns"));
+    auto const present = [this, button](bool synchronized) {
+        auto const title = synchronized ? tr("Synchronized Exposure Patterns") : tr("Exposure Patterns");
+        button->setObjectName(synchronized ? QStringLiteral("SynchronizedExposurePatterns") : QStringLiteral("ExposurePatterns"));
+        button->setText(synchronized ? tr("Sync") : tr("Patterns"));
+        button->setToolTip(title);
+        button->setAccessibleName(title);
+        button->setAccessibleDescription(synchronized
+            ? tr("Capture a block on two to six drawing layers. Review and stamp it into empty cells on the same exact layers.")
+            : tr("Capture held and blank Timeline cells, then stamp them into a separate empty span on the same drawing layer."));
+    };
+    present(false);
     button->setProperty("viewUtility", true);
-    button->setText(tr("Patterns"));
-    button->setToolTip(tr("Exposure Patterns"));
-    button->setAccessibleName(tr("Exposure Patterns"));
-    button->setAccessibleDescription(tr("Capture held and blank Timeline cells, then stamp them into a separate empty span on the same drawing layer."));
     button->setFocusPolicy(Qt::TabFocus); // A pointer hit must not first accept or dismiss a pending field.
     button->setAutoRaise(true);
     button->setFixedHeight(20);
@@ -129,35 +149,52 @@ void MainWindow::addExposurePatterns(ViewTitleBar& bar)
     button->hide();
     bar.setDockUtility(button);
 
-    auto const shelf = std::make_shared<PatternShelf>();
-    shelf->path = m_path;
-    auto const clear = [this, shelf] {
-        shelf->path = m_path;
-        shelf->pattern = {};
-        ++shelf->revision;
+    auto const single = std::make_shared<PatternShelf>();
+    auto const sync = std::make_shared<PatternShelf>();
+    auto const clear = [this, single, sync] {
+        for (auto const& shelf : {single, sync}) {
+            shelf->path = m_path;
+            shelf->pattern = {};
+            ++shelf->revision;
+        }
     };
+    clear();
     connect(m_document, &Document::resetDone, button, clear);
     connect(m_document, &Document::levelChanged, button, clear);
-    connect(m_document, &Document::changed, button, [shelf] { ++shelf->revision; });
-    connect(this, &QWidget::windowTitleChanged, button, [this, shelf, clear] {
-        if (shelf->path != m_path)
+    connect(m_document, &Document::changed, button, [single, sync] { ++single->revision; ++sync->revision; });
+    connect(this, &QWidget::windowTitleChanged, button, [this, single, clear] {
+        if (single->path != m_path)
             clear();
     });
 
-    auto const selection = [this] {
-        Pick pick;
+    auto const selection = [this, withSync] {
         int const at = m_timeline->currentLayer();
-        auto const& layers = m_document->scene().layers;
-        if (at >= 0 && at < layers.size() && layers.at(at).kind == Layer::DrawingLayer
-            && !layers.at(at).locked && m_timeline->hasContiguousDrawingCellSpan()
-            && m_timeline->selectedLayers() == QVector<int>{at})
-            pick = {at, layers.at(at).id, m_timeline->selectionFirstFrame(), m_timeline->selectionLastFrame(),
+        auto const& scene = m_document->scene();
+        if (at < 0 || at >= scene.layers.size() || scene.layers.at(at).kind != Layer::DrawingLayer
+            || scene.layers.at(at).locked || !m_timeline->hasContiguousDrawingCellSpan())
+            return Pick{};
+        auto const layers = m_timeline->selectedLayers();
+        if (layers.isEmpty() || layers.size() > Document::maxSynchronizedExposureLayers
+            || (layers.size() == 1 && layers.front() != at) || (layers.size() > 1 && !withSync))
+            return Pick{};
+        QVector<int> ids;
+        for (int index : layers) {
+            if (index < 0 || index >= scene.layers.size() || scene.layers.at(index).kind != Layer::DrawingLayer
+                || scene.layers.at(index).id <= 0)
+                return Pick{};
+            ids.push_back(scene.layers.at(index).id);
+        }
+        return Pick{layers, std::move(ids), m_timeline->selectionFirstFrame(), m_timeline->selectionLastFrame(),
                     m_timeline->currentFrame()};
-        return pick;
     };
-    auto const place = [selection, button, &bar] {
-        bool const show = selection().id > 0;
-        if (show == button->isHidden()) {
+    auto const place = [selection, button, present, &bar] {
+        auto const picked = selection();
+        bool const show = !picked.ids.isEmpty();
+        bool const synchronized = picked.ids.size() > 1;
+        bool const changedMode = synchronized != (button->objectName() == QLatin1String("SynchronizedExposurePatterns"));
+        if (changedMode)
+            present(synchronized);
+        if (changedMode || show == button->isHidden()) {
             button->setVisible(show);
             bar.refresh();
         }
@@ -165,7 +202,7 @@ void MainWindow::addExposurePatterns(ViewTitleBar& bar)
     connect(m_document, &Document::changed, button, place);
     connect(m_timeline, &Timeline::currentCellChanged, button, place);
     connect(m_timeline, &Timeline::selectionChanged, button, place);
-    connect(button, &QToolButton::clicked, this, [this, button, host, shelf, clear, selection] {
+    connect(button, &QToolButton::clicked, this, [this, button, host, single, sync, clear, selection] {
         if (m_reviewingExposurePatterns || QApplication::activeModalWidget())
             return;
         auto const report = [this, button = QPointer<QToolButton>(button)](QString const& message) {
@@ -177,11 +214,15 @@ void MainWindow::addExposurePatterns(ViewTitleBar& bar)
             report(issue);
             return;
         }
+        Pick const picked = selection();
+        if (picked.ids.isEmpty() || !m_timeline->hasTransformKeySpan() || !button->isVisible() || button->visibleRegion().isEmpty())
+            return;
+        bool const synchronized = picked.ids.size() > 1;
+        if (synchronized != (button->objectName() == QLatin1String("SynchronizedExposurePatterns")))
+            return;
+        auto const shelf = synchronized ? sync : single;
         if (shelf->path != m_path)
             clear();
-        Pick const picked = selection();
-        if (picked.id <= 0 || !m_timeline->hasTransformKeySpan() || !button->isVisible() || button->visibleRegion().isEmpty())
-            return;
         Document* const document = m_document;
         auto const revision = shelf->revision;
         QString const path = m_path;
@@ -194,15 +235,18 @@ void MainWindow::addExposurePatterns(ViewTitleBar& bar)
         QPointer<QWidget> const priorFocus = QApplication::focusWidget();
         QPointer<QWidget> const ownerWindow = host->window();
         auto* const dialog = new PatternDialog(host);
-        dialog->setObjectName(QStringLiteral("ExposurePatternsDialog"));
-        dialog->setWindowTitle(tr("Exposure Patterns"));
+        dialog->setObjectName(synchronized ? QStringLiteral("SynchronizedExposurePatternsDialog") : QStringLiteral("ExposurePatternsDialog"));
+        dialog->setWindowTitle(synchronized ? tr("Synchronized Exposure Patterns") : tr("Exposure Patterns"));
         dialog->setAttribute(Qt::WA_DeleteOnClose);
         dialog->setWindowModality(Qt::ApplicationModal);
         auto const state = std::make_shared<ReviewState>();
         QString const staleMessage = tr("The scene, selection or active edit changed. Close this dialog and select the cells again.");
         auto* const layout = new QVBoxLayout(dialog);
-        layout->addWidget(words(*dialog, tr("Keep one timing pattern for this scene session. Capture selected Timeline cells, close this dialog, "
-            "then select the same number of empty cells on the same layer and reopen it. Stamping uses the existing drawings and leaves keys in place.")));
+        layout->addWidget(words(*dialog, synchronized
+            ? tr("Capture one aligned block on two to six drawing layers for this scene session. Close and select the same layers "
+                "over a separate, equally long empty span. Review the frames before applying. If any row is unsafe, none are changed.")
+            : tr("Keep one timing pattern for this scene session. Capture selected Timeline cells, close this dialog, "
+                "then select the same number of empty cells on the same layer and reopen it. Stamping uses the existing drawings and leaves keys in place.")));
 
         auto* const source = new ElidedLabel(dialog);
         source->setObjectName(QStringLiteral("ExposurePatternSource"));
@@ -214,7 +258,7 @@ void MainWindow::addExposurePatterns(ViewTitleBar& bar)
         table->setObjectName(QStringLiteral("ExposurePatternMapping"));
         table->setAccessibleName(tr("Pattern source and proposed destination frames"));
         table->setHeaderLabels({tr("Source frames"), tr("Stamp frames"), tr("Existing drawing")});
-        table->setRootIsDecorated(false);
+        table->setRootIsDecorated(synchronized);
         table->setUniformRowHeights(true);
         table->setMinimumSize(0, 68);
         for (int i : {0, 1})
@@ -245,11 +289,13 @@ void MainWindow::addExposurePatterns(ViewTitleBar& bar)
             return first == last ? number(first + 1) : tr("%1 to %2").arg(number(first + 1), number(last + 1));
         };
         auto const hidden = [this, picked] {
-            return picked.layer >= 0 && ((m_canvas && m_canvas->hiddenInView(picked.layer))
-                || (drawingWindowView() && drawingWindowView()->hiddenInView(picked.layer)));
+            auto* const drawing = drawingWindowView();
+            return std::any_of(picked.layers.cbegin(), picked.layers.cend(), [this, drawing](int layer) {
+                return (m_canvas && m_canvas->hiddenInView(layer)) || (drawing && drawing->hiddenInView(layer));
+            });
         };
         auto const refresh = [this, shelf, picked, document, current, source, table, feedback, capture, remove, stamp,
-                              hidden, staleMessage, state, number, frames] {
+                              hidden, staleMessage, state, number, frames, synchronized] {
             table->clear();
             state->selected = {};
             capture->setEnabled(false);
@@ -261,58 +307,89 @@ void MainWindow::addExposurePatterns(ViewTitleBar& bar)
             }
             QString const blocked = exposurePatternsBlocker();
             if (!blocked.isEmpty() || hidden()) {
-                feedback->setText(blocked.isEmpty() ? tr("Show this layer in Camera and Drawing before using its pattern.") : blocked);
+                feedback->setText(!blocked.isEmpty() ? blocked : synchronized
+                    ? tr("Show all selected layers in Camera and Drawing before using the pattern.")
+                    : tr("Show this layer in Camera and Drawing before using its pattern."));
                 return;
             }
-            bool const stored = !shelf->pattern.cells.isEmpty();
-            state->selected = document->captureExposurePattern(picked.id, picked.first, picked.last);
+            bool const stored = !shelf->pattern.rows.isEmpty();
+            state->selected = readPattern(*document, picked.ids, picked.first, picked.last, synchronized);
             capture->setText(stored ? tr("&Replace Capture") : tr("&Capture Cells"));
             capture->setEnabled(state->selected.issue.isEmpty() && (!stored || state->selected != shelf->pattern));
             remove->setEnabled(stored);
-            Document::ExposurePattern const& shown = stored ? shelf->pattern : state->selected;
+            auto const& shown = stored ? shelf->pattern : state->selected;
             auto const& scene = document->scene();
-            int const bank = scene.layerIndex(shown.layerId);
-            bool sourceIdentified = false;
-            if (bank >= 0 && !shown.cells.isEmpty()) {
-                int const end = shown.first + int(shown.cells.size()) - 1;
-                sourceIdentified = document->captureExposurePattern(shown.layerId, shown.first, end) == shown;
+            QVector<int> ids;
+            for (auto const& row : shown.rows)
+                ids.push_back(row.layerId);
+            bool const hasRows = !shown.rows.isEmpty();
+            int const length = hasRows ? int(shown.rows.front().cells.size()) : 0;
+            int const first = hasRows ? shown.rows.front().first : 0;
+            int const end = first + length - 1;
+            bool const sourceIdentified = hasRows && readPattern(*document, ids, first, end, synchronized) == shown;
+            if (!hasRows) {
+                literal(*source, tr("No pattern captured."));
+            } else if (synchronized) {
+                literal(*source, (stored ? tr("Captured %1 layers. Frames %2.") : tr("Selected %1 layers. Frames %2."))
+                    .arg(number(int(shown.rows.size())), frames(first, end)));
+            } else if (int const bank = scene.layerIndex(ids.front()); bank >= 0) {
                 literal(*source, (stored ? tr("Captured on layer %1, ID %2: %3. Frames %4.")
                                         : tr("Selected on layer %1, ID %2: %3. Frames %4."))
-                    .arg(number(bank + 1), number(shown.layerId), scene.layers.at(bank).name, frames(shown.first, end)));
+                    .arg(number(bank + 1), number(ids.front()), scene.layers.at(bank).name, frames(first, end)));
             } else {
-                literal(*source, stored ? tr("The captured drawing layer is no longer available.") : tr("No pattern captured."));
+                literal(*source, tr("The captured drawing layer is no longer available."));
             }
-            QString const issue = stored ? document->exposurePatternStampIssue(shown, picked.id, picked.first, picked.last)
-                                         : state->selected.issue;
+
+            QString issue = state->selected.issue;
+            if (stored)
+                issue = synchronized ? document->synchronizedExposureStampIssue(shown, picked.ids, picked.first, picked.last)
+                     : document->exposurePatternStampIssue(shown.rows.front(), picked.ids.front(), picked.first, picked.last);
             if (sourceIdentified) {
-                auto const& layer = scene.layers.at(bank);
-                bool const mapped = stored && picked.id == shown.layerId && picked.last - picked.first + 1 == shown.cells.size();
-                for (int i = 0; i < shown.cells.size();) {
-                    int j = i + 1;
-                    while (j < shown.cells.size() && shown.cells.at(j) == shown.cells.at(i))
-                        ++j;
-                    int const drawing = layer.drawingAt(shown.first + i);
-                    QString item = tr("Blank");
-                    if (drawing != Layer::kNoDrawing) {
-                        auto const& variant = layer.drawings.at(drawing).set;
-                        item = variant.isEmpty() ? tr("Drawing %1: %2").arg(number(drawing + 1), layer.drawingLabel(drawing))
-                            : tr("Drawing %1: %2 (%3)").arg(number(drawing + 1), layer.drawingLabel(drawing), variant);
+                bool const mapped = stored && picked.ids == ids && picked.last - picked.first + 1 == length;
+                for (auto const& bank : shown.rows) {
+                    int const index = scene.layerIndex(bank.layerId);
+                    auto const& layer = scene.layers.at(index);
+                    QTreeWidgetItem* root = nullptr;
+                    if (synchronized) {
+                        auto const label = tr("Layer %1, ID %2: %3").arg(number(index + 1), number(bank.layerId), layer.name);
+                        root = new QTreeWidgetItem(table, {frames(first, end),
+                            mapped ? frames(picked.first, picked.last) : QString(), label});
+                        root->setToolTip(2, QStringLiteral("<span>%1</span>").arg(label.toHtmlEscaped()));
                     }
-                    auto* const row = new QTreeWidgetItem(table, {frames(shown.first + i, shown.first + j - 1),
-                        mapped ? frames(picked.first + i, picked.first + j - 1) : QString(), item});
-                    row->setToolTip(2, QStringLiteral("<span>%1</span>").arg(item.toHtmlEscaped()));
-                    i = j;
+                    for (int i = 0; i < length;) {
+                        int j = i + 1;
+                        while (j < length && bank.cells.at(j) == bank.cells.at(i))
+                            ++j;
+                        int const drawing = layer.drawingAt(first + i);
+                        QString item = tr("Blank");
+                        if (drawing != Layer::kNoDrawing) {
+                            auto const& variant = layer.drawings.at(drawing).set;
+                            item = variant.isEmpty() ? tr("Drawing %1: %2").arg(number(drawing + 1), layer.drawingLabel(drawing))
+                                : tr("Drawing %1: %2 (%3)").arg(number(drawing + 1), layer.drawingLabel(drawing), variant);
+                        }
+                        QStringList const data{frames(first + i, first + j - 1),
+                            mapped ? frames(picked.first + i, picked.first + j - 1) : QString(), item};
+                        auto* const row = root ? new QTreeWidgetItem(root, data) : new QTreeWidgetItem(table, data);
+                        row->setToolTip(2, QStringLiteral("<span>%1</span>").arg(item.toHtmlEscaped()));
+                        i = j;
+                    }
+                    if (root)
+                        root->setExpanded(true);
                 }
                 table->scrollToTop();
             }
             if (stored && !sourceIdentified) {
-                feedback->setText(tr("The captured cells are no longer valid. Select the source and replace the capture."));
+                feedback->setText(synchronized && !issue.isEmpty() ? issue
+                    : tr("The captured cells are no longer valid. Select the source and replace the capture."));
             } else if (!issue.isEmpty()) {
                 feedback->setText(issue);
             } else if (!stored) {
                 feedback->setText(tr("Capture this selection without changing the scene or clipboard."));
             } else {
-                feedback->setText(tr("Ready to stamp %1 cells. Blank rows stay blank. No drawings, keys or frames are added.").arg(shown.cells.size()));
+                feedback->setText(synchronized
+                    ? tr("Ready to stamp %1 cells on each of %2 layers in one step. No drawings, keys or frames are added.")
+                        .arg(number(length), number(int(shown.rows.size())))
+                    : tr("Ready to stamp %1 cells. Blank rows stay blank. No drawings, keys or frames are added.").arg(length));
                 stamp->setEnabled(true);
             }
         };
@@ -339,10 +416,10 @@ void MainWindow::addExposurePatterns(ViewTitleBar& bar)
             invalidate();
             return false;
         };
-        connect(capture, &QPushButton::clicked, dialog, [capture, stillReady, document, picked, state, shelf, refresh] {
+        connect(capture, &QPushButton::clicked, dialog, [capture, stillReady, document, picked, state, shelf, refresh, synchronized] {
             if (!capture->isEnabled() || !stillReady())
                 return;
-            auto const fresh = document->captureExposurePattern(picked.id, picked.first, picked.last);
+            auto const fresh = readPattern(*document, picked.ids, picked.first, picked.last, synchronized);
             if (fresh == state->selected && fresh.issue.isEmpty())
                 shelf->pattern = fresh;
             refresh();
@@ -360,33 +437,40 @@ void MainWindow::addExposurePatterns(ViewTitleBar& bar)
             }
         });
 
-        connect(dialog, &QObject::destroyed, this, [this, state, priorFocus, ownerWindow] {
+        connect(dialog, &QObject::destroyed, this, [this, state, priorFocus, ownerWindow, synchronized] {
             m_reviewingExposurePatterns = false;
-            if (!state->restoreFocus || !priorFocus || !ownerWindow || priorFocus->window() != ownerWindow)
+            // A stale multi-row choice can hide the title control; return to its own Timeline instead.
+            bool const toTimeline = synchronized && state->stale && (!priorFocus || !priorFocus->isVisible());
+            QPointer<QWidget> const target = toTimeline ? QPointer<QWidget>(m_timeline) : priorFocus;
+            if (!state->restoreFocus || !target || !ownerWindow || target->window() != ownerWindow)
                 return;
-            QTimer::singleShot(0, priorFocus, [priorFocus, ownerWindow] {
-                // Return only to the exact visible widget in this still-active application and owner.
-                if (!priorFocus || !ownerWindow || !priorFocus->isVisible() || !priorFocus->isEnabled()
-                    || priorFocus->window() != ownerWindow || QApplication::activeModalWidget()
+            QTimer::singleShot(0, target, [target, ownerWindow, main = QPointer<QWidget>(this), toTimeline] {
+                if (!target || !ownerWindow || !target->isVisible() || !target->isEnabled()
+                    || target->window() != ownerWindow || QApplication::activeModalWidget()
                     || QApplication::applicationState() != Qt::ApplicationActive)
                     return;
                 auto* const active = QApplication::activeWindow();
-                if (active && active != ownerWindow)
+                if (active && active != ownerWindow && !(toTimeline && active == main))
                     return;
-                if (!active)
+                if (active != ownerWindow)
                     ownerWindow->activateWindow();
-                priorFocus->setFocus(Qt::OtherFocusReason);
+                target->setFocus(Qt::OtherFocusReason);
             });
         });
-        connect(dialog, &QDialog::finished, dialog, [dialog, state, stillReady, document, shelf, picked, report](int result) {
+        connect(dialog, &QDialog::finished, dialog, [dialog, state, stillReady, document, shelf, picked, report, synchronized](int result) {
             state->restoreFocus = dialog->closedWhileActive();
             if (result != QDialog::Accepted || !state->applyRequested)
                 return;
-            if (!stillReady() || !document->stampExposurePattern(shelf->pattern, picked.id, picked.first, picked.last)) {
+            auto const apply = [&] {
+                return synchronized ? document->stampSynchronizedExposurePattern(shelf->pattern, picked.ids, picked.first, picked.last)
+                    : document->stampExposurePattern(shelf->pattern.rows.front(), picked.ids.front(), picked.first, picked.last);
+            };
+            if (!stillReady() || shelf->pattern.rows.isEmpty() || !apply()) {
                 report(tr("The scene or selection changed. No cells were stamped. Select the cells again."));
                 return;
             }
-            report(tr("Exposure pattern applied to the selected empty span. No artwork or keys were copied."));
+            report(synchronized ? tr("Synchronized pattern applied to every selected layer. No artwork or keys were copied.")
+                : tr("Exposure pattern applied to the selected empty span. No artwork or keys were copied."));
         });
         refresh();
         table->setFocus(Qt::OtherFocusReason);

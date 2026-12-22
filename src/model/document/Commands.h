@@ -301,6 +301,20 @@ public:
     bool stampExposurePattern(ExposurePattern const& pattern, int layerId, int first, int last);
     bool isExposurePatternHistoryStep(bool redo) const;
 
+    static constexpr int maxSynchronizedExposureLayers = 6;
+    struct SynchronizedExposurePattern {
+        QVector<ExposurePattern> rows;
+        QVector<QVector<quint64>> banks; // Complete, ordered drawing identities on each exact row.
+        QString issue;
+        bool operator==(SynchronizedExposurePattern const&) const = default;
+    };
+    SynchronizedExposurePattern captureSynchronizedExposurePattern(QVector<int> const& layers, int first, int last) const;
+    QString synchronizedExposureStampIssue(SynchronizedExposurePattern const& pattern, QVector<int> const& layers,
+                                           int first, int last) const;
+    bool stampSynchronizedExposurePattern(SynchronizedExposurePattern const& pattern, QVector<int> const& layers,
+                                          int first, int last);
+    bool isSynchronizedExposureHistoryStep(bool redo) const;
+
     struct RigPoseChannels {
         int id = 0;
         double x = 0.0, y = 0.0, rotation = 0.0;
@@ -722,8 +736,11 @@ private:
     friend class RepeatPegCycleCommand;
     friend class ExposurePatternCommand;
 
+    ExposurePattern captureExposureRow(int layerId, int first, int last, bool allowBlank) const;
     QString planExposurePatternStamp(ExposurePattern const& pattern, int layerId, int first, int last,
-                                    QVector<int>* replacement) const;
+                                     QVector<int>* replacement, bool allowBlank = false) const;
+    QString planSynchronizedExposureStamp(SynchronizedExposurePattern const& pattern, QVector<int> const& layers,
+                                          int first, int last, QVector<QVector<int>>* replacement) const;
     friend class SymbolLevelCommand;
 
     // Runs `edit` on a copy of the scene and pushes the result as one undo step.
