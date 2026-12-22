@@ -11,6 +11,7 @@
 #include <QMenuBar>
 #include <QPainter>
 #include <QPushButton>
+#include <QShortcut>
 #include <QSignalBlocker>
 #include <QStatusBar>
 #include <QToolButton>
@@ -98,12 +99,28 @@ void BoardWindow::buildCameraPoseButton()
     button->setIconSize(QSize(16, 16));
     button->setStyleSheet(QStringLiteral("QToolButton { padding: 0px 5px; }"));
     button->setIcon(Theme::icon(ActionManager::defaultDirectory(), QStringLiteral("board/cameraposes")));
-    button->setToolTip(tr("Camera Pose Library: capture or apply a pose at the playhead"));
+    button->setToolTip(tr("Click for Camera Poses. Right-click, or focus and press Menu or Shift+F10, for Camera Move Shelf."));
+    button->setAccessibleDescription(tr("Click to open Camera Poses. Right-click or press Menu or Shift+F10 for Camera Move Shelf."));
     button->setAccessibleName(tr("Camera Pose Library"));
     button->setEnabled(false);
     connect(button, &QToolButton::clicked, this, &BoardWindow::showCameraPoseLibrary);
     menuBar()->setCornerWidget(button, Qt::TopRightCorner);
     m_cameraPoseButton = button;
+    button->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(button, &QWidget::customContextMenuRequested, this, &BoardWindow::showCameraMoveMenu);
+    for (auto const& key : {QKeySequence(Qt::Key_Menu), QKeySequence(QKeyCombination(Qt::ShiftModifier, Qt::Key_F10))}) {
+        auto* const shortcut = new QShortcut(key, button);
+        shortcut->setContext(Qt::WidgetShortcut);
+        connect(shortcut, &QShortcut::activated, this, [this, button] { showCameraMoveMenu(QPoint(0, button->height())); });
+    }
+    connect(&m_document, &BoardDocument::projectAboutToReset, this, [this] { m_cameraMovePresets.clear(); });
+    connect(&m_document, &BoardDocument::projectChanged, this, [this, path = QString(), pack = QString()]() mutable {
+        if (path != m_document.path() || pack != m_document.packPath()) {
+            m_cameraMovePresets.clear();
+            path = m_document.path();
+            pack = m_document.packPath();
+        }
+    });
 }
 
 void BoardWindow::showCameraPoseLibrary()

@@ -4,6 +4,45 @@
 #include <algorithm>
 #include <cmath>
 
+namespace {
+
+bool affectedDissolve(BoardProject const& project, int shot, int panel)
+{
+    auto const& scene = project.shots[shot];
+    auto const& item = scene.panels[panel];
+    // A one-frame dissolve is entirely the new panel, with no mixed sample.
+    if (shot > 0 && panel == 0 && std::min(scene.dissolve, item.length) > 1)
+        return true;
+    if (panel + 1 != scene.panels.size() || shot + 1 >= project.shots.size())
+        return false;
+    auto const& next = project.shots[shot + 1];
+    return !next.panels.isEmpty() && std::min(next.dissolve, next.panels.first().length) > 1;
+}
+
+bool supportedMove(BoardCameraMove const& move)
+{
+    if (!BoardProject::validFormat(move.size.width(), move.size.height(), move.fps)
+        || move.length < 2 || move.length > BoardCamera::maxMoveFrames || move.keys.size() < 2
+        || move.keys.size() > BoardCamera::maxMoveKeys || move.keys.first().frame != 0
+        || move.keys.last().frame != move.length - 1)
+        return false;
+
+    int previous = -1;
+    bool motion = false;
+    auto const origin = move.keys.first().pose;
+    for (auto const& key : move.keys) {
+        if (key.frame <= previous || !BoardCamera::valid(key.pose))
+            return false;
+        auto const& pose = key.pose;
+        motion |= pose.offset.x() != origin.offset.x() || pose.offset.y() != origin.offset.y()
+            || pose.zoom != origin.zoom || pose.rotation != origin.rotation;
+        previous = key.frame;
+    }
+    return motion;
+}
+
+} // namespace
+
 bool BoardCamera::valid(BoardCameraPose const& pose)
 {
     return std::abs(pose.offset.x()) <= offsetLimit && std::abs(pose.offset.y()) <= offsetLimit
@@ -75,6 +114,52 @@ bool BoardDocument::setCameraKey(int shot, int panel, int frame, BoardCameraPose
         keys.insert(i, {frame, pose});
     apply(std::move(next), exists ? tr("Edit Camera Key") : tr("Add Camera Key"));
     return true;
+}
+
+std::optional<BoardCameraMove> BoardDocument::captureCameraMove(int shot, int panel, QString& issue) const
+{
+    issue.clear();
+    auto const* current = this->panel(shot, panel);
+    if (m_path.isEmpty() || !current) {
+        issue = tr("Choose an existing source panel.");
+        return std::nullopt;
+    }
+    if (cameraMoveTouchesDissolve(shot, panel)) {
+        issue = tr("This panel's camera is used in an incoming or outgoing dissolve.");
+        return std::nullopt;
+    }
+    BoardCameraMove const move{QSize(m_project.width, m_project.height), m_project.fps, current->length, current->camera};
+    if (!supportedMove(move)) {
+        issue = tr("Capture needs an ordinary moving camera with 2 to %1 keys, including the first and last frames of a hold of at most %2 frames.")
+                    .arg(BoardCamera::maxMoveKeys).arg(BoardCamera::maxMoveFrames);
+        return std::nullopt;
+    }
+    return move;
+}
+
+bool BoardDocument::cameraMoveTouchesDissolve(int shot, int panel) const
+{
+    return this->panel(shot, panel) && affectedDissolve(m_project, shot, panel);
+}
+
+QString BoardDocument::cameraMoveBlock(int shot, int panel, BoardCameraMove const& move) const
+{
+    auto const* target = this->panel(shot, panel);
+    if (m_path.isEmpty() || !target)
+        return tr("Choose an existing target panel.");
+    if (!supportedMove(move))
+        return tr("This captured camera move is outside the supported range.");
+    if (move.size != QSize(m_project.width, m_project.height) || move.fps != m_project.fps)
+        return tr("The move needs the same output dimensions and frame rate.");
+    if (move.length != target->length)
+        return tr("The move needs an exact %1-frame target hold. No keyframes are rescaled.").arg(move.length);
+    if (!target->camera.isEmpty())
+        return tr("The target already has camera keys. This tool never overwrites any authored key.");
+    if (cameraMoveTouchesDissolve(shot, panel))
+        return tr("The target's camera is used in an incoming or outgoing dissolve.");
+    if (m_undo.canRedo() || (m_undo.undoLimit() > 0 && m_undo.count() >= m_undo.undoLimit()))
+        return tr("Apply would discard existing Undo or Redo history, so nothing was changed.");
+    return {};
 }
 
 bool BoardDocument::removeCameraKey(int shot, int panel, int frame)

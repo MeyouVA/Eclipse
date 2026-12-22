@@ -98,6 +98,9 @@ private slots:
     void collapseViews(QString const& region);
 
 private:
+    QString cameraMoveEditorBlock() const;
+    void showCameraMoveMenu(QPoint const& point);
+    void showCameraMoveShelf();
     struct ProjectLeave {
         QPointer<QPlainTextEdit> editor;
         int revision = -1;
@@ -244,6 +247,15 @@ private:
     };
     QVector<CameraPosePreset> m_cameraPosePresets;
     QToolButton* m_cameraPoseButton = nullptr;
+    struct CameraMovePreset {
+        QString name;
+        QString origin;
+        BoardCameraMove move;
+        quint64 serial;
+    };
+    QVector<CameraMovePreset> m_cameraMovePresets;
+    quint64 m_nextCameraMove = 0;
+    bool m_cameraMoveShelfOpen = false;
     struct PanelSnapshot {
         QImage image;
         QString identity;

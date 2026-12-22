@@ -106,6 +106,11 @@ public:
     bool canSetCameraKey(int shot, int panel, int frame, BoardCameraPose const& pose) const;
     bool setCameraKey(int shot, int panel, int frame, BoardCameraPose const& pose);
     bool removeCameraKey(int shot, int panel, int frame);
+    std::optional<BoardCameraMove> captureCameraMove(int shot, int panel, QString& issue) const;
+    bool cameraMoveTouchesDissolve(int shot, int panel) const;
+    QString cameraMoveBlock(int shot, int panel, BoardCameraMove const& move) const;
+    bool applyCameraMove(int shot, int panel, BoardCameraMove const& move);
+    bool nextHistoryChangesCameraMove(bool redo) const;
     bool setSound(BoardSound const& sound);
     bool slipSound(BoardSound const& reviewed, QByteArray const& signature, int sourceOffset);
     bool relinkSound(QString const& asset);

@@ -82,6 +82,30 @@ private:
     QVector<BoardLayer> m_after;
 };
 
+class PanelCameraMoveEdit final : public QUndoCommand {
+public:
+    PanelCameraMoveEdit(BoardProject& board, unsigned& changes, int shot, int panel, QVector<BoardCameraKey> keys)
+        : QUndoCommand(BoardDocument::tr("Apply Camera Move")), m_board(board), m_changes(changes),
+          m_shot(shot), m_panel(panel), m_before(board.shots[shot].panels[panel].camera), m_after(std::move(keys)) {}
+
+    void redo() override { put(m_after); }
+    void undo() override { put(m_before); }
+
+private:
+    void put(QVector<BoardCameraKey> const& keys)
+    {
+        // Normal stack order restores this panel's address before undoing or redoing its move.
+        m_board.shots[m_shot].panels[m_panel].camera = keys;
+        m_changes |= contentChanged;
+    }
+
+    BoardProject& m_board;
+    unsigned& m_changes;
+    int m_shot;
+    int m_panel;
+    QVector<BoardCameraKey> m_before, m_after;
+};
+
 class ReviewStatusEdit final : public QUndoCommand {
 public:
     using Status = BoardPanel::ReviewStatus;
@@ -380,6 +404,20 @@ void BoardDocument::apply(BoardProject project, QString const& label, quint64 se
 void BoardDocument::applyPanelArtwork(int shot, int panel, QVector<BoardLayer> layers)
 {
     m_undo.push(new PanelArtworkEdit(m_project, m_historyChanges, shot, panel, std::move(layers)));
+}
+
+bool BoardDocument::applyCameraMove(int shot, int panel, BoardCameraMove const& move)
+{
+    if (!cameraMoveBlock(shot, panel, move).isEmpty())
+        return false;
+    m_undo.push(new PanelCameraMoveEdit(m_project, m_historyChanges, shot, panel, move.keys));
+    return true;
+}
+
+bool BoardDocument::nextHistoryChangesCameraMove(bool redo) const
+{
+    int const step = redo ? m_undo.index() : m_undo.index() - 1;
+    return step >= 0 && step < m_undo.count() && dynamic_cast<PanelCameraMoveEdit const*>(m_undo.command(step));
 }
 
 bool BoardDocument::nextHistoryReplacesPanelArtwork(bool redo) const

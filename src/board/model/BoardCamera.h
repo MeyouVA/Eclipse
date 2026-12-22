@@ -3,6 +3,7 @@
 #include "EclipseExport.h"
 
 #include <QPointF>
+#include <QSize>
 #include <QVector>
 
 struct BoardCameraPose {
@@ -17,7 +18,17 @@ struct BoardCameraKey {
     BoardCameraPose pose;
 };
 
+// A frozen local camera move, not an artwork or panel snapshot.
+struct BoardCameraMove {
+    QSize size;
+    double fps = 0.0;
+    int length = 0;
+    QVector<BoardCameraKey> keys;
+};
+
 namespace BoardCamera {
+inline constexpr int maxMoveFrames = 600;
+inline constexpr int maxMoveKeys = 8;
 inline constexpr double offsetLimit = 1000000.0;
 inline constexpr double minZoom = 0.01;
 inline constexpr double maxZoom = 64.0;
