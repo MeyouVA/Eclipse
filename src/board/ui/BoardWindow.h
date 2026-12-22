@@ -257,6 +257,7 @@ private:
     QVector<CameraMovePreset> m_cameraMovePresets;
     quint64 m_nextCameraMove = 0;
     bool m_cameraMoveShelfOpen = false;
+    bool m_timingPassAuditionOpen = false;
     struct PanelSnapshot {
         QImage image;
         QString identity;

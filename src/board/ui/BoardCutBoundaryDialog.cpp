@@ -1,5 +1,6 @@
 // Eclipse - adjust one cut or review a fixed-span Storyboard timing pass.
 #include "board/ui/BoardWindow.h"
+#include "board/ui/BoardTimingAudition.h"
 
 #include <algorithm>
 #include <utility>
@@ -23,6 +24,8 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSpinBox>
+#include <QPointer>
+#include <QStackedWidget>
 #include <QStatusBar>
 #include <QToolButton>
 #include <QToolTip>
@@ -63,6 +66,22 @@ class CutOffsetSpinBox final : public QSpinBox {
 public:
     using QSpinBox::QSpinBox;
     using QSpinBox::lineEdit;
+};
+
+class TimingPages final : public QStackedWidget {
+public:
+    explicit TimingPages(QWidget* parent) : QStackedWidget(parent)
+    {
+        connect(this, &QStackedWidget::currentChanged, this, [this] { updateGeometry(); });
+    }
+    QSize minimumSizeHint() const override
+    {
+        return currentWidget() ? currentWidget()->minimumSizeHint() : QStackedWidget::minimumSizeHint();
+    }
+    QSize sizeHint() const override
+    {
+        return currentWidget() ? currentWidget()->sizeHint() : QStackedWidget::sizeHint();
+    }
 };
 
 QLabel* plain(QString const& text, QWidget* parent)
@@ -355,6 +374,7 @@ void BoardWindow::showSceneTimingPass(QWidget& source)
     for (int count = minimum; count <= maximum; ++count)
         passes.append(m_document.inspectTimingPass(shot, first, count));
 
+    QScopedValueRollback<bool> const restoreRecoveryPolicy(m_timingPassAuditionOpen);
     QDialog dialog(source.window());
     dialog.setWindowTitle(tr("Scene Timing Pass"));
     dialog.setObjectName(QStringLiteral("BoardSceneTimingPassDialog"));
@@ -439,7 +459,12 @@ void BoardWindow::showSceneTimingPass(QWidget& source)
     }
     grid->setRowStretch(maximum + 1, 1);
     scroll->setWidget(body);
-    layout->addWidget(scroll, 1);
+    auto* const pages = new TimingPages(&dialog);
+    pages->setSizePolicy(scroll->sizePolicy());
+    pages->addWidget(scroll);
+    auto* const preview = new BoardTimingAudition(pages);
+    pages->addWidget(preview);
+    layout->addWidget(pages, 1);
 
     auto* const status = plain({}, &dialog);
     status->setObjectName(QStringLiteral("BoardSceneTimingPassStatus"));
@@ -449,11 +474,34 @@ void BoardWindow::showSceneTimingPass(QWidget& source)
     auto* const apply = buttons->addButton(tr("Apply Timing Pass"), QDialogButtonBox::ApplyRole);
     apply->setObjectName(QStringLiteral("BoardSceneTimingPassApply"));
     apply->setAutoDefault(false);
+    auto* const audition = buttons->addButton(tr("Audition Timing"), QDialogButtonBox::ActionRole);
+    audition->setObjectName(QStringLiteral("BoardSceneTimingPassAudition"));
+    audition->setToolTip(tr("Play or scrub the original and proposed holds silently, without applying them."));
+    audition->setAutoDefault(false);
     buttons->button(QDialogButtonBox::Cancel)->setAutoDefault(false);
     layout->addWidget(buttons);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
 
     bool stale = false;
+    QRect editorGeometry, auditionGeometry;
+    auto const showingAudition = [&] { return pages->currentWidget() == preview; };
+    auto const returnToTiming = [&] {
+        if (!showingAudition())
+            return;
+        QRect restore = editorGeometry;
+        // Keep any deliberate repositioning of this dialog while auditioning.
+        if (dialog.geometry().topLeft() != auditionGeometry.topLeft())
+            restore.moveTopLeft(dialog.geometry().topLeft());
+        preview->clear();
+        pages->setCurrentWidget(scroll);
+        audition->setText(tr("Audition Timing"));
+        scope->setEnabled(true);
+        status->show();
+        dialog.layout()->activate();
+        if (restore.isValid())
+            dialog.setGeometry(restore);
+        m_timingPassAuditionOpen = false;
+    };
     QString const staleMessage = tr("The board or selected frame changed. Close this dialog and review the timing again.");
     auto const countInScope = [&] { return scope->currentData().toInt(); };
     auto const readHolds = [&](int count) {
@@ -489,7 +537,7 @@ void BoardWindow::showSceneTimingPass(QWidget& source)
             }
         }
 
-        bool canApply = false;
+        bool canApply = false, canAudition = false;
         QString note;
         if (stale)
             note = staleMessage;
@@ -509,18 +557,67 @@ void BoardWindow::showSceneTimingPass(QWidget& source)
             else {
                 note += tr("Balanced. Playhead stays at %1.").arg(display(frame));
                 canApply = values != pass.holds;
+                canAudition = true;
             }
         }
         status->setText(note);
-        apply->setEnabled(canApply);
+        apply->setEnabled(canApply && !showingAudition());
+        audition->setEnabled(showingAudition() || canAudition);
     };
     auto const invalidate = [&] {
         stale = true;
+        returnToTiming();
         refresh();
     };
-    connect(scope, &QComboBox::currentIndexChanged, &dialog, refresh);
+    auto const timingChanged = [&] {
+        returnToTiming();
+        refresh();
+    };
+    auto const current = [&, origin = QPointer<QWidget>(&source)] {
+        return !stale && origin && origin->isVisible() && address == m_selected && frame == m_timeline->frame()
+            && path == m_document.path() && packPath == m_document.packPath() && cutEditBlock().isEmpty();
+    };
+    connect(scope, &QComboBox::currentIndexChanged, &dialog, timingChanged);
     for (auto const& row : std::as_const(rows))
-        connect(row.hold, &QLineEdit::textChanged, &dialog, refresh);
+        connect(row.hold, &QLineEdit::textChanged, &dialog, timingChanged);
+    connect(audition, &QPushButton::clicked, &dialog, [&] {
+        if (showingAudition()) {
+            timingChanged();
+            audition->setFocus(Qt::OtherFocusReason);
+            return;
+        }
+        refresh();
+        if (!audition->isEnabled())
+            return;
+        if (!current()) {
+            invalidate();
+            return;
+        }
+        int const count = countInScope();
+        auto const values = readHolds(count);
+        QString issue;
+        if (!preview->begin(m_document, shot, first, start, passes[count - minimum].holds, values, current, issue)) {
+            status->setText(issue);
+            return;
+        }
+        editorGeometry = dialog.geometry();
+        m_timingPassAuditionOpen = true;
+        pages->setCurrentWidget(preview);
+        audition->setText(tr("Back to Timing"));
+        scope->setEnabled(false);
+        status->hide();
+        apply->setEnabled(false);
+        QRect const work = dialog.screen()->availableGeometry().adjusted(12, 12, -12, -16);
+        dialog.resize(QSize(650, 510).expandedTo(editorGeometry.size()).boundedTo(work.size()));
+        dialog.move(work.center() - QPoint(dialog.width() / 2, dialog.height() / 2));
+        auditionGeometry = dialog.geometry();
+        preview->focusFrame();
+    });
+    connect(&dialog, &QDialog::finished, &dialog, [&] {
+        preview->clear();
+        m_timingPassAuditionOpen = false;
+    });
+    connect(&source, &QObject::destroyed, &dialog, &QDialog::reject);
     connect(apply, &QPushButton::clicked, &dialog, [&] {
         refresh();
         if (apply->isEnabled())
