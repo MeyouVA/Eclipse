@@ -100,6 +100,23 @@ choose a different range or turn the option off to copy pictures only.</p>
 and finish or cancel unfinished edits first. Linked or unsupported art and packed boards are not supported.
 Existing files are never replaced; Eclipse publishes a folder only after the entire copy has been written.</p>
 
+<h2 id="assemble-alternate-cut">Assemble an alternate Storyboard cut</h2>
+<p>In the Storyboard Timeline, click <b>Review</b>, or Tab to it and press Space. Choose <b>Alternate Cut</b>.
+Check exact whole panels by their original scene and panel numbers. Checking a panel adds it to the new order;
+select an entry in the new order and use <b>Move Up</b> or <b>Move Down</b>. Unchecked panels are omitted.
+The new cut starts at frame 1. The list compares original and new inclusive frame ranges and numbers.
+Adjacent panels in the new order share a scene if they came from the same source scene.</p>
+<p>Each included panel keeps its editable artwork, layers and protection flags, captions, hold and camera keys.
+To keep an incoming dissolve, put its original preceding panel immediately before it.
+The cut uses accepted edits from the open storyboard, even if they aren't saved. It does not read or copy
+the soundtrack, Library, project title details or private review marks, notes, frame cues and identities.</p>
+<p>Pause playback and finish or cancel unfinished edits. Enter a new folder path inside an existing local Windows
+NTFS folder outside the plain source storyboard. Choose <b>Check Folder</b>, review the order again, then
+<b>Create Picture-Only Cut</b>. Open the new <code>.ecb</code> separately when ready.
+Use a source storyboard with up to 2,048 panels. Each copy supports up to 32 panels and 24,000 frames
+with self-contained vector or embedded 8-bit artwork.
+Packed boards and linked artwork aren't supported. No existing files are replaced; the original stays open and unsaved.</p>
+
 <h2 id="storyboard-reference-scene">Animation reference from a Storyboard picture range</h2>
 <p>In Animation, choose <b>File &gt; Import &gt; Prepare Storyboard Reference Scene</b> and select
 the <code>picture-range.json</code> made by Storyboard's <b>Export Picture Range</b>. Review the frame mapping,

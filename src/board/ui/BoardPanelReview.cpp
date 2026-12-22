@@ -215,6 +215,7 @@ void BoardWindow::showPanelReview(QWidget* source)
     }
 
     QString const path = m_document.path(), pack = m_document.packPath();
+    QPointer<QWidget> const reviewSource(source), reviewFocus(QApplication::focusWidget());
     QDialog dialog(source->window());
     dialog.setObjectName(QStringLiteral("BoardPanelReviewDialog"));
     dialog.setWindowTitle(tr("Panel Review"));
@@ -263,9 +264,15 @@ void BoardWindow::showPanelReview(QWidget* source)
     reviewPlayback->setObjectName(QStringLiteral("BoardPanelReviewPlayback"));
     reviewPlayback->setToolTip(tr("Play checked panels in a separate silent preview. The storyboard playhead does not move."));
     reviewPlayback->setAutoDefault(false);
+    auto* const alternateCut = new QPushButton(tr("Alternate Cut..."), &dialog);
+    alternateCut->setObjectName(QStringLiteral("BoardPanelReviewAlternateCut"));
+    alternateCut->setAccessibleName(tr("Assemble Alternate Cut"));
+    alternateCut->setToolTip(tr("Check and reorder exact whole panels in a separate editable picture-only storyboard."));
+    alternateCut->setAutoDefault(false);
     auto* const summaryRow = new QHBoxLayout;
     summaryRow->addWidget(summary, 1);
     summaryRow->addWidget(reviewPlayback);
+    summaryRow->addWidget(alternateCut);
     layout->addLayout(summaryRow);
     auto* const feedback = plain({}, &dialog);
     feedback->setObjectName(QStringLiteral("BoardPanelReviewFeedback"));
@@ -293,6 +300,7 @@ void BoardWindow::showPanelReview(QWidget* source)
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
 
     bool invalidated = false;
+    bool assembleRequested = false;
     bool applying = false;
     bool applyingNote = false;
     bool applyingCues = false;
@@ -336,6 +344,7 @@ void BoardWindow::showPanelReview(QWidget* source)
         mark->setEnabled(live);
         note->setEnabled(live && blocked.isEmpty());
         reviewPlayback->setEnabled(bound() && blocked.isEmpty() && model->rowCount() > 0);
+        alternateCut->setEnabled(bound() && blocked.isEmpty() && model->size() > 0);
         bool const isHere = live && m_selected == qMakePair(row->scene, row->panel);
         apply->setEnabled(live && blocked.isEmpty() && wanted && *wanted != row->status);
         go->setEnabled(live && blocked.isEmpty() && !isHere);
@@ -627,6 +636,20 @@ void BoardWindow::showPanelReview(QWidget* source)
         }
     });
 
+    connect(alternateCut, &QPushButton::clicked, &dialog, [&] {
+        if (QApplication::activeModalWidget() != &dialog || !unavailable().isEmpty())
+            return;
+        auto const* row = model->at(chosen());
+        auto const wanted = readMark();
+        if (currentRow(row) && wanted && *wanted != row->status) {
+            message = tr("Apply or restore the chosen status before assembling an alternate cut.");
+            update();
+            return;
+        }
+        assembleRequested = true;
+        dialog.reject();
+    });
+
     QString exchangeCompleted;
     BoardReviewExchangeDialog::attach(*exchange, dialog, m_document, unavailable, statusName, [&](QString const& text, bool closeReview) {
         if (closeReview) {
@@ -642,6 +665,11 @@ void BoardWindow::showPanelReview(QWidget* source)
     dialog.resize(QSize(550, 430).boundedTo(source->screen()->availableGeometry().size() - QSize(24, 32)));
     filter->setFocus();
     int const result = dialog.exec();
+    if (assembleRequested) {
+        if (reviewSource && unavailable().isEmpty())
+            showAlternateCut(*reviewSource, reviewFocus);
+        return;
+    }
     if (!exchangeCompleted.isEmpty())
         statusBar()->showMessage(exchangeCompleted, 6000);
     auto const* target = result == QDialog::Accepted && destination.first >= 0 && destination.second >= 0 && unavailable().isEmpty()
