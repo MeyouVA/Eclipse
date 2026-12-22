@@ -24,7 +24,9 @@
 #include <QScrollBar>
 #include <QSignalBlocker>
 #include <QSpinBox>
+#include <QTextBlock>
 #include <QTextCursor>
+#include <QTextLayout>
 #include <QTextDocument>
 #include <QTextEdit>
 #include <QToolBar>
@@ -396,6 +398,16 @@ bool BoardCaptions::panelFieldHasFocus() const
         || (!m_panelField->isReadOnly() && m_panelField->hasFocus());
 }
 
+bool BoardCaptions::hasCaptionPreedit() const
+{
+    for (auto const* editor : m_editors) {
+        auto const* layout = editor->textCursor().block().layout();
+        if (layout && !layout->preeditAreaText().isEmpty())
+            return true;
+    }
+    return false;
+}
+
 std::optional<BoardCaptions::PendingPanelEdit> BoardCaptions::pendingPanelEdit() const
 {
     auto const* current = m_document->panel(m_shot, m_panel);
@@ -520,6 +532,18 @@ void BoardCaptions::showPanel(int shot, int panel)
     } else {
         m_selectionInfo->setText(tr("No panel selected"));
     }
+    readCaptionText(false);
+}
+
+void BoardCaptions::refreshCaptionText()
+{
+    readCaptionText(true);
+}
+
+void BoardCaptions::readCaptionText(bool changedOnly)
+{
+    auto const* current = m_document->panel(m_shot, m_panel);
+    m_displayedCaptionText.resize(m_fields.size());
     for (qsizetype i = 0; i < m_fields.size(); ++i) {
         QString text;
         if (current)
@@ -528,8 +552,17 @@ void BoardCaptions::showPanel(int shot, int panel)
                     text = caption.text;
                     break;
                 }
+        // QTextDocument normalizes line endings and some spaces; compare the last raw model value first.
+        if (changedOnly && m_displayedCaptionText[i] == text)
+            continue;
+        m_displayedCaptionText[i] = text;
         auto* editor = m_editors[i];
         QSignalBlocker const block(editor);
+        if (changedOnly) {
+            if (editor == m_editing)
+                m_editing = nullptr;
+            editor->setExtraSelections({});
+        }
         editor->setEnabled(current != nullptr);
         if (editor->toPlainText() != text)
             editor->setPlainText(text);
@@ -735,7 +768,12 @@ void BoardCaptions::storeText(QPlainTextEdit* editor, QString const& field)
         ++m_session;
     }
     QScopedValueRollback<bool> const writing(m_writing, true);
-    m_document->setCaption(m_shot, m_panel, field, editor->toPlainText(), m_session);
+    QString const text = editor->toPlainText();
+    if (m_document->setCaption(m_shot, m_panel, field, text, m_session)) {
+        qsizetype const index = m_editors.indexOf(editor);
+        if (index >= 0 && index < m_displayedCaptionText.size())
+            m_displayedCaptionText[index] = text;
+    }
 }
 
 void BoardCaptions::editFields(bool add)

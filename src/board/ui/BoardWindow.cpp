@@ -105,6 +105,8 @@ BoardWindow::BoardWindow(QWidget* parent) : QMainWindow(parent), m_actions(new A
     connect(&m_document, &BoardDocument::panelReviewStatusChanged, this, &BoardWindow::updateProjectState);
     connect(&m_document, &BoardDocument::panelReviewNoteChanged, this, &BoardWindow::updateProjectState);
     connect(&m_document, &BoardDocument::panelReviewCuesChanged, this, &BoardWindow::updateProjectState);
+    connect(&m_document, &BoardDocument::panelCaptionBatchChanged, this, &BoardWindow::updateProjectState);
+    connect(&m_document, &BoardDocument::panelCaptionBatchChanged, m_captions, &BoardCaptions::refreshCaptionText);
     connect(&m_document, &BoardDocument::projectChanged, this, &BoardWindow::refreshWorkspace);
     connect(m_document.undoStack(), &QUndoStack::cleanChanged, this, &BoardWindow::updateProjectState);
     QTimer::singleShot(0, this, &BoardWindow::offerPackRecovery);
@@ -122,6 +124,7 @@ BoardWindow::BoardWindow(QWidget* parent) : QMainWindow(parent), m_actions(new A
     connect(&m_document, &BoardDocument::panelReviewStatusChanged, m_recoveryTimer, scheduleRecovery);
     connect(&m_document, &BoardDocument::panelReviewNoteChanged, m_recoveryTimer, scheduleRecovery);
     connect(&m_document, &BoardDocument::panelReviewCuesChanged, m_recoveryTimer, scheduleRecovery);
+    connect(&m_document, &BoardDocument::panelCaptionBatchChanged, m_recoveryTimer, scheduleRecovery);
     connect(m_recoveryTimer, &QTimer::timeout, this, [this] {
         if (m_exportingPackedPictures || m_preparingEditableCut || m_cameraMoveShelfOpen || m_timingPassAuditionOpen) {
             if (!m_document.path().isEmpty() && !m_document.undoStack()->isClean())
@@ -299,6 +302,12 @@ void BoardWindow::undo()
             return;
         }
     }
+    if (m_document.nextHistoryChangesCaptionBatch(false)) {
+        if (QString const blocked = captionBatchEditBlock(); !blocked.isEmpty()) {
+            statusBar()->showMessage(blocked, 5500);
+            return;
+        }
+    }
     m_document.undoStack()->undo();
 }
 
@@ -312,6 +321,12 @@ void BoardWindow::redo()
     }
     if (m_document.nextHistoryReplacesPanelArtwork(true)) {
         if (QString const blocked = panelTrayEditBlock(true); !blocked.isEmpty()) {
+            statusBar()->showMessage(blocked, 5500);
+            return;
+        }
+    }
+    if (m_document.nextHistoryChangesCaptionBatch(true)) {
+        if (QString const blocked = captionBatchEditBlock(); !blocked.isEmpty()) {
             statusBar()->showMessage(blocked, 5500);
             return;
         }

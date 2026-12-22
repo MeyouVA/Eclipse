@@ -17,6 +17,7 @@ constexpr unsigned contentChanged = 1;
 constexpr unsigned reviewStatusChanged = 2;
 constexpr unsigned reviewNoteChanged = 4;
 constexpr unsigned reviewCuesChanged = 8;
+constexpr unsigned captionBatchChanged = 16;
 }
 
 class BoardEdit final : public QUndoCommand {
@@ -191,6 +192,41 @@ private:
     QVector<BoardReviewCue> m_before, m_after;
 };
 
+struct CaptionPanelChange {
+    int shot, panel;
+    QVector<Storyboard::Caption> before, after;
+};
+
+class CaptionBatchEdit final : public QUndoCommand {
+public:
+    CaptionBatchEdit(BoardProject& project, unsigned& changes, QVector<CaptionPanelChange> panels)
+        : QUndoCommand(BoardDocument::tr("Replace Selected Captions")), m_project(project), m_changes(changes),
+          m_panels(std::move(panels)) {}
+
+    void redo() override { put(true); }
+    void undo() override { put(false); }
+
+private:
+    void put(bool replacing)
+    {
+        // In the same history stack structural changes are reverted before these addresses are reused.
+        auto const& current = std::as_const(m_project);
+        for (auto const& edit : m_panels) {
+            if (edit.shot < 0 || edit.shot >= current.shots.size() || edit.panel < 0
+                || edit.panel >= current.shots[edit.shot].panels.size()
+                || current.shots[edit.shot].panels[edit.panel].captions != (replacing ? edit.before : edit.after))
+                return;
+        }
+        for (auto const& edit : m_panels)
+            m_project.shots[edit.shot].panels[edit.panel].captions = replacing ? edit.after : edit.before;
+        m_changes |= captionBatchChanged;
+    }
+
+    BoardProject& m_project;
+    unsigned& m_changes;
+    QVector<CaptionPanelChange> m_panels;
+};
+
 struct ExchangeChange {
     int scene, panel;
     QString beforeId, afterId;
@@ -243,8 +279,8 @@ BoardDocument::BoardDocument(QObject* parent) : QObject(parent)
 {
     m_undo.setUndoLimit(100);
     connect(&m_undo, &QUndoStack::indexChanged, this, [this] {
-        // A history jump can include either kind of review edit, or content.
-        // The existing content refresh still wins whenever an ordinary command ran.
+        ++m_captionReplaceRevision;
+        // An ordinary content refresh already includes each individual metadata view.
         unsigned const changes = std::exchange(m_historyChanges, 0u);
         if (!changes || (changes & contentChanged))
             emit projectChanged();
@@ -255,6 +291,8 @@ BoardDocument::BoardDocument(QObject* parent) : QObject(parent)
                 emit panelReviewNoteChanged();
             if (changes & reviewCuesChanged)
                 emit panelReviewCuesChanged();
+            if (changes & captionBatchChanged)
+                emit panelCaptionBatchChanged();
         }
     });
     connect(&m_undo, &QUndoStack::cleanChanged, this, [this](bool clean) {
@@ -312,6 +350,7 @@ void BoardDocument::close()
 void BoardDocument::resetProject(BoardProject project, QString path, bool legacy)
 {
     m_packedPicture.reset();
+    ++m_captionReplaceRevision;
     emit projectAboutToReset();
     {
         QSignalBlocker const block(&m_undo);
@@ -424,6 +463,73 @@ bool BoardDocument::nextHistoryReplacesPanelArtwork(bool redo) const
 {
     int const step = redo ? m_undo.index() : m_undo.index() - 1;
     return step >= 0 && step < m_undo.count() && dynamic_cast<PanelArtworkEdit const*>(m_undo.command(step));
+}
+
+bool BoardDocument::captionReplacementWritable() const
+{
+    return !m_path.isEmpty() && m_projectLock && m_projectLock->isLocked()
+        && (m_pack.isEmpty() || (m_packLock && m_packLock->isLocked()));
+}
+
+bool BoardDocument::captionReplacePreviewCurrent(CaptionReplacePreview const& preview) const
+{
+    return preview.m_issue.isEmpty() && preview.m_owner == this && preview.m_revision == m_captionReplaceRevision
+        && preview.m_path == m_path && preview.m_pack == m_pack && captionReplacementWritable();
+}
+
+bool BoardDocument::applyCaptionReplacements(CaptionReplacePreview const& preview, QVector<int> checkedRows, QString* error)
+{
+    if (error)
+        error->clear();
+    auto fail = [error](QString const& message) {
+        if (error)
+            *error = message;
+        return false;
+    };
+    if (!captionReplacePreviewCurrent(preview))
+        return fail(tr("The storyboard changed. Open a fresh replacement preview."));
+    if (checkedRows.isEmpty() || checkedRows.size() > preview.m_rows.size())
+        return fail(tr("Check the caption fields you want to replace."));
+    std::sort(checkedRows.begin(), checkedRows.end());
+    if (checkedRows.first() < 0 || checkedRows.last() >= preview.m_rows.size()
+        || std::adjacent_find(checkedRows.cbegin(), checkedRows.cend()) != checkedRows.cend())
+        return fail(tr("The checked caption fields are no longer valid."));
+
+    QVector<CaptionPanelChange> panels;
+    for (int const index : std::as_const(checkedRows)) {
+        auto const& row = preview.m_rows[index];
+        if (panels.isEmpty() || panels.last().shot != row.shot || panels.last().panel != row.panel) {
+            auto const* target = panel(row.shot, row.panel);
+            if (!target)
+                return fail(tr("A reviewed panel is no longer available."));
+            panels.push_back({row.shot, row.panel, target->captions, target->captions});
+        }
+        auto& captions = panels.last().after;
+        auto const cell = std::find_if(captions.begin(), captions.end(), [&](Storyboard::Caption const& caption) {
+            return caption.field == row.field && caption.text == row.before;
+        });
+        if (cell == captions.end())
+            return fail(tr("A checked caption changed. Open a fresh replacement preview."));
+        if (row.after.isEmpty())
+            captions.erase(cell);
+        else
+            cell->text = row.after;
+    }
+
+    // Validate the same native save limits as Replace All, without saving or touching the artwork or sidecars.
+    auto staged = m_project;
+    for (auto const& edit : std::as_const(panels))
+        staged.shots[edit.shot].panels[edit.panel].captions = edit.after;
+    if (staged.toBytes(error).isEmpty())
+        return false;
+    m_undo.push(new CaptionBatchEdit(m_project, m_historyChanges, std::move(panels)));
+    return true;
+}
+
+bool BoardDocument::nextHistoryChangesCaptionBatch(bool redo) const
+{
+    int const step = redo ? m_undo.index() : m_undo.index() - 1;
+    return step >= 0 && step < m_undo.count() && dynamic_cast<CaptionBatchEdit const*>(m_undo.command(step));
 }
 
 bool BoardDocument::setPanelReviewStatus(int scene, int panel, BoardPanel::ReviewStatus expected, BoardPanel::ReviewStatus status)

@@ -20,6 +20,8 @@ class BoardStage;
 class BoardThumbnails;
 class BoardTimeline;
 class QDockWidget;
+class QLabel;
+class QPushButton;
 class QMenu;
 class QListView;
 class QPersistentModelIndex;
@@ -98,6 +100,9 @@ private slots:
     void collapseViews(QString const& region);
 
 private:
+    QString captionBatchEditBlock() const;
+    void showCaptionReplacePreview(QPushButton& source, QLabel& finderStatus, QString const& find,
+                                   QString const& replacement, Qt::CaseSensitivity sensitivity);
     QString cameraMoveEditorBlock() const;
     void showCameraMoveMenu(QPoint const& point);
     void showCameraMoveShelf();

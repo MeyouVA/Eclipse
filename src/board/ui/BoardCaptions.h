@@ -25,10 +25,12 @@ class BoardCaptions : public QWidget {
 public:
     explicit BoardCaptions(BoardDocument* document, QWidget* parent = nullptr);
     void showPanel(int shot, int panel);
+    void refreshCaptionText();
     void commitFocusedPanelEdit();
     void setStandaloneDurationBlock(std::function<bool()> blocked);
     bool hasUncommittedPanelEdit() const;
     bool panelFieldHasFocus() const;
+    bool hasCaptionPreedit() const;
 
     struct PendingPanelEdit {
         int shot;
@@ -59,6 +61,7 @@ protected:
 
 private:
     void rebuildFields(QStringList const& fields);
+    void readCaptionText(bool changedOnly);
     void updatePanelLabel();
     void finishDurationEdit();
     void commitDuration();
@@ -80,6 +83,7 @@ private:
     QVBoxLayout* m_fieldsLayout;
     QStringList m_fields;
     QVector<QPlainTextEdit*> m_editors;
+    QVector<QString> m_displayedCaptionText;
     QObject* m_editing = nullptr;
     quint64 m_session = 0;
     int m_shot = -1;

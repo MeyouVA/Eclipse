@@ -82,6 +82,10 @@ void BoardWindow::findInCaptions()
     find->setObjectName(QStringLiteral("BoardFindCaptionButton"));
     auto* replace = buttons->addButton(tr("Replace All"), QDialogButtonBox::ActionRole);
     replace->setObjectName(QStringLiteral("BoardReplaceCaptionButton"));
+    auto* preview = buttons->addButton(tr("Preview Replacements..."), QDialogButtonBox::ActionRole);
+    preview->setObjectName(QStringLiteral("BoardCaptionReplacePreviewButton"));
+    preview->setAutoDefault(false);
+    preview->setToolTip(tr("Review literal changes and pick the exact caption fields to update."));
     layout->addRow(tr("Find"), query);
     layout->addRow(tr("Search in"), scope);
     layout->addRow(tr("Replace with"), replacement);
@@ -114,7 +118,7 @@ void BoardWindow::findInCaptions()
         }
         results->clear();
     };
-    auto clear = [this, status, query, find, replace, captionsOnly, clearDraftHint, clearResults] {
+    auto clear = [this, status, query, find, replace, preview, captionsOnly, clearDraftHint, clearResults] {
         clearDraftHint();
         clearResults();
         m_captions->clearMatchHighlight();
@@ -122,11 +126,19 @@ void BoardWindow::findInCaptions()
         bool const enabled = !m_document.path().isEmpty() && !query->text().isEmpty();
         find->setEnabled(enabled);
         replace->setEnabled(enabled && captionsOnly());
+        preview->setEnabled(enabled && captionsOnly());
     };
     connect(query, &QLineEdit::textChanged, dialog, clear);
     connect(sensitive, &QCheckBox::toggled, dialog, clear);
     connect(&m_document, &BoardDocument::projectChanged, dialog, clear);
-    auto updateScope = [dialog, layout, replacement, replace, scopeKind, clear] {
+    connect(&m_document, &BoardDocument::panelCaptionBatchChanged, dialog, [captionsOnly, status, clearDraftHint, clearResults] {
+        if (!captionsOnly())
+            return;
+        clearDraftHint();
+        clearResults();
+        status->clear();
+    });
+    auto updateScope = [dialog, layout, replacement, replace, preview, scopeKind, clear] {
         auto const kind = scopeKind();
         QString title = tr("Find in Captions");
         if (kind == FindScope::PanelNames)
@@ -137,6 +149,7 @@ void BoardWindow::findInCaptions()
         bool const captions = kind == FindScope::Captions;
         layout->setRowVisible(replacement, captions);
         replace->setVisible(captions);
+        preview->setVisible(captions);
         clear();
     };
     connect(scope, &QComboBox::currentIndexChanged, dialog, updateScope);
@@ -282,6 +295,10 @@ void BoardWindow::findInCaptions()
             status->setText(tr("Use Go to Stage to finish or cancel the text before replacing captions."));
         else
             status->setText(changed == 0 ? tr("No captions changed.") : tr("Updated %n caption(s).", nullptr, changed));
+    });
+    connect(preview, &QPushButton::clicked, dialog, [this, preview, query, replacement, status, sensitivity, captionsOnly] {
+        if (captionsOnly())
+            showCaptionReplacePreview(*preview, *status, query->text(), replacement->text(), sensitivity());
     });
     dialog->show();
     query->setFocus();

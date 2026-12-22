@@ -135,6 +135,27 @@ public:
     // ValidateOnly returns the same prospective count/error without changing the document or its history.
     int replaceCaptionText(QString const& find, QString const& replacement, Qt::CaseSensitivity sensitivity,
                            CaptionReplaceMode mode, QString* error);
+struct CaptionReplacement {
+        int shot, panel;
+        QString field, before, after;
+        int replacements;
+    };
+    class CaptionReplacePreview {
+    public:
+        QVector<CaptionReplacement> const& rows() const { return m_rows; }
+        QString const& issue() const { return m_issue; }
+    private:
+        friend class BoardDocument;
+        BoardDocument const* m_owner = nullptr;
+        quint64 m_revision = 0;
+        QString m_path, m_pack, m_issue;
+        QVector<CaptionReplacement> m_rows;
+    };
+    CaptionReplacePreview previewCaptionReplacements(QString const& find, QString const& replacement,
+                                                      Qt::CaseSensitivity sensitivity) const;
+    bool captionReplacePreviewCurrent(CaptionReplacePreview const& preview) const;
+    bool applyCaptionReplacements(CaptionReplacePreview const& preview, QVector<int> checkedRows, QString* error = nullptr);
+    bool nextHistoryChangesCaptionBatch(bool redo) const;
     bool addCaptionField(QString const& field);
     bool removeCaptionField(QString const& field);
     bool canDuplicateShot(int shot) const;
@@ -162,6 +183,7 @@ signals:
     void panelReviewStatusChanged();
     void panelReviewNoteChanged();
     void panelReviewCuesChanged();
+    void panelCaptionBatchChanged();
 
 private:
     struct PreparedCopy {
@@ -173,6 +195,7 @@ private:
     std::optional<PreparedCopy> prepareCopy(CopyDraft const& draft, QString* error) const;
     bool openPackLocked(QString const& canonical, bool keepCache, std::unique_ptr<QLockFile> lock, QString* error);
     bool hasPanel(int shot, int panel) const;
+    bool captionReplacementWritable() const;
     bool hasLayer(int shot, int panel, int layer) const;
     static bool writePanelCaption(BoardPanel& panel, QString const& field, QString const& text);
     static void appendLibraryLayer(QVector<BoardLayer>& items, BoardLayer layer);
@@ -199,6 +222,7 @@ private:
     BoardProject m_project;
     QString m_path;
     unsigned m_historyChanges = 0;
+    quint64 m_captionReplaceRevision = 0;
     QUndoStack m_undo;
     std::unique_ptr<QLockFile> m_projectLock;
     std::unique_ptr<QLockFile> m_packLock;
