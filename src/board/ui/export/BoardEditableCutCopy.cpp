@@ -1,11 +1,13 @@
-// Eclipse - prepare a separate editable picture cut without saving the open storyboard.
+// Eclipse - prepare a separate editable cut without saving the open storyboard.
 #include "board/ui/export/BoardExport.h"
 
 #include "board/model/BoardDocument.h"
 #include "board/model/BoardProjectFolder.h"
+#include "board/model/BoardSoundtrackReference.h"
 #include "board/ui/BoardFrameNumbers.h"
 #include "board/ui/export/BoardClosedPictureArt.h"
 
+#include <QCheckBox>
 #include <QCoreApplication>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -26,6 +28,7 @@
 #include <QStatusBar>
 #include <QVBoxLayout>
 #include <algorithm>
+#include <memory>
 #include <optional>
 
 #ifdef Q_OS_WIN
@@ -45,6 +48,7 @@ void warning(QWidget& host, QString const& text)
 
 #ifdef Q_OS_WIN
 namespace Local = local_files_windows;
+namespace Reference = BoardSoundtrackReference;
 constexpr qsizetype maxPanels = 32;
 constexpr int maxFrames = 24000;
 constexpr qint64 maxArtBytes = 48 * 1024 * 1024;
@@ -60,6 +64,16 @@ struct Range {
         return QStringLiteral("Editable_Cut_%1-%2").arg(BoardFrameNumbers::display(offset, start))
             .arg(BoardFrameNumbers::display(offset, end - 1));
     }
+};
+
+struct SoundChoice {
+    Reference::Source source;
+    Reference::EditableClip clip;
+};
+
+struct Choice {
+    Range range;
+    std::optional<SoundChoice> sound;
 };
 
 qsizetype rowAt(QVector<BoardSpan> const& spans, int scene, int panel)
@@ -109,6 +123,26 @@ QString omissions()
               "The open storyboard is not saved or switched.");
 }
 
+QString withSoundOmissions()
+{
+    return tr("Editable .ecb with the selected pictures and verified soundtrack overlap. No Library, private review data, "
+              "project title details, source media paths or source-file metadata. The open storyboard is not saved or switched.");
+}
+
+QString soundSummary(BoardProject const& project, Range const& range, Reference::EditableClip const& clip)
+{
+    int const first = range.start + clip.localStart;
+    QString result = tr("44,100 Hz %1 PCM: displayed frames %2 to %3 inclusive, %4 sample frames. "
+                        "There is no clip on the %5 leading and %6 trailing frames.")
+        .arg(clip.wave.format.channels == 1 ? tr("mono") : tr("stereo"))
+        .arg(BoardFrameNumbers::display(project.startFrame, first))
+        .arg(BoardFrameNumbers::display(project.startFrame, first + clip.length - 1))
+        .arg(clip.wave.sampleFrames).arg(clip.localStart).arg(range.end - first - clip.length);
+    if (clip.muted)
+        result += tr("\nThe copied clip stays muted. The selected audio samples are still included.");
+    return result;
+}
+
 QLabel* plain(QString const& text, QWidget& parent)
 {
     auto* const label = new QLabel(text, &parent);
@@ -146,14 +180,15 @@ bool artworkSupported(BoardProject const& project, QVector<BoardSpan> const& spa
     return true;
 }
 
-std::optional<Range> chooseRange(QWidget& host, BoardProject const& project, QVector<BoardSpan> const& spans,
-                                BoardSpan const& current, std::function<QString()> const& block)
+std::optional<Choice> chooseRange(QWidget& host, BoardProject const& project, QString const& sourcePath,
+    QVector<BoardSpan> const& spans, BoardSpan const& current, std::function<QString()> const& block)
 {
     QDialog dialog(&host);
     dialog.setObjectName(QStringLiteral("BoardEditableCutRange"));
     dialog.setWindowTitle(tr("Prepare Editable Cut Copy"));
     auto* const layout = new QVBoxLayout(&dialog);
-    layout->addWidget(plain(omissions(), dialog));
+    auto* const intro = plain(omissions(), dialog);
+    layout->addWidget(intro);
     auto* const grid = new QGridLayout;
     grid->addWidget(new QLabel(tr("Scene"), &dialog), 0, 1);
     grid->addWidget(new QLabel(tr("Panel"), &dialog), 0, 2);
@@ -187,12 +222,21 @@ std::optional<Range> chooseRange(QWidget& host, BoardProject const& project, QVe
     rows->setLineWrapMode(QPlainTextEdit::NoWrap);
     rows->setMinimumHeight(0);
     layout->addWidget(rows, 1);
+    auto* const includeSound = new QCheckBox(tr("Include &editable soundtrack"), &dialog);
+    includeSound->setObjectName(QStringLiteral("BoardEditableCutIncludeSound"));
+    includeSound->setToolTip(tr("Only the overlapping part of a matching local 44,100 Hz mono or stereo PCM WAV is copied."));
+    layout->addWidget(includeSound);
+    auto* const soundDetail = plain({}, dialog);
+    soundDetail->setObjectName(QStringLiteral("BoardEditableCutSoundDetail"));
+    layout->addWidget(soundDetail);
     auto* const buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
     auto* const next = buttons->button(QDialogButtonBox::Ok);
     next->setText(tr("Choose Folder..."));
     layout->addWidget(buttons);
 
     std::optional<Range> selected;
+    std::optional<Reference::Source> pcmSource;
+    std::optional<SoundChoice> sound;
     auto const sync = [&] {
         {
             QSignalBlocker const firstGuard(firstPanel), lastGuard(lastPanel);
@@ -202,8 +246,38 @@ std::optional<Range> chooseRange(QWidget& host, BoardProject const& project, QVe
         QString issue = block();
         selected = issue.isEmpty() ? rangeAt(project, spans, rowAt(spans, firstScene->value() - 1, firstPanel->value() - 1),
             rowAt(spans, lastScene->value() - 1, lastPanel->value() - 1), issue) : std::nullopt;
-        next->setEnabled(selected.has_value());
         detail->setText(selected ? frameSummary(project, *selected) : issue);
+        bool const wantsSound = includeSound->isChecked();
+        sound.reset();
+        intro->setText(wantsSound ? withSoundOmissions() : omissions());
+        soundDetail->setVisible(wantsSound);
+        if (!wantsSound) {
+            pcmSource.reset();
+        } else if (!selected) {
+            soundDetail->setText(tr("Choose a valid range to check the soundtrack."));
+        } else if (project.sound.asset.isEmpty()) {
+            soundDetail->setText(tr("There is no soundtrack. Turn off this option to copy pictures only."));
+        } else if (qint64(std::max(selected->start, project.sound.start))
+                   >= std::min<qint64>(selected->end, qint64(project.sound.start) + project.sound.length)) {
+            soundDetail->setText(tr("No soundtrack overlaps these panels. Turn off this option to copy pictures only."));
+        } else {
+            if (!pcmSource)
+                pcmSource = Reference::inspectEditableClip(project, sourcePath);
+            if (!pcmSource->issue.isEmpty()) {
+                soundDetail->setText(pcmSource->issue);
+            } else {
+                auto const& last = spans.last();
+                auto const plan = Reference::prepareEditableClip(project.sound, project.fps, project.startFrame,
+                    {selected->start, selected->end, last.start + last.length}, pcmSource->format);
+                if (plan.issue.isEmpty()) {
+                    sound.emplace(SoundChoice{*pcmSource, plan});
+                    soundDetail->setText(soundSummary(project, *selected, plan));
+                } else {
+                    soundDetail->setText(plan.issue);
+                }
+            }
+        }
+        next->setEnabled(selected.has_value() && (!wantsSound || sound.has_value()));
         QStringList labels;
         if (selected) {
             int newPanel = 1;
@@ -224,11 +298,12 @@ std::optional<Range> chooseRange(QWidget& host, BoardProject const& project, QVe
     };
     for (auto* field : {firstScene, firstPanel, lastScene, lastPanel})
         QObject::connect(field, &QSpinBox::valueChanged, &dialog, sync);
+    QObject::connect(includeSound, &QCheckBox::toggled, &dialog, sync);
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
         for (auto* field : {firstScene, firstPanel, lastScene, lastPanel})
             field->interpretText();
         sync();
-        if (!selected)
+        if (!selected || (includeSound->isChecked() && !sound))
             return;
         QString issue;
         if (!artworkSupported(project, spans, *selected, issue)) {
@@ -241,11 +316,13 @@ std::optional<Range> chooseRange(QWidget& host, BoardProject const& project, QVe
     sync();
     fit(dialog, host, QSize(460, 332));
     firstScene->setFocus();
-    return dialog.exec() == QDialog::Accepted ? selected : std::nullopt;
+    if (dialog.exec() != QDialog::Accepted || !selected)
+        return {};
+    return Choice{*selected, sound};
 }
 
 bool confirm(QWidget& host, BoardProject const& project, QVector<BoardSpan> const& spans, Range const& range,
-             QString const& destination)
+             QString const& destination, Reference::EditableClip const* clip)
 {
     QDialog dialog(&host);
     dialog.setObjectName(QStringLiteral("BoardEditableCutConfirm"));
@@ -256,7 +333,12 @@ bool confirm(QWidget& host, BoardProject const& project, QVector<BoardSpan> cons
     layout->addWidget(plain(tr("Scene %1, panel %2 to scene %3, panel %4.\n%5")
         .arg(first.shot + 1).arg(first.panel + 1).arg(last.shot + 1).arg(last.panel + 1)
         .arg(frameSummary(project, range)), dialog));
-    layout->addWidget(plain(omissions(), dialog));
+    if (clip) {
+        layout->addWidget(plain(withSoundOmissions(), dialog));
+        layout->addWidget(plain(soundSummary(project, range, *clip), dialog));
+    } else {
+        layout->addWidget(plain(omissions(), dialog));
+    }
     auto* const path = new QPlainTextEdit(QDir::toNativeSeparators(destination), &dialog);
     path->setObjectName(QStringLiteral("BoardEditableCutPath"));
     path->setAccessibleName(tr("New editable Storyboard file"));
@@ -267,13 +349,13 @@ bool confirm(QWidget& host, BoardProject const& project, QVector<BoardSpan> cons
     auto* const buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
     auto* const create = buttons->button(QDialogButtonBox::Ok);
     create->setObjectName(QStringLiteral("BoardEditableCutCreate"));
-    create->setText(tr("Create Picture-Only Cut Copy"));
+    create->setText(clip ? tr("Create Cut Copy with Soundtrack") : tr("Create Picture-Only Cut Copy"));
     auto* const cancel = buttons->button(QDialogButtonBox::Cancel);
     cancel->setDefault(true);
     layout->addWidget(buttons);
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    fit(dialog, host, QSize(460, 255));
+    fit(dialog, host, QSize(460, clip ? 317 : 255));
     cancel->setFocus();
     return dialog.exec() == QDialog::Accepted;
 }
@@ -349,9 +431,10 @@ void BoardExport::editableCut(QMainWindow& owner, QWidget& host, BoardDocument c
     qsizetype const at = rowAt(spans, shot, panel);
     if (at < 0)
         return;
-    auto const range = chooseRange(host, project, spans, spans[at], block);
-    if (!range || !stillCurrent())
+    auto const choice = chooseRange(host, project, source->path, spans, spans[at], block);
+    if (!choice || !stillCurrent())
         return;
+    auto const& range = choice->range;
 
     QDir initial = QFileInfo(source->path).absoluteDir();
     initial.cdUp();
@@ -369,7 +452,7 @@ void BoardExport::editableCut(QMainWindow& owner, QWidget& host, BoardDocument c
     if (picker.exec() != QDialog::Accepted || !stillCurrent())
         return;
 
-    QString const folder = range->name(project.startFrame);
+    QString const folder = range.name(project.startFrame);
     auto const path = Local::absolute(picker.selectedFiles().value(0));
     QString const prefix = QStringLiteral(".eclipse-cut-");
     constexpr qsizetype longestAsset = sizeof("/elements/drawings/") - 1 + 64 + sizeof(".ecd") - 1;
@@ -384,10 +467,17 @@ void BoardExport::editableCut(QMainWindow& owner, QWidget& host, BoardDocument c
         return;
     }
     QString const destination = QDir(path->text()).filePath(folder + u'/' + folder + QStringLiteral(".ecb"));
-    if (!confirm(host, project, spans, *range, destination) || !stillCurrent())
-        return;
-
     QString issue;
+    std::unique_ptr<Reference::PinnedWave> audio;
+    if (choice->sound) {
+        audio = Reference::PinnedWave::openEditableClip(project, source->path, choice->sound->source, choice->sound->clip, &issue);
+        if (!audio) {
+            warning(host, issue);
+            return;
+        }
+    }
+    if (!confirm(host, project, spans, range, destination, choice->sound ? &choice->sound->clip : nullptr) || !stillCurrent())
+        return;
     auto const published = [&] {
         auto const fail = [&](char const* message) { issue = tr(message); return false; };
         auto const input = board_local_picture::pinSource(source->path);
@@ -404,9 +494,14 @@ void BoardExport::editableCut(QMainWindow& owner, QWidget& host, BoardDocument c
         Local::StagedFolder stage(output->leaf(), prefix);
         if (!stage.isValid())
             return fail("Could not create a temporary sibling folder. No editable cut was published.");
-        if (!BoardProjectFolder::writeEditableCut(cutFrom(project, spans, *range),
-                [&](QString const& name, QByteArray const& bytes) { return stage.addFolderFile(name, bytes); }, &issue))
+        auto const copy = cutFrom(project, spans, range);
+        auto const stageFile = [&](QString const& name, QByteArray const& bytes) { return stage.addFolderFile(name, bytes); };
+        bool const written = audio ? BoardProjectFolder::writeEditableCutWithSound(copy, *audio, stageFile, &issue)
+                                   : BoardProjectFolder::writeEditableCut(copy, stageFile, &issue);
+        if (!written)
             return false;
+        if (audio && (!stillCurrent() || !audio->sourceUnchanged()))
+            return fail("The storyboard or soundtrack changed. No editable cut was published.");
         auto const latest = Local::inspect(input->handle, false);
         if (!latest || board_local_picture::sourceStamp(source->path, *latest) != *source)
             return fail("The source storyboard changed. No editable cut was published.");
@@ -414,6 +509,7 @@ void BoardExport::editableCut(QMainWindow& owner, QWidget& host, BoardDocument c
             return fail("Could not publish the new folder. Existing files were not replaced.");
         return true;
     }();
+    audio.reset();
     if (published)
         owner.statusBar()->showMessage(tr("Editable cut copy created at %1. The open storyboard was not saved.")
             .arg(QDir::toNativeSeparators(destination)), 6000);

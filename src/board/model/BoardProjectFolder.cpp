@@ -1,6 +1,7 @@
 #include "board/model/BoardProjectFolder.h"
 #include "board/model/BoardProject.h"
 #include "board/model/BoardProjectJson.h"
+#include "board/model/BoardSoundtrackReference.h"
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -15,6 +16,8 @@
 #include <QSaveFile>
 #include <QScopeGuard>
 #include <QSet>
+
+#include <optional>
 
 namespace {
 QString tr(char const* message) { return QCoreApplication::translate("BoardProject", message); }
@@ -277,7 +280,8 @@ bool BoardProjectFolder::save(QString const& path, QByteArray const& embedded, Q
     return true;
 }
 
-bool BoardProjectFolder::writeEditableCut(BoardProject const& copy,
+namespace {
+bool writeCut(BoardProject const& copy, BoardSoundtrackReference::PinnedWave const* audio,
     std::function<bool(QString const&, QByteArray const&)> const& write, QString* error)
 {
     if (!write || copy.sound != BoardSound{} || !copy.library.isEmpty() || !copy.reviewExchangeId.isEmpty()
@@ -297,7 +301,13 @@ bool BoardProjectFolder::writeEditableCut(BoardProject const& copy,
             }
         }
     }
-    QByteArray const embedded = BoardProjectJson::projectBytes(copy, error, BoardProjectJson::ImageEncoding::CleanPng);
+    std::optional<BoardProject> withSound;
+    if (audio) {
+        withSound = copy;
+        if (!audio->attachEditableClip(*withSound))
+            return fail(error, tr("The soundtrack no longer matches the exact editable cut."));
+    }
+    QByteArray const embedded = BoardProjectJson::projectBytes(withSound ? *withSound : copy, error, BoardProjectJson::ImageEncoding::CleanPng);
     if (embedded.isEmpty())
         return false;
     QSet<QString> written;
@@ -318,8 +328,36 @@ bool BoardProjectFolder::writeEditableCut(BoardProject const& copy,
             return name;
         }, manifest, error))
         return false;
+    if (audio) {
+        quint64 const bytes = audio->byteCount();
+        if (bytes <= 44 || bytes > quint64(BoardSoundtrackReference::maxEditablePcmBytes + 44))
+            return fail(error, tr("The reviewed soundtrack exceeds the editable clip limit."));
+        QByteArray wav;
+        wav.reserve(qsizetype(bytes));
+        auto const append = [&](QByteArrayView part) {
+            if (quint64(part.size()) > bytes - quint64(wav.size()))
+                return false;
+            wav.append(part.data(), part.size());
+            return true;
+        };
+        if (!audio->write(append) || quint64(wav.size()) != bytes || !write(QStringLiteral("audio/") + withSound->sound.asset, wav))
+            return fail(error, tr("The complete soundtrack could not be staged. No editable cut was published."));
+    }
     return write(copy.name + QStringLiteral(".ecb"), manifest)
         || fail(error, tr("The storyboard manifest could not be staged. No editable cut was published."));
+}
+} // namespace
+
+bool BoardProjectFolder::writeEditableCut(BoardProject const& copy,
+    std::function<bool(QString const&, QByteArray const&)> const& write, QString* error)
+{
+    return writeCut(copy, nullptr, write, error);
+}
+
+bool BoardProjectFolder::writeEditableCutWithSound(BoardProject const& copy, BoardSoundtrackReference::PinnedWave const& audio,
+    std::function<bool(QString const&, QByteArray const&)> const& write, QString* error)
+{
+    return writeCut(copy, &audio, write, error);
 }
 
 bool BoardProjectFolder::assemble(QString const& path, QJsonObject& manifest, QString* error)

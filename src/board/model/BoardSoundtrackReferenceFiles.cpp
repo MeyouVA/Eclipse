@@ -41,6 +41,7 @@ namespace Local = local_files_windows;
 struct Wave {
     Format format;
     qsizetype pcmAt = 0;
+    bool plainEditable = true;
 };
 
 Wave waveInfo(QByteArrayView file)
@@ -70,11 +71,15 @@ Wave waveInfo(QByteArrayView file)
                 return {};
             wave.format.rate = int(rate);
             wave.format.channels = channels;
+            wave.plainEditable = wave.plainEditable && (size == 16 || (size == 18 && u16(i + 16) == 0));
         } else if (kind == "data") {
             if (wave.pcmAt || !size)
                 return {};
             dataBytes = size;
             wave.pcmAt = i;
+            wave.plainEditable = wave.plainEditable && wave.format.rate != 0;
+        } else if (kind != "JUNK" && kind != "PAD ") {
+            wave.plainEditable = false;
         }
         i += qsizetype(size + (size & 1));
     }
@@ -101,7 +106,7 @@ struct Input {
     }
 };
 
-Input openSource(BoardProject const& project, QString const& projectPath, QByteArrayView expectedContent = {})
+Input openSource(BoardProject const& project, QString const& projectPath, QByteArrayView expectedContent = {}, bool editableClip = false)
 {
     auto const denied = [](char const* problem) {
         Input unavailable;
@@ -144,6 +149,8 @@ Input openSource(BoardProject const& project, QString const& projectPath, QByteA
     auto const parsed = waveInfo(input.bytes);
     if (!parsed.format.rate)
         return denied("The soundtrack is not a complete mono or stereo 16-bit PCM WAV.");
+    if (editableClip && !parsed.plainEditable)
+        return denied("Use a plain PCM WAV without extra sound chunks or format extensions for an editable clip.");
     input.pcmAt = parsed.pcmAt;
     input.description.format = parsed.format;
 
@@ -226,6 +233,18 @@ std::optional<Plan> checkedPlan(BoardProject const& project, Input const& input,
     return plan;
 }
 
+std::optional<int> exactCutFrameCount(BoardProject const& project)
+{
+    qint64 frames = 0;
+    for (auto const& shot : project.shots)
+        for (auto const& panel : shot.panels) {
+            if (panel.length <= 0 || frames + panel.length > std::numeric_limits<int>::max())
+                return {};
+            frames += panel.length;
+        }
+    return int(frames);
+}
+
 std::optional<QByteArrayView> sourcePcm(Input const& input, Plan const& plan)
 {
     int const stride = plan.format.channels * 2;
@@ -266,6 +285,7 @@ struct PinnedWave::Data {
 #ifdef Q_OS_WIN
     Input input;
     Plan plan;
+    std::optional<EditableClip> editable;
 #endif
 };
 
@@ -294,7 +314,7 @@ std::unique_ptr<PinnedWave> PinnedWave::open(BoardProject const& project, QStrin
         fail(error, "The reviewed sample window is not present in this WAV.");
         return {};
     }
-    return std::unique_ptr<PinnedWave>(new PinnedWave(std::make_unique<Data>(Data{std::move(input), *plan})));
+    return std::unique_ptr<PinnedWave>(new PinnedWave(std::make_unique<Data>(Data{std::move(input), *plan, std::nullopt})));
 #else
     Q_UNUSED(project);
     Q_UNUSED(path);
@@ -302,6 +322,60 @@ std::unique_ptr<PinnedWave> PinnedWave::open(BoardProject const& project, QStrin
     Q_UNUSED(reviewedPlan);
     fail(error, "Soundtrack WAV export currently requires a local Windows NTFS folder.");
     return {};
+#endif
+}
+
+std::unique_ptr<PinnedWave> PinnedWave::openEditableClip(BoardProject const& project, QString const& path,
+    Source const& reviewedSource, EditableClip const& reviewedClip, QString* error)
+{
+    if (error)
+        error->clear();
+#ifdef Q_OS_WIN
+    auto input = openSource(project, path, {}, true);
+    if (!input.description.issue.isEmpty() || input.description != reviewedSource) {
+        fail(error, "The soundtrack changed or is no longer safely readable. Review the cut again.");
+        return {};
+    }
+    auto const count = exactCutFrameCount(project);
+    if (!count || !reviewedClip.issue.isEmpty()) {
+        fail(error, "The reviewed storyboard timing is no longer available.");
+        return {};
+    }
+    auto const& scope = reviewedClip.wave.scope;
+    auto const checked = prepareEditableClip(project.sound, project.fps, project.startFrame,
+        Scope{scope.first, scope.end, *count}, input.description.format);
+    if (!checked.issue.isEmpty() || checked != reviewedClip || !sourcePcm(input, checked.wave)) {
+        fail(error, "The exact reviewed clip or sample window changed. Review the cut again.");
+        return {};
+    }
+    return std::unique_ptr<PinnedWave>(new PinnedWave(std::make_unique<Data>(Data{std::move(input), checked.wave, checked})));
+#else
+    Q_UNUSED(project);
+    Q_UNUSED(path);
+    Q_UNUSED(reviewedSource);
+    Q_UNUSED(reviewedClip);
+    fail(error, "Editable soundtrack copies currently require a local Windows NTFS folder.");
+    return {};
+#endif
+}
+
+bool PinnedWave::attachEditableClip(BoardProject& cut) const
+{
+#ifdef Q_OS_WIN
+    if (!m_data->editable || cut.sound != BoardSound{})
+        return false;
+    auto const& clip = *m_data->editable;
+    auto const count = exactCutFrameCount(cut);
+    if (!count || *count != clip.wave.scope.end - clip.wave.scope.first || cut.fps != clip.fps
+        || qint64(cut.startFrame) + 1 != clip.wave.firstDisplay || clip.localStart < 0
+        || clip.length <= 0 || qint64(clip.localStart) + clip.length > *count)
+        return false;
+    cut.sound = {QStringLiteral("6375742d736f756e64747261636b3031.wav"), say("Cut soundtrack"),
+        clip.localStart, clip.length, clip.muted, 0};
+    return true;
+#else
+    Q_UNUSED(cut);
+    return false;
 #endif
 }
 
@@ -355,6 +429,17 @@ Source inspect(BoardProject const& project, QString const& projectPath)
     Q_UNUSED(project);
     Q_UNUSED(projectPath);
     return {{}, {}, say("Soundtrack WAV export currently requires a local Windows NTFS folder.")};
+#endif
+}
+
+Source inspectEditableClip(BoardProject const& project, QString const& projectPath)
+{
+#ifdef Q_OS_WIN
+    return openSource(project, projectPath, {}, true).description;
+#else
+    Q_UNUSED(project);
+    Q_UNUSED(projectPath);
+    return {{}, {}, say("Editable soundtrack copies currently require a local Windows NTFS folder.")};
 #endif
 }
 
