@@ -30,6 +30,7 @@ class LayerPanel;
 class NodeView;
 class QComboBox;
 class QDockWidget;
+class QHBoxLayout;
 class QListWidget;
 class Xsheet;
 class QLabel;
@@ -1051,6 +1052,7 @@ private:
     // The parts of that: a view put in a panel of its own, and the views that take some making.
     QDockWidget* addView(QString const& title, QString const& name, QWidget* content, Qt::DockWidgetArea area);
     void createCameraView();
+    void addCameraContactSheet(QWidget& context, QHBoxLayout& row);
     void createTimelineView();
     std::function<void(QMenu&)> createPlaybackRangesMenu(QDockWidget& dock);
     void addExposurePatterns(ViewTitleBar& bar);
@@ -1372,6 +1374,7 @@ private:     // while a template is being edited: the scene put aside
     bool m_reviewingTransformCycle = false; // Keep the review separate from the ordinary periodic save.
     bool m_reviewingDrawingTakes = false;
     bool m_reviewingExposurePatterns = false;
+    bool m_reviewingCameraContactSheet = false;
     int m_playSpeed = 100;
     int m_loopPause = 0;        // ms the last frame is held before a loop plays again (Preferences)
     int m_playStop = -1;   // -1: the end of the scene, however long it gets

@@ -665,6 +665,7 @@ void MainWindow::createCameraView()
     playbackSolo->setFocusPolicy(Qt::NoFocus);
     playbackSolo->hide();
     contextRow->addWidget(playbackSolo, 0, Qt::AlignLeft | Qt::AlignVCenter);
+    addCameraContactSheet(*context, *contextRow);
     bar->setContextWidget(context);
     connect(clearSolo, &QToolButton::clicked, m_document, &Document::clearSolo);
 

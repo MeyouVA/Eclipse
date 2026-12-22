@@ -34,6 +34,17 @@ same frame. The Wipe shows A from the left and B from the right. <b>Changed pixe
 The captures last only in this window and scene; nothing is saved or exported. Clear the captures before comparing at a new output size.
 This comparison supports ordinary local 2D layer stacks, up to 4096 pixels per side and 8,388,608 pixels per frame.
 Linked pictures, colour-managed renders, custom graphs, effects and pose drivers are not captured.</p>
+<h2 id="camera-contact-sheet">Camera Frame Contact Sheet</h2>
+<p>Pause playback and finish any active editor. Choose <b>Sheet</b> in the Camera title (or Tab to it and press Space).
+Enter two to twelve different displayed frame numbers separated by commas, such as <code>1, 5, 12</code>, and choose
+<b>Capture Frames</b>. The aligned thumbnails follow the entered order. The Camera output includes the authored paper;
+the preview checkerboard shows transparency, but isn't part of the PNG. The playhead and the live Camera do not move.</p>
+<p>To keep this preview, enter a new full local <code>.png</code> path outside the source scene folder and choose
+<b>Save PNG</b>. This writes one labelled PNG with no project name, paths, or sidecar. It requires a saved ordinary local
+Windows NTFS scene and never replaces a file or saves the scene. Closing the review discards its frozen preview.</p>
+<p>The sheet uses ordinary local 8-bit 2D Camera results, without links, custom graphs, effects, mattes, or managed colour.
+Large scenes may need fewer sampled frames. Each thumbnail fits within 320 by 200 pixels, and isn't enlarged.</p>
+
 <h2 id="depth">Depth</h2>
 <p><b>Scene &gt; Scene Settings &gt; Projection</b> can be Orthographic: depth then only puts layers in front of and behind one another.</p>
 <p>Every layer has a depth (Z). Nearer layers look bigger and slide by faster when the camera moves. The <b>Top</b>, <b>Side</b> and

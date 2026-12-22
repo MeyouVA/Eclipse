@@ -401,6 +401,7 @@ void MainWindow::autoSaveNow()
 {
     // These independent review dialogs do not save the open scene during their modal event loops.
     if (m_storyboardRangeBusy || m_reviewingTransformCycle || m_reviewingDrawingTakes || m_reviewingExposurePatterns
+        || m_reviewingCameraContactSheet
         || m_path.isEmpty() || !m_document->unsaved() || m_playTimer.isActive())
         return;
     // Not in the middle of a stroke: once nothing has been done for a moment (Preferences); until then, tried again.
