@@ -139,7 +139,7 @@ private:
 namespace {
 // Preferences: the view in use has a red border round it (on), or looks as the others do.
 bool gViewBorder = true;
-QColor gViewBorderColour(0xc8, 0x28, 0x1e);
+QColor gViewBorderColour(0x38, 0xa0, 0xb0);
 // While a template is edited: the Camera view's border in its own colour (Preferences > Templates), whether in use or not.
 QColor gTemplateEditBorder;
 

@@ -55,14 +55,14 @@ public:
         // Ctrl-click can clear item selection without changing the panel that is open.
         bool const current = index == m_view->currentIndex();
         QColor const border = current ? option.palette.highlight().color() : option.palette.mid().color();
-        painter->fillRect(card, option.palette.window());
-        painter->setPen(option.palette.shadow().color());
-        painter->drawRect(card.adjusted(0, 0, -1, -1));
         QRect const inside = card.adjusted(5, 5, -5, -5);
-        painter->setPen(border);
-        painter->drawRect(inside);
-        if (current)
-            painter->drawRect(inside.adjusted(-1, -1, 1, 1));
+        // One rounded card; the panel that is open has a thicker edge in the accent.
+        painter->setRenderHint(QPainter::Antialiasing);
+        painter->setPen(QPen(border, current ? 2.0 : 1.0));
+        painter->setBrush(option.palette.alternateBase());
+        painter->drawRoundedRect(QRectF(inside).adjusted(-1.0, -1.0, 1.0, 1.0), 5, 5);
+        painter->setBrush(Qt::NoBrush);
+        painter->setRenderHint(QPainter::Antialiasing, false);
         if (option.state.testFlag(QStyle::State_HasFocus)) {
             painter->setPen(QPen(option.palette.windowText().color(), 1, Qt::DashLine));
             painter->drawRect(inside.adjusted(-3, -3, 3, 3));
@@ -100,6 +100,8 @@ public:
         auto const icon = index.data(Qt::DecorationRole).value<QIcon>();
         QRect const art(QPoint(inside.left() + 2, title.bottom() + 1), thumbnailSize);
         icon.paint(painter, art);
+        painter->setPen(option.palette.mid().color());
+        painter->drawRect(art.adjusted(0, 0, -1, -1));
         auto const layers = index.data(layerNamesRole).toStringList();
         for (int i = 0; i < std::min(5, int(layers.size())); ++i) {
             QRect const cell(art.right() + 2, art.top() + i * 24, 18, 23);

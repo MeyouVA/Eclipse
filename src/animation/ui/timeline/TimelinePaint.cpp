@@ -71,7 +71,9 @@ void Timeline::paintCells(QPainter& p, TimelinePaintSpace const& space)
         for (int f = firstFrame; f <= lastFrame; ++f) {
             int const x = header + f * cw - sx;
             if (!param && layer.drawingAt(f) != Layer::kNoDrawing) {
-                p.fillRect(x, y + 3, cw, rh - 6, layerIndex == m_layer ? exposedCurrent : exposed);
+                QColor const cell = layerIndex == m_layer ? exposedCurrent : exposed;
+                p.fillRect(x, y + 3, cw, rh - 6, cell);
+                p.fillRect(x, y + 3, cw, 1, cell.lighter(118));
                 if (layer.isKey(f)) {
                     p.fillRect(x, y + 3, 1, rh - 6, line);
                     p.setPen(Qt::NoPen);
@@ -88,8 +90,18 @@ void Timeline::paintCells(QPainter& p, TimelinePaintSpace const& space)
                 p.fillRect(x, y + 1, cw, 3, layer.frameMarks.value(f));
             // A line between frames where there is room for one; else every fifth.
             if (cw >= 7 || (f + 1) % 5 == 0) {
+                // Inside one held exposure the line is faint, so that the exposure reads as one block.
+                bool const held = !param && f < lastFrame && layer.drawingAt(f) != Layer::kNoDrawing
+                                  && layer.drawingAt(f + 1) != Layer::kNoDrawing && !layer.isKey(f + 1);
                 p.setPen(line);
-                p.drawLine(x + cw - 1, y, x + cw - 1, y + rh - 1);
+                if (held) {
+                    p.drawLine(x + cw - 1, y, x + cw - 1, y + 2);
+                    p.drawLine(x + cw - 1, y + rh - 3, x + cw - 1, y + rh - 1);
+                    p.setPen(mixed(layerIndex == m_layer ? exposedCurrent : exposed, line, (f + 1) % 5 == 0 ? 0.42 : 0.2));
+                    p.drawLine(x + cw - 1, y + 3, x + cw - 1, y + rh - 4);
+                } else {
+                    p.drawLine(x + cw - 1, y, x + cw - 1, y + rh - 1);
+                }
             }
             // The scene's tempo: a line at each beat, a stronger one at each bar.
             if (scene.framesPerBeat > 0 && f>=scene.tempoStart && (f + 1-scene.tempoStart) % scene.framesPerBeat == 0) {

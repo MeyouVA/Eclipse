@@ -1,5 +1,6 @@
 // Eclipse - the Node View's graph: a node's settings edited, and the graph painted.
 #include "animation/ui/views/NodeView.h"
+#include "animation/ui/views/NodeCanvasPaint.h"
 #include "animation/ui/views/NodeViewNavigatorPaint.h"
 #include "render/images/ImageFiles.h"
 #include "actions/theme/InterfaceColours.h"
@@ -533,8 +534,11 @@ NodeView::ConnectionDrop NodeView::paintGraphMode(QPainter& p)
     QColor const imageCable = InterfaceColours::get("nodeImageCable"), picked = wireSelection;
     auto cable = [&](QPointF from, QPointF to, QColor const& color, double width) {
         QVector<QPointF> const pts = cablePoints(from, to);
-        p.setPen(QPen(color, width));
         p.setBrush(Qt::NoBrush);
+        // A dark edge keeps cables apart where they cross.
+        p.setPen(QPen(QColor(0, 0, 0, 90), width + 2.4));
+        p.drawPolyline(pts.constData(), int(pts.size()));
+        p.setPen(QPen(color, width));
         p.drawPolyline(pts.constData(), int(pts.size()));
     };
     // A node being dragged is drawn where the pointer has it, cables and all.
@@ -624,7 +628,7 @@ NodeView::ConnectionDrop NodeView::paintGraphMode(QPainter& p)
         bool const off = !nodeEnabled(n.id);
         QColor const border = nodeBorder(&n, shownLayer);
         p.setPen(QPen(chosen ? InterfaceColours::get("nodeSelected") : border, chosen ? 2.0 : 1.0));
-        p.setBrush(off ? color.darker(190) : color);
+        p.setBrush(NodeCanvas::face(r, off ? color.darker(190) : color));
         {
             // Its shadow, a little below and to the right.
             QPen const pen = p.pen();

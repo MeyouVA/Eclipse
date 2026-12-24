@@ -439,7 +439,7 @@ void MainWindow::preferencesColours(PreferenceWidgets& w, QSettings& s, QDialog&
             QColor colour;
         };
         for (Usual const& one : {Usual{w.backdrop, QColor(127, 127, 127)}, Usual{w.onionBefore, QColor(220, 60, 60)}, Usual{w.onionAfter, QColor(50, 160, 80)},
-                                 Usual{w.borderColour, QColor(0xc8, 0x28, 0x1e)}, Usual{w.boneColour, QColor(90, 220, 140)}, Usual{w.boneSelected, QColor(Qt::white)}}) {
+                                 Usual{w.borderColour, QColor(0x38, 0xa0, 0xb0)}, Usual{w.boneColour, QColor(90, 220, 140)}, Usual{w.boneSelected, QColor(Qt::white)}}) {
             one.button->setProperty("colour", one.colour);
             one.button->setStyleSheet(QStringLiteral("background-color: %1; border: 1px solid #202020; min-height: 16px; min-width: 60px;").arg(one.colour.name()));
         }

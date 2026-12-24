@@ -31,9 +31,21 @@ protected:
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
         QLinearGradient sky(0, 0, width(), 0);
-        sky.setColorAt(0.0, QColor(0x10, 0x14, 0x22));
-        sky.setColorAt(1.0, QColor(0x24, 0x30, 0x52));
+        sky.setColorAt(0.0, QColor(0x0e, 0x0f, 0x13));
+        sky.setColorAt(0.5, QColor(0x1b, 0x1e, 0x25));
+        sky.setColorAt(1.0, QColor(0x0e, 0x0f, 0x13));
         painter.fillRect(rect(), sky);
+
+        // Stars: always the same ones, for a given width.
+        painter.setPen(Qt::NoPen);
+        quint32 seed = 0x9e3779b9u;
+        auto next = [&seed] { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return double(seed % 10000u) / 10000.0; };
+        for (int i = 0; i < width() / 9; ++i) {
+            QPointF const at(next() * width(), next() * height());
+            double const size = 0.4 + next() * 0.8;
+            painter.setBrush(QColor(214, 226, 240, 40 + int(next() * 130)));
+            painter.drawEllipse(at, size, size);
+        }
 
         QFont font = painter.font();
         font.setPixelSize(40);
@@ -46,7 +58,13 @@ protected:
         double const left = (width() - (2 * radius + 22 + textWidth)) / 2.0;
         QPointF const sun(left + radius, height() / 2.0);
 
-        // The glow round the edge, then the dark disc that hides the rest.
+        // A wide teal haze, the glow round the edge, then the dark disc that hides the rest.
+        QRadialGradient haze(sun, radius * 5.0);
+        haze.setColorAt(0.0, QColor(69, 196, 214, 70));
+        haze.setColorAt(1.0, QColor(69, 196, 214, 0));
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(haze);
+        painter.drawEllipse(sun, radius * 5.0, radius * 5.0);
         QRadialGradient glow(sun, radius * 1.7);
         glow.setColorAt(0.55, QColor(255, 214, 140, 230));
         glow.setColorAt(0.75, QColor(255, 170, 80, 70));
@@ -59,6 +77,13 @@ protected:
 
         painter.setPen(QColor(0xf2, 0xf4, 0xf8));
         painter.drawText(QRectF(left + 2 * radius + 22, 0, textWidth + 8, height()), Qt::AlignVCenter | Qt::AlignLeft, name);
+
+        // The same gold-to-teal lane as over a tab in front.
+        QLinearGradient lane(0, 0, width(), 0);
+        lane.setColorAt(0.0, QColor(0xff, 0xc5, 0x6b));
+        lane.setColorAt(0.55, QColor(0x45, 0xc4, 0xd6));
+        lane.setColorAt(1.0, QColor(0x45, 0xc4, 0xd6));
+        painter.fillRect(QRectF(0, height() - 2, width(), 2), lane);
     }
 };
 }  // namespace

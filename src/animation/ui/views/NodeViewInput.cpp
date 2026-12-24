@@ -1,5 +1,6 @@
 // Eclipse - the Node View: painted, and the mouse and wheel on it.
 #include "animation/ui/views/NodeView.h"
+#include "animation/ui/views/NodeCanvasPaint.h"
 #include "animation/ui/views/NodeViewNavigatorPaint.h"
 #include "actions/theme/InterfaceColours.h"
 
@@ -31,6 +32,8 @@ void NodeView::paintView(QPainter& p)
 {
     p.fillRect(QRect(0, 0, p.device()->width(), p.device()->height()), InterfaceColours::get("nodeBackground"));
     p.setRenderHint(QPainter::Antialiasing, true);
+    if (!m_printing)
+        NodeCanvas::drawDots(p, QSize(p.device()->width(), p.device()->height()), m_pan, m_zoom, InterfaceColours::get("nodeBackground"));
     paintEmptyHint(p);
     paintBackdrops(p);
     ConnectionDrop drop;
@@ -140,7 +143,7 @@ void NodeView::paintLayerMode(QPainter& p)
     p.setFont(nodeLabelFont());
     auto node = [&](QRectF const& r, QString const& name, QColor const& color, bool current, bool dim, QColor const& border = InterfaceColours::get("nodeDark")) {
         p.setPen(QPen(current ? InterfaceColours::get("nodeSelected") : border, current ? 2.0 : 1.0));
-        p.setBrush(dim ? color.darker(190) : color);
+        p.setBrush(NodeCanvas::face(r, dim ? color.darker(190) : color));
         p.drawRoundedRect(r, 4 * m_zoom, 4 * m_zoom);
         p.setPen(dim ? QColor(150, 150, 150) : QColor(245, 245, 245));
         QRectF const text = nodeLabelRect(r);

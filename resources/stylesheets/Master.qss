@@ -32,7 +32,9 @@ QMenu {
     padding: 3px 0;
 }
 QMenu::item {
-    padding: 4px 26px 4px 8px;
+    border-radius: 4px;
+    margin: 0 4px;
+    padding: 4px 22px 4px 4px;
 }
 QMenu::item:selected {
     background-color: $[accentSoft];
@@ -172,7 +174,10 @@ QToolButton:pressed, QToolButton:checked:enabled {
     color: $[textStrong];
     background-color: $[accentSoft];
 }
-QToolButton:checked, QToolButton:focus {
+QToolButton:checked {
+    border: 1px solid $[accentEdge];
+}
+QToolButton:focus {
     border: 1px solid $[accent];
 }
 
@@ -375,7 +380,7 @@ QComboBox QAbstractItemView {
     selection-color: $[onAccent];
 }
 QPushButton {
-    background-color: $[raised];
+    background-color: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 $[raisedLight], stop:1 $[raised]);
     border: 1px solid $[outline];
     border-radius: 4px;
     padding: 4px 12px;
@@ -406,6 +411,9 @@ QListWidget, QTreeWidget, QAbstractScrollArea {
 QScrollArea#ViewScroll, QScrollArea#ViewScroll > QWidget, QScrollArea#CameraArtScroll {
     background-color: $[window];
     border: none;
+}
+QListWidget::item:hover:!selected, QTreeWidget::item:hover:!selected {
+    background-color: $[panel];
 }
 QListWidget::item:selected, QTreeWidget::item:selected {
     background-color: $[accentSoft];
@@ -467,7 +475,18 @@ QSlider::handle:horizontal {
     width: 10px;
     margin: -6px 0;
     background-color: $[accent];
-    border-radius: 3px;
+    border-radius: 5px;
+}
+QSlider::handle:horizontal:hover {
+    background-color: $[textStrong];
+}
+QSlider::sub-page:horizontal {
+    background-color: $[accentEdge];
+    border: 1px solid $[border];
+    border-radius: 2px;
+}
+QSlider::handle:horizontal:disabled, QSlider::sub-page:horizontal:disabled {
+    background-color: $[grip];
 }
 
 /* ---- the rest ---- */
@@ -484,6 +503,7 @@ QProgressBar {
 }
 QProgressBar::chunk {
     background-color: $[accentSoft];
+    border-right: 2px solid $[accent];
     border-radius: 2px;
 }
 QStatusBar::item {
