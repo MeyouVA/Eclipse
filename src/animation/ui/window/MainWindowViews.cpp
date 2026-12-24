@@ -253,7 +253,7 @@ protected:
             painter.drawRect(rect().adjusted(1, 1, -1, -1));
             return;
         }
-        painter.setPen(property("active").toBool() && gViewBorder ? gViewBorderColour : QColor(0x2a, 0x2a, 0x2a));
+        painter.setPen(property("active").toBool() && gViewBorder ? gViewBorderColour : palette().color(QPalette::Mid));
         painter.drawRect(rect().adjusted(0, 0, -1, -1));
     }
 };

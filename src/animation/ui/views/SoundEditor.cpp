@@ -86,7 +86,7 @@ protected:
     void paintEvent(QPaintEvent*) override
     {
         QPainter p(this);
-        p.fillRect(rect(), QColor(38, 40, 44));
+        p.fillRect(rect(), QColor(27, 28, 34));
         Scene const& scene = m_document->scene();
         if (layer < 0 || layer >= scene.layers.size())
             return;
@@ -114,7 +114,7 @@ protected:
             }
         }
         // The ruler, every so many frames.
-        p.fillRect(QRectF(0, 0, width(), kRuler), QColor(28, 29, 32));
+        p.fillRect(QRectF(0, 0, width(), kRuler), QColor(19, 20, 25));
         p.setPen(QColor(170, 170, 170));
         int const step = zoom >= 10 ? 5 : zoom >= 4 ? 10 : zoom >= 1.5 ? 25 : 100;
         for (int f = 0; xOf(f) < width(); f += step)

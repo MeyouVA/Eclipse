@@ -150,7 +150,7 @@ LibraryView::LibraryView(QWidget* parent) : QWidget(parent)
     m_preview->setObjectName(QStringLiteral("LibraryPreview"));
     m_preview->setAlignment(Qt::AlignCenter);
     m_preview->setMinimumHeight(120);
-    m_preview->setStyleSheet(QStringLiteral("background-color: #2e2e2e;"));
+    m_preview->setStyleSheet(QStringLiteral("background-color: %1;").arg(InterfaceColours::get("libraryThumbnailBackground").name()));
     m_scrub = new QSlider(Qt::Horizontal, this);
     m_scrub->setObjectName(QStringLiteral("LibraryScrub"));
     m_scrub->setEnabled(false);

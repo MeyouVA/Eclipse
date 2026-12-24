@@ -43,7 +43,7 @@ void LipSyncStrip::paintEvent(QPaintEvent*)
 {
     Scene const& scene = m_document->scene();
     QPainter p(this);
-    p.fillRect(rect(), QColor(46, 46, 46));
+    p.fillRect(rect(), QColor(23, 24, 29));
     if (m_layer < 0 || m_layer >= scene.layers.size() || scene.layers[m_layer].kind != Layer::Sound) {
         p.setPen(QColor(160, 160, 160));
         p.drawText(rect(), Qt::AlignCenter, tr("There is no sound layer in the scene. Import a sound first (File > Import > Sound)."));
@@ -72,7 +72,7 @@ void LipSyncStrip::paintEvent(QPaintEvent*)
         p.drawText(QRect(6, 0, width() - 12, lettersTop), Qt::AlignVCenter | Qt::AlignLeft, tr("sound file missing"));
     }
     // The shapes, a letter a frame; lines between where there is room.
-    p.fillRect(0, lettersTop, width(), height() - lettersTop, QColor(58, 58, 58));
+    p.fillRect(0, lettersTop, width(), height() - lettersTop, QColor(34, 36, 42));
     QFont small = font();
     small.setPointSizeF(std::max(6.5, std::min(small.pointSizeF(), each * 0.7)));
     small.setBold(true);

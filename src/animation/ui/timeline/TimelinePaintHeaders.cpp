@@ -269,7 +269,7 @@ void Timeline::paintHeaders(QPainter& p, TimelinePaintSpace const& space)
         if (isParamRow(row)) {
             // The row of a parameter: its name, set in under the layer, and its value on this frame.
             Parameter const which = Parameter(m_params[row]);
-            p.fillRect(0, y, header, kRowHeight, QColor(60, 60, 60));
+            p.fillRect(0, y, header, kRowHeight, QColor(29, 31, 36));
             p.setPen(dim);
             // Parameter rows have no layer switches; use that spare room to keep their labels readable.
             int const nameLeft = indentOf(layerIndex) + (compact ? nameStart - kSwitches / 2 + 5 : nameStart + 40);
@@ -279,7 +279,7 @@ void Timeline::paintHeaders(QPainter& p, TimelinePaintSpace const& space)
                        compact ? p.fontMetrics().elidedText(name, Qt::ElideRight, labelWidth) : name);
             QRect const box = parameterValueRect(layerIndex, which);
             p.setRenderHint(QPainter::Antialiasing, false);
-            p.fillRect(box, QColor(46, 46, 46));
+            p.fillRect(box, QColor(20, 21, 26));
             if (int const by = drivenBy(layerIndex, which); by >= 0) {
                 // Following another layer: its value, and whose it is.
                 p.setPen(QColor(120, 190, 255));

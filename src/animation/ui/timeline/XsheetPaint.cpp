@@ -19,7 +19,7 @@ QColor mixed(QColor const& under, QColor const& over, double amount)
                             under.blueF() + (over.blueF() - under.blueF()) * amount);
 }
 
-QColor const kText(210, 210, 210), kLine(48, 48, 48), kHeader(58, 58, 58), kPegColumn(74, 74, 74), kCurrentRow(100, 100, 100);
+QColor const kText(205, 209, 218), kLine(25, 26, 31), kHeader(34, 36, 42), kPegColumn(38, 41, 49), kCurrentRow(58, 72, 88);
 
 }  // namespace
 
@@ -483,7 +483,7 @@ void Xsheet::paintHeaders(QPainter& p)
             while (end < m_columns.size() && groupOf(m_columns[end].layer) == name)
                 ++end;
             QRect const span(kRowHeaderWidth + m_columns[c].x - sx, 0, m_columns[end - 1].x + m_columns[end - 1].width - m_columns[c].x, band);
-            p.fillRect(span.adjusted(0, 0, -1, -1), QColor(48, 64, 70));
+            p.fillRect(span.adjusted(0, 0, -1, -1), QColor(31, 56, 66));
             p.setPen(kText);
             p.setFont(small);
             p.drawText(span.adjusted(4, 0, -4, 0), Qt::AlignVCenter | Qt::AlignLeft, p.fontMetrics().elidedText(name, Qt::ElideRight, span.width() - 8));
@@ -500,7 +500,7 @@ void Xsheet::paintHeaders(QPainter& p)
         if (c == m_column)
             p.fillRect(box, kCurrentRow);
         else if (column.layer == m_layer)
-            p.fillRect(box, QColor(80, 80, 80));
+            p.fillRect(box, QColor(46, 52, 63));
         p.fillRect(x, band, column.width - 1, 4, columnColour(layer, column.function));
         if (!layer.columnCollapsed) {
             int const nameHeight = m_minimal ? hh - band - 4 : 16;
@@ -532,7 +532,7 @@ void Xsheet::paintHeaders(QPainter& p)
                     if (d != Layer::kNoDrawing && d < layer.drawings.size() && pic.width() > 8)
                         p.drawPixmap(pic.topLeft(), headerPicture(scene, layer.drawings[d], pic.size()));
                     else
-                        p.fillRect(pic, QColor(70, 70, 70));
+                        p.fillRect(pic, QColor(23, 24, 29));
                     p.setPen(QColor(40, 40, 40));
                     p.drawRect(pic.adjusted(0, 0, -1, -1));
                 }

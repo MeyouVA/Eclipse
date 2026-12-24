@@ -37,9 +37,9 @@ TimelinePaintSpace Timeline::paintSpace() const
     int const header = headerWidth();
     int const frames = m_dragEnd ? m_endFrames : scene.frameCount();
     int const sceneEndX = header + frames * cw - sx;
-    QColor const bg = InterfaceColours::get("timelineBackground"), rowA(83, 83, 83), rowB(78, 78, 78), line(52, 52, 52);
-    QColor const text(210, 210, 210), dim(130, 130, 130), exposed = InterfaceColours::get("timelineExposed"), exposedCurrent = exposed.lighter(123);
-    QColor const currentRow = InterfaceColours::get("timelineCurrentLayer"), playhead = InterfaceColours::get("timelineCurrentFrame"), headerBg(69, 69, 69);
+    QColor const bg = InterfaceColours::get("timelineBackground"), rowA(42, 45, 53), rowB(37, 39, 46), line(22, 23, 28);
+    QColor const text(205, 209, 218), dim(128, 135, 150), exposed = InterfaceColours::get("timelineExposed"), exposedCurrent = exposed.lighter(123);
+    QColor const currentRow = InterfaceColours::get("timelineCurrentLayer"), playhead = InterfaceColours::get("timelineCurrentFrame"), headerBg(34, 36, 42);
     int const firstFrame = std::max(0, sx / cw);
     int const lastFrame = std::min(scene.frameCount() - 1, (sx + w - header) / cw);
     return TimelinePaintSpace{scene, w, h, sx, sy, cw, frames, sceneEndX, firstFrame, lastFrame,
@@ -64,7 +64,7 @@ void Timeline::paintCells(QPainter& p, TimelinePaintSpace const& space)
             continue;
         int const rowRight = std::min(w, header + scene.frameCount() * cw - sx);
         bool const param = isParamRow(row);
-        QColor rowColor = param ? QColor(70, 70, 70) : layerIndex == m_layer ? currentRow : (row % 2 ? rowA : rowB);
+        QColor rowColor = param ? QColor(31, 33, 39) : layerIndex == m_layer ? currentRow : (row % 2 ? rowA : rowB);
         if (layer.trackColor.isValid())
             rowColor = mixed(rowColor, layer.trackColor, 0.38);
         p.fillRect(header, y, rowRight - header, rh, rowColor);

@@ -101,7 +101,7 @@ void EaseCurveEdit::paintEvent(QPaintEvent*)
         QPointF const at = toWidget(leaving ? QPointF(0, 0) : QPointF(1, 1)), h = handlePos(leaving);
         p.setPen(QPen(InterfaceColours::get("functionHandle"), 1.0));
         p.drawLine(at, h);
-        p.setBrush(m_drag == (leaving ? 1 : 2) ? InterfaceColours::get("functionHandle") : QColor(46, 46, 46));
+        p.setBrush(m_drag == (leaving ? 1 : 2) ? InterfaceColours::get("functionHandle") : InterfaceColours::get("functionPlot"));
         p.drawEllipse(h, 4.0, 4.0);
         p.setBrush(QColor(235, 235, 235));
         p.drawRect(QRectF(at.x() - 3, at.y() - 3, 6, 6));

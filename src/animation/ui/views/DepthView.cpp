@@ -207,7 +207,7 @@ void DepthView::paintEvent(QPaintEvent*)
 {
     Scene const& scene = m_document->scene();
     QPainter painter(this);
-    painter.fillRect(rect(), QColor(58, 58, 58));
+    painter.fillRect(rect(), QColor(27, 28, 34));
     // (Preferences > Colours > Scene Planning > Border Colour: round the view, over all else.)
     auto const border = qScopeGuard([&painter, this] {
         painter.resetTransform();
@@ -228,7 +228,7 @@ void DepthView::paintEvent(QPaintEvent*)
 
     // The plane that is seen as it is drawn: a faint line right across.
     QPointF const planeA = place(-extent * 0.5, cameraDepth, back, front), planeB = place(extent * 1.5, cameraDepth, back, front);
-    painter.setPen(QPen(QColor(95, 95, 95), 1, Qt::DashLine));
+    painter.setPen(QPen(QColor(74, 80, 94), 1, Qt::DashLine));
     painter.drawLine(planeA, planeB);
 
     // The cone: from the camera through the two edges of the frame, and on to the back.
@@ -290,7 +290,7 @@ void DepthView::paintEvent(QPaintEvent*)
         painter.drawLine(a, b);
         if (m_thumbnailSize > 0) {
             QRectF const box = thumbnailRect(a, b);
-            painter.fillRect(box, QColor(45, 45, 45));
+            painter.fillRect(box, QColor(17, 18, 22));
             painter.drawImage(box, thumbnail(mark.layer));
             painter.setPen(QPen(colour, current ? 2.0 : 1.0));
             painter.setBrush(Qt::NoBrush);

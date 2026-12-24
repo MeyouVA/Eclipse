@@ -9,13 +9,18 @@ QWidget:disabled {
     color: $[textDim];
 }
 
+QMainWindow {
+    background-color: $[umbra];
+}
+
 /* ---- menus ---- */
 QMenuBar {
-    background-color: $[window];
+    background-color: $[umbra];
     border-bottom: 1px solid $[border];
 }
 QMenuBar::item {
     background: transparent;
+    border-radius: 4px;
     padding: 5px 9px;
 }
 QMenuBar::item:selected, QMenuBar::item:pressed {
@@ -23,7 +28,7 @@ QMenuBar::item:selected, QMenuBar::item:pressed {
 }
 QMenu {
     background-color: $[panel];
-    border: 1px solid $[border];
+    border: 1px solid $[outline];
     padding: 3px 0;
 }
 QMenu::item {
@@ -38,7 +43,7 @@ QMenu::item:disabled {
 }
 QMenu::separator {
     height: 1px;
-    background-color: $[border];
+    background-color: $[outline];
     margin: 3px 0;
 }
 QMenu::icon {
@@ -62,8 +67,8 @@ QToolBar {
 #WorkspaceShelf QToolButton#WorkspaceLayoutButton,
 #WorkspaceShelf QToolButton#WorkspacePanelsButton,
 #WorkspaceShelf QToolButton#WorkspaceCompactButton {
-    background-color: $[panel];
-    border-color: $[border];
+    background-color: $[raised];
+    border-color: $[outline];
     color: $[textStrong];
 }
 #WorkspaceShelf QToolButton#WorkspaceLayoutButton:hover,
@@ -101,7 +106,7 @@ QMenu#WorkspaceLayoutMenu, QMenu#WorkspacePanelsMenu, QMenu#WorkspaceCompactMenu
 #PlaybackEmptyState QToolButton {
     background-color: $[raised];
     color: $[textStrong];
-    border: 1px solid $[border];
+    border: 1px solid $[outline];
     padding: 3px 8px;
 }
 #PlaybackEmptyState QToolButton:hover {
@@ -131,7 +136,7 @@ QMenu#WorkspaceLayoutMenu, QMenu#WorkspacePanelsMenu, QMenu#WorkspaceCompactMenu
 }
 /* The Colour view: the palettes, then the colours of the one chosen, dark like a light box. */
 QListWidget#ColourList, QListWidget#PaletteList {
-    background-color: #171717;
+    background-color: $[well];
 }
 #ColourBar QToolButton {
     font-weight: bold;
@@ -146,18 +151,18 @@ QListWidget#ColourList, QListWidget#PaletteList {
 }
 QToolBar::separator:horizontal {
     width: 1px;
-    background-color: $[border];
+    background-color: $[outline];
     margin: 3px 4px;
 }
 QToolBar::separator:vertical {
     height: 1px;
-    background-color: $[border];
+    background-color: $[outline];
     margin: 4px 3px;
 }
 QToolButton {
     background-color: transparent;
     border: 1px solid transparent;
-    border-radius: 3px;
+    border-radius: 4px;
     padding: 3px;
 }
 QToolButton:hover {
@@ -204,7 +209,7 @@ QToolButton:checked, QToolButton:focus {
 
 /* ---- views: frames, titles and tabs ---- */
 #ViewTitleBar, #CameraTitleBar {
-    background-color: $[window];
+    background-color: $[umbra];
 }
 #ViewTitleBar QToolButton, #CameraTitleBar QToolButton {
     background: transparent;
@@ -221,8 +226,8 @@ QToolButton:checked, QToolButton:focus {
 }
 /* Give the panel commands an outline even before the pointer finds them. */
 #ViewTitleBar QToolButton[viewUtility="true"], #CameraTitleBar QToolButton[viewUtility="true"] {
-    background-color: $[panel];
-    border: 1px solid $[border];
+    background-color: $[window];
+    border: 1px solid $[outline];
     color: $[textStrong];
 }
 #ViewTitleBar QToolButton[viewUtility="true"]:hover, #CameraTitleBar QToolButton[viewUtility="true"]:hover {
@@ -234,9 +239,12 @@ QToolButton:checked, QToolButton:focus {
 }
 /* Hover and keyboard focus must not replace the selected tab's accent lane. */
 #ViewTitleBar QToolButton#ViewTab, #CameraTitleBar QToolButton#ViewTab {
-    background-color: $[window];
+    background-color: $[umbra];
     color: $[textMuted];
     border: 1px solid transparent;
+    border-radius: 0px;
+    border-top-left-radius: 5px;
+    border-top-right-radius: 5px;
     padding: 1px 6px 0;
 }
 #ViewTitleBar QToolButton#ViewTab:hover, #CameraTitleBar QToolButton#ViewTab:hover {
@@ -245,10 +253,11 @@ QToolButton:checked, QToolButton:focus {
 }
 #ViewTitleBar QToolButton#ViewTab:checked, #CameraTitleBar QToolButton#ViewTab:checked,
 #ViewTitleBar QToolButton#ViewTab:checked:hover, #CameraTitleBar QToolButton#ViewTab:checked:hover {
-    background-color: $[accentSoft];
+    background-color: $[window];
     color: $[textStrong];
-    border: 1px solid $[border];
-    border-top: 2px solid $[accent];
+    border: 1px solid $[outline];
+    border-top: 2px solid qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 $[corona], stop:0.55 $[accent], stop:1 $[accent]);
+    border-bottom-color: $[window];
     padding-top: 0;
 }
 #ViewTitleBar QToolButton#ViewTab:focus, #CameraTitleBar QToolButton#ViewTab:focus {
@@ -257,7 +266,7 @@ QToolButton:checked, QToolButton:focus {
     border-bottom-color: $[textStrong];
 }
 #ViewTitleBar QToolButton#ViewTab:checked:focus, #CameraTitleBar QToolButton#ViewTab:checked:focus {
-    border-top: 2px solid $[accent];
+    border-top: 2px solid qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 $[corona], stop:0.55 $[accent], stop:1 $[accent]);
 }
 /* Animation already draws these tabs in its custom panel headers. */
 MainWindow > QTabBar {
@@ -273,8 +282,11 @@ MainWindow > QTabBar::tab {
     margin: 0;
     border: none;
 }
+QMainWindow#BoardWindow > QTabBar {
+    background-color: $[umbra];
+}
 QMainWindow::separator {
-    background-color: $[border];
+    background-color: $[umbra];
     width: 4px;
     height: 4px;
 }
@@ -282,28 +294,34 @@ QMainWindow::separator:hover {
     background-color: $[accent];
 }
 QTabBar::tab {
-    background-color: $[window];
+    background-color: $[umbra];
     color: $[textMuted];
+    border-top-left-radius: 5px;
+    border-top-right-radius: 5px;
     padding: 4px 12px;
     border: 1px solid $[border];
     border-bottom: none;
     margin-right: 1px;
 }
 QTabBar::tab:selected {
-    background-color: $[panel];
+    background-color: $[window];
     color: $[textStrong];
-    border-top: 2px solid $[accent];
+    border-top: 2px solid qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 $[corona], stop:0.55 $[accent], stop:1 $[accent]);
 }
 QTabBar::tab:hover:!selected {
     background-color: $[hover];
     color: $[textStrong];
 }
-QMainWindow#BoardWindow > QTabBar::tab:south {
+QMainWindow#BoardWindow > QTabBar::tab:bottom {
     border-top: none;
-    border-bottom: 1px solid $[border];
+    border-bottom: 2px solid $[umbra];
+    border-radius: 0px;
+    border-bottom-left-radius: 5px;
+    border-bottom-right-radius: 5px;
 }
-QMainWindow#BoardWindow > QTabBar::tab:south:selected {
-    border-bottom: 2px solid $[accent];
+QMainWindow#BoardWindow > QTabBar::tab:bottom:selected {
+    border-top: none;
+    border-bottom: 2px solid qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 $[corona], stop:0.55 $[accent], stop:1 $[accent]);
 }
 /* Keep Storyboard's existing accent edge in both tab directions.
    The selected face is distinct at rest; keyboard focus adds its own tint. */
@@ -322,8 +340,8 @@ QTabWidget#BoardInspectorTabs QTabBar::tab:selected:focus {
 /* Spin boxes are left to the style: a stylesheet border would take their arrows away. */
 QLineEdit, QComboBox, QKeySequenceEdit {
     background-color: $[base];
-    border: 1px solid $[border];
-    border-radius: 2px;
+    border: 1px solid $[outline];
+    border-radius: 3px;
     padding: 2px 4px;
     selection-background-color: $[accent];
     selection-color: $[onAccent];
@@ -338,16 +356,28 @@ QLineEdit, QComboBox, QKeySequenceEdit {
 QLineEdit:focus, QComboBox:focus {
     border: 1px solid $[accent];
 }
+QLineEdit:disabled, QComboBox:disabled, QKeySequenceEdit:disabled {
+    background-color: $[window];
+}
+/* The width of the usual bevel is kept, so that no field changes size. */
+QComboBox::drop-down {
+    border: 2px solid transparent;
+}
+QComboBox::down-arrow {
+    image: url("$[chevron]");
+    width: 10px;
+    height: 10px;
+}
 QComboBox QAbstractItemView {
     background-color: $[panel];
-    border: 1px solid $[border];
+    border: 1px solid $[outline];
     selection-background-color: $[accent];
     selection-color: $[onAccent];
 }
 QPushButton {
     background-color: $[raised];
-    border: 1px solid $[border];
-    border-radius: 3px;
+    border: 1px solid $[outline];
+    border-radius: 4px;
     padding: 4px 12px;
 }
 QPushButton:hover {
@@ -355,6 +385,16 @@ QPushButton:hover {
 }
 QPushButton:focus, QPushButton:pressed, QPushButton:default {
     border: 1px solid $[accent];
+}
+QPushButton:default:enabled, QPushButton:pressed, QPushButton:checked {
+    background-color: $[accentSoft];
+    color: $[textStrong];
+}
+QPushButton:default:hover:enabled {
+    background-color: $[hover];
+}
+QPushButton:disabled {
+    background-color: $[window];
 }
 
 /* ---- lists ---- */
@@ -373,6 +413,7 @@ QListWidget::item:selected, QTreeWidget::item:selected {
 }
 QHeaderView::section {
     background-color: $[panel];
+    color: $[textMuted];
     border: none;
     border-right: 1px solid $[border];
     border-bottom: 1px solid $[border];
@@ -391,9 +432,9 @@ QScrollBar:vertical {
     border: none;
 }
 QScrollBar::handle {
-    background-color: $[raised];
+    background-color: $[grip];
     border-radius: 3px;
-    margin: 2px;
+    margin: 3px;
 }
 QScrollBar::handle:horizontal {
     min-width: 24px;
@@ -402,7 +443,7 @@ QScrollBar::handle:vertical {
     min-height: 24px;
 }
 QScrollBar::handle:hover {
-    background-color: $[hover];
+    background-color: $[textDim];
 }
 QScrollBar#BoardTimelinePanRail::handle:horizontal:focus {
     background-color: $[accent];
@@ -434,17 +475,32 @@ QStatusBar {
     background-color: $[window];
     border-top: 1px solid $[border];
 }
+QProgressBar {
+    background-color: $[base];
+    color: $[textStrong];
+    border: 1px solid $[outline];
+    border-radius: 3px;
+    text-align: center;
+}
+QProgressBar::chunk {
+    background-color: $[accentSoft];
+    border-radius: 2px;
+}
 QStatusBar::item {
     border: none;
 }
 QToolTip {
     background-color: $[raised];
     color: $[text];
-    border: 1px solid $[border];
+    border: 1px solid $[outline];
     padding: 3px;
 }
 QLabel {
     background: transparent;
+}
+/* Rules between groups of settings. */
+QFrame[frameShape="4"], QFrame[frameShape="5"] {
+    color: $[outline];
 }
 QLabel#DrawingInputNotice {
     background-color: $[base];

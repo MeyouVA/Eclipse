@@ -121,7 +121,7 @@ void FunctionGraph::paintEvent(QPaintEvent*)
             bool const chosen = i == 0 && m_handle == (out ? 2 : 1);
             p.setPen(QPen(InterfaceColours::get("functionHandle"), 1.0));
             p.drawLine(at, handle);
-            p.setBrush(chosen ? InterfaceColours::get("functionHandle") : QColor(46, 46, 46));
+            p.setBrush(chosen ? InterfaceColours::get("functionHandle") : InterfaceColours::get("functionPlot"));
             p.drawEllipse(handle, 3.5, 3.5);
         }
     }

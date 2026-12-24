@@ -1,4 +1,5 @@
 #include "actions/theme/Theme.h"
+#include "actions/theme/EclipseStyle.h"
 
 #include <QApplication>
 #include <QFile>
@@ -6,7 +7,6 @@
 #include <QPainter>
 #include <QPalette>
 #include <QRegularExpression>
-#include <QStyleFactory>
 #include <QSvgRenderer>
 
 namespace Theme {
@@ -36,6 +36,7 @@ bool apply(QApplication& app, QString const& resources, QString const& theme, QS
         if (eq > 0 && !line.trimmed().startsWith(QLatin1Char('#')))
             values.insert(line.left(eq).trimmed(), line.mid(eq + 1).trimmed());
     }
+    values.insert(QStringLiteral("chevron"), resources + QStringLiteral("/stylesheets/chevron-") + theme + QStringLiteral(".svg"));
     static QRegularExpression const variable(QStringLiteral("\\$\\[(\\w+)\\]"));
     QString out;
     int last = 0;
@@ -49,7 +50,7 @@ bool apply(QApplication& app, QString const& resources, QString const& theme, QS
 
     // The palette too: widgets that paint themselves ask it, not the stylesheet.
     auto color = [&values](char const* name) { return QColor(values.value(QLatin1String(name), QStringLiteral("#808080"))); };
-    app.setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
+    app.setStyle(new EclipseStyle);
     QPalette palette;
     palette.setColor(QPalette::Window, color("window"));
     palette.setColor(QPalette::WindowText, color("text"));
@@ -60,6 +61,12 @@ bool apply(QApplication& app, QString const& resources, QString const& theme, QS
     palette.setColor(QPalette::ButtonText, color("text"));
     palette.setColor(QPalette::Highlight, color("accent"));
     palette.setColor(QPalette::HighlightedText, color("onAccent"));
+    palette.setColor(QPalette::Light, color("hover"));
+    palette.setColor(QPalette::Midlight, color("raised"));
+    palette.setColor(QPalette::Mid, color("outline"));
+    palette.setColor(QPalette::Dark, color("border"));
+    palette.setColor(QPalette::Shadow, color("border"));
+    palette.setColor(QPalette::PlaceholderText, color("textDim"));
     palette.setColor(QPalette::ToolTipBase, color("raised"));
     palette.setColor(QPalette::ToolTipText, color("text"));
     for (QPalette::ColorRole role : {QPalette::Text, QPalette::ButtonText, QPalette::WindowText})
