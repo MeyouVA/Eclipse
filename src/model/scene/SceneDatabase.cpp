@@ -125,7 +125,8 @@ QString SceneDatabase::sceneFolder(QString const& environment, QString const& jo
 
 QStringList SceneDatabase::environments() const
 {
-    return foldersIn(m_root);
+    // (No folder chosen is no database: an empty path would be the folder the program runs in.)
+    return m_root.isEmpty() ? QStringList() : foldersIn(m_root);
 }
 
 bool SceneDatabase::createEnvironment(QString const& name, QString* error)
@@ -152,7 +153,7 @@ bool SceneDatabase::deleteEnvironment(QString const& name, QString* error)
 
 QStringList SceneDatabase::jobs(QString const& environment) const
 {
-    return environment.isEmpty() ? QStringList() : foldersIn(QDir(m_root).filePath(environment));
+    return m_root.isEmpty() || environment.isEmpty() ? QStringList() : foldersIn(QDir(m_root).filePath(environment));
 }
 
 bool SceneDatabase::createJob(QString const& environment, QString const& job, QString* error)
@@ -179,7 +180,7 @@ bool SceneDatabase::deleteJob(QString const& environment, QString const& job, QS
 QStringList SceneDatabase::scenes(QString const& environment, QString const& job) const
 {
     QStringList out;
-    if (environment.isEmpty() || job.isEmpty())
+    if (m_root.isEmpty() || environment.isEmpty() || job.isEmpty())
         return out;
     for (QString const& name : foldersIn(jobFolder(environment, job)))
         if (QFileInfo::exists(QDir(sceneFolder(environment, job, name)).filePath(QStringLiteral("scene.json"))))
@@ -423,6 +424,8 @@ bool SceneDatabase::releaseRights(QString const& environment, QString const& job
 QVector<SceneDatabase::User> SceneDatabase::users() const
 {
     QVector<User> out;
+    if (m_root.isEmpty())
+        return out;
     for (QJsonValue const& v : readJson(QDir(m_root).filePath(QStringLiteral("users.json")))["users"].toArray()) {
         QJsonObject const o = v.toObject();
         out.push_back(User{o["login"].toString(), o["firstName"].toString(), o["lastName"].toString(), o["type"].toInt()});
@@ -433,6 +436,8 @@ QVector<SceneDatabase::User> SceneDatabase::users() const
 namespace {
 bool writeUsers(QString const& root, QVector<SceneDatabase::User> const& users, QString* error)
 {
+    if (root.isEmpty())
+        return fail(error, QObject::tr("No database folder is set (Preferences > General > Scene database)."));
     QJsonArray list;
     for (SceneDatabase::User const& u : users)
         list.append(QJsonObject{{"login", u.login}, {"firstName", u.firstName}, {"lastName", u.lastName}, {"type", u.type}});

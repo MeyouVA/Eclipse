@@ -357,27 +357,14 @@ Drawing Canvas::withArt(Drawing const& art) const
         return whole;
     }
     if (m_art == LineArt) {
-        // The lines are the drawing itself; its other sheets come along untouched.
-        Drawing whole = art;
-        if (Drawing const* const real = realDrawing()) {
-            for (int sheet : {int(Drawing::UnderlaySheet), int(Drawing::ColourSheet), int(Drawing::OverlaySheet)}) {
-                whole.fillsOf(sheet) = real->fillsOf(sheet);
-                whole.strokesOf(sheet) = real->strokesOf(sheet);
-            }
-            whole.pinned = real->pinned;
-            whole.name = real->name;
-            whole.mark = real->mark;
-            whole.set = real->set;
-            whole.model = real->model;
-            whole.modelCentre = real->modelCentre;
-            whole.modelScale = real->modelScale;
-            whole.modelLook = real->modelLook;
-            whole.trace = real->trace;
-            whole.pivotSet = real->pivotSet;
-            whole.pivot = real->pivot;
-            if (whole.pictures.isEmpty() && !m_keepNoPictures)
-                whole.pictures = real->pictures;        // (the tools do not touch pictures: one made afresh has none)
-        }
+        // Only the lines, the paint and the pictures are taken from the edit: all else about the drawing is kept.
+        Drawing const* const real = realDrawing();
+        Drawing whole = real ? *real : art;
+        whole.fills = art.fills;
+        whole.strokes = art.strokes;
+        // (The tools do not touch pictures: a drawing made afresh has none.)
+        if (!art.pictures.isEmpty() || m_keepNoPictures)
+            whole.pictures = art.pictures;
         return whole;
     }
     Drawing whole = realDrawing() ? *realDrawing() : Drawing();
@@ -392,6 +379,26 @@ Drawing Canvas::withArt(Drawing const& art) const
         whole.pictures.push_back(picture);
     }
     return whole;
+}
+
+Drawing Canvas::onOwnSheets(Drawing const& art) const
+{
+    Drawing out;
+    out.pictures = art.pictures;
+    int const mine = sheetOf(m_art);
+    bool const both = bothArtsNow();
+    auto sheetFor = [&](int sheet) { return both && (sheet == Drawing::ColourSheet || sheet == Drawing::LineSheet) ? sheet : mine; };
+    for (Fill fill : art.fills) {
+        int const sheet = sheetFor(fill.sheet);
+        fill.sheet = -1;
+        out.fillsOf(sheet).push_back(fill);
+    }
+    for (Stroke stroke : art.strokes) {
+        int const sheet = sheetFor(stroke.sheet);
+        stroke.sheet = -1;
+        out.strokesOf(sheet).push_back(stroke);
+    }
+    return out;
 }
 
 void Canvas::setSelectBothArts(bool on)

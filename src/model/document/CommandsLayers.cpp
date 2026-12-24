@@ -546,6 +546,26 @@ int Document::addLayer(int above)
     return at;
 }
 
+void Document::addDrawingLayers(int source, int start, int length, QVector<Drawing> const& drawings, QString const& text)
+{
+    if (!validCell(m_scene, source, start) || length < 1 || drawings.isEmpty())
+        return;
+    apply(text, [&](Scene& s) {
+        QString const name = s.layers[source].name;
+        for (int i = 0; i < drawings.size(); ++i) {
+            int const at = s.addLayer(QStringLiteral("%1_%2").arg(name).arg(i + 1), source + i + 1);
+            Drawing made = drawings[i];
+            if (m_nameByFrame && made.name.isEmpty())
+                made.name = QString::number(start + 1);
+            startDrawingAt(s.layers[at], start, made);
+            QVector<int>& cells = s.layers[at].cells;
+            for (int f = start + 1; f < std::min(start + length, int(cells.size())); ++f)
+                cells[f] = cells[start];
+            s.setParent(at, source);
+        }
+    });
+}
+
 void Document::removeLayer(int layer)
 {
     if (layer < 0 || layer >= m_scene.layers.size() || m_scene.layers.size() == 1)
@@ -697,7 +717,7 @@ int Document::deleteSymbol(int id)
 
 int Document::createSymbolFromArt(int layer, int drawing, Drawing const& piece, QString const& name)
 {
-    if (piece.strokes.isEmpty() && piece.fills.isEmpty() && piece.pictures.isEmpty())
+    if (piece.isEmpty())
         return -1;
     int at = -1;
     apply(tr("Create Symbol from Drawing Selection"), [&](Scene& s) { at = s.makeSymbolFromArt(layer, drawing, piece, name); });

@@ -46,12 +46,12 @@ Fill fillFromJson(QJsonObject const& o)
     readObjectState(f, o);
     if (QJsonArray const grad = o["grad"].toArray(); grad.size() == 4) {
         f.gradPlaced = true;
-        f.gradFrom = QPointF(grad[0].toDouble(), grad[1].toDouble());
-        f.gradTo = QPointF(grad[2].toDouble(), grad[3].toDouble());
+        f.gradFrom = pointFrom(grad[0], grad[1]);
+        f.gradTo = pointFrom(grad[2], grad[3]);
     }
     if (QJsonArray const seed = o["follows"].toArray(); seed.size() == 2) {
         f.follows = true;
-        f.seed = QPointF(seed[0].toDouble(), seed[1].toDouble());
+        f.seed = pointFrom(seed[0], seed[1]);
     }
     f.link = std::max(0, o["link"].toInt(0));
     f.texture = textureRead(o["texture"].toInt(0));
@@ -71,14 +71,14 @@ Fill fillFromJson(QJsonObject const& o)
     f.textKerning = std::clamp(o["textKerning"].toInt(100), 50, 400);
     f.textIndent = std::clamp(o["textIndent"].toDouble(0.0), -10000.0, 10000.0);
     f.textFont = o["textFont"].toString();
-    f.textAt = QPointF(o["textAt"].toArray().at(0).toDouble(), o["textAt"].toArray().at(1).toDouble());
+    f.textAt = pointFrom(o["textAt"].toArray().at(0), o["textAt"].toArray().at(1));
     if (QJsonArray const shape = o["textShape"].toArray(); shape.size() == 4)
-        f.textShape = QTransform(shape[0].toDouble(1.0), shape[1].toDouble(), shape[2].toDouble(), shape[3].toDouble(1.0), 0.0, 0.0);
+        f.textShape = QTransform(numberFrom(shape[0], 1.0), numberFrom(shape[1]), numberFrom(shape[2]), numberFrom(shape[3], 1.0), 0.0, 0.0);
     for (QJsonValue const& ov : o["outlines"].toArray()) {
         QJsonArray const pts = ov.toArray();
         QPolygonF poly;
         for (int i = 0; i + 1 < pts.size(); i += 2)
-            poly.push_back(QPointF(pts[i].toDouble(), pts[i + 1].toDouble()));
+            poly.push_back(pointFrom(pts[i], pts[i + 1]));
         if (poly.size() >= 3)
             f.outlines.push_back(poly);
     }
@@ -97,7 +97,7 @@ Stroke strokeFromJson(QJsonObject const& o)
     Stroke s;
     s.color = QColor(o["color"].toString("#ff000000"));
     s.swatch = o["swatch"].toInt(-1);
-    s.width = float(o["width"].toDouble(4.0));
+    s.width = float(numberFrom(o["width"], 4.0));
     s.unpaintedWidth = float(std::clamp(o["unpaintedWidth"].toDouble(), 0.0, 10000.0));
     QString const join = o["join"].toString();
     s.join = join == QLatin1String("mitre") ? Stroke::MitreJoin : join == QLatin1String("bevel") ? Stroke::BevelJoin : Stroke::RoundJoin;
@@ -112,8 +112,8 @@ Stroke strokeFromJson(QJsonObject const& o)
     s.closed = o["closed"].toBool(false);
     if (QJsonArray const grad = o["grad"].toArray(); grad.size() == 4) {
         s.gradPlaced = true;
-        s.gradFrom = QPointF(grad[0].toDouble(), grad[1].toDouble());
-        s.gradTo = QPointF(grad[2].toDouble(), grad[3].toDouble());
+        s.gradFrom = pointFrom(grad[0], grad[1]);
+        s.gradTo = pointFrom(grad[2], grad[3]);
     }
     s.texture = textureRead(o["texture"].toInt(0));
     s.textureAmount = float(std::clamp(o["textureAmount"].toDouble(1.0), 0.0, 1.0));
@@ -124,7 +124,7 @@ Stroke strokeFromJson(QJsonObject const& o)
     }
     QJsonArray const pts = o["points"].toArray();
     for (int i = 0; i + 2 < pts.size(); i += 3)
-        s.points.push_back({QPointF(pts[i].toDouble(), pts[i + 1].toDouble()), float(pts[i + 2].toDouble(1.0))});
+        s.points.push_back({pointFrom(pts[i], pts[i + 1]), float(numberFrom(pts[i + 2], 1.0))});
     for (QJsonValue const& c : o["corners"].toArray())
         if (c.toInt(-1) >= 0 && c.toInt() < s.points.size())
             s.points[c.toInt()].corner = true;
@@ -134,8 +134,8 @@ Stroke strokeFromJson(QJsonObject const& o)
         if (index < 0 || index >= s.points.size())
             continue;
         s.points[index].handles = true;
-        s.points[index].in = QPointF(handles[i + 1].toDouble(), handles[i + 2].toDouble());
-        s.points[index].out = QPointF(handles[i + 3].toDouble(), handles[i + 4].toDouble());
+        s.points[index].in = pointFrom(handles[i + 1], handles[i + 2]);
+        s.points[index].out = pointFrom(handles[i + 3], handles[i + 4]);
     }
     QJsonArray const leans = o["lean"].toArray(), opacities = o["opacity"].toArray();
     for (int i = 0; i + 1 < leans.size(); i += 2)
@@ -196,7 +196,7 @@ QVector<Backdrop> backdropsFromJson(QJsonArray const& array)
             continue;
         Backdrop b;
         b.group = o["group"].toInt(0);
-        b.rect = QRectF(r[0].toDouble(), r[1].toDouble(), std::max(20.0, r[2].toDouble()), std::max(20.0, r[3].toDouble()));
+        b.rect = QRectF(numberFrom(r[0]), numberFrom(r[1]), std::max(20.0, numberFrom(r[2])), std::max(20.0, numberFrom(r[3])));
         b.title = o["title"].toString();
         b.text = o["text"].toString();
         if (QColor const c(o["color"].toString()); c.isValid())
@@ -361,7 +361,7 @@ bool effectFromJson(QJsonObject const& eo, Effect& e)
     e.lightness = std::clamp(eo["lightness"].toDouble(0.0), -100.0, 100.0);
     e.brightness = std::clamp(eo["brightness"].toDouble(0.0), -100.0, 100.0);
     e.contrast = std::clamp(eo["contrast"].toDouble(0.0), -100.0, 100.0);
-    e.offset = QPointF(eo["dx"].toDouble(), eo["dy"].toDouble());
+    e.offset = pointFrom(eo["dx"], eo["dy"]);
     e.color = QColor(eo["color"].toString("#ff000000"));
     e.matte = eo["matte"].toInt(0);
     e.invert = eo["invert"].toBool(false);
@@ -370,7 +370,7 @@ bool effectFromJson(QJsonObject const& eo, Effect& e)
     e.flattenDepth = eo["flattenDepth"].toBool(false);
     e.channel = std::clamp(eo["channel"].toInt(0), 0, 3);
     if (QJsonArray const area = eo["area"].toArray(); area.size() == 4)
-        e.area = QRectF(area[0].toDouble(), area[1].toDouble(), std::max(0.0, area[2].toDouble()), std::max(0.0, area[3].toDouble()));
+        e.area = QRectF(numberFrom(area[0]), numberFrom(area[1]), std::max(0.0, numberFrom(area[2])), std::max(0.0, numberFrom(area[3])));
     e.blendMode = std::clamp(eo["blendMode"].toInt(1), 0, int(Layer::BlendCount) - 1);
     e.colourOperation = std::clamp(eo["colourOperation"].toInt(0), 0, 9);
     e.alphaOperation = std::clamp(eo["alphaOperation"].toInt(0), 0, 5);
@@ -423,21 +423,21 @@ Drawing drawingFromJson(QJsonValue const& dv, QString const& folder, QHash<QStri
     if (QString const model = dv.toObject()["model"].toString(); !model.isEmpty())
         d.model = found(folder, model, dv.toObject()["modelRelative"].toString());
     if (QJsonArray const centre = dv.toObject()["modelCentre"].toArray(); centre.size() == 2)
-        d.modelCentre = QPointF(centre[0].toDouble(), centre[1].toDouble());
+        d.modelCentre = pointFrom(centre[0], centre[1]);
     d.modelScale = std::clamp(dv.toObject()["modelScale"].toDouble(1.0), 0.01, 100.0);
     if (dv.toObject().contains("model3d"))
         d.modelLook = Model3D::lookFromJson(dv.toObject()["model3d"].toObject());
     d.set = dv.toObject()["set"].toString();
     if (QJsonArray const rig = dv.toObject()["rig"].toArray(); rig.size() >= 4)
         for (int i = 0; i + 1 < rig.size(); i += 2)
-            d.rig.push_back(QPointF(rig[i].toDouble(), rig[i + 1].toDouble()));
+            d.rig.push_back(pointFrom(rig[i], rig[i + 1]));
     d.mark = std::clamp(dv.toObject()["mark"].toInt(0), 0, int(Drawing::InBetweenMark));
     d.scanInfo = dv.toObject()["scanInfo"].toString();
     if (QJsonArray const t = dv.toObject()["trace"].toArray(); t.size() == 6)
-        d.trace = QTransform(t[0].toDouble(), t[1].toDouble(), t[2].toDouble(), t[3].toDouble(), t[4].toDouble(), t[5].toDouble());
+        d.trace = QTransform(numberFrom(t[0]), numberFrom(t[1]), numberFrom(t[2]), numberFrom(t[3]), numberFrom(t[4]), numberFrom(t[5]));
     if (QJsonArray const p = dv.toObject()["pivot"].toArray(); p.size() == 2) {
         d.pivotSet = true;
-        d.pivot = QPointF(p[0].toDouble(), p[1].toDouble());
+        d.pivot = pointFrom(p[0], p[1]);
     }
     for (QJsonValue const& pv : dv.toObject()["pictures"].toArray()) {
         QJsonObject const po = pv.toObject();
@@ -454,15 +454,15 @@ Drawing drawingFromJson(QJsonValue const& dv, QString const& folder, QHash<QStri
             QJsonArray const points = rv.toArray();
             QPolygonF ring;
             for (int i = 0; i + 1 < points.size(); i += 2)
-                ring << QPointF(points[i].toDouble(), points[i + 1].toDouble());
+                ring << pointFrom(points[i], points[i + 1]);
             if (ring.size() >= 3)
                 p.clip.push_back(ring);
         }
         p.size = QSize(po["width"].toInt(), po["height"].toInt());
         QJsonArray const m = po["placement"].toArray();
         if (m.size() == 9)
-            p.placement = QTransform(m[0].toDouble(), m[1].toDouble(), m[2].toDouble(), m[3].toDouble(), m[4].toDouble(), m[5].toDouble(),
-                                     m[6].toDouble(), m[7].toDouble(), m[8].toDouble());
+            p.placement = QTransform(numberFrom(m[0]), numberFrom(m[1]), numberFrom(m[2]), numberFrom(m[3]), numberFrom(m[4]), numberFrom(m[5]),
+                                     numberFrom(m[6]), numberFrom(m[7]), numberFrom(m[8]));
         if (p.linked)
             p.image = readPictureFile(p.file, p.ownProfile, po["sourceFrame"].toInt());
         else if (po.contains("image"))
@@ -574,7 +574,7 @@ Layer layerFromJson(QJsonObject const& lo, QString const& folder, QHash<QString,
         z.stiffness = std::clamp(o["stiffness"].toDouble(0.0), 0.0, 1.0);
         QJsonArray const points = o["shape"].toArray();
         for (int i = 0; i + 1 < points.size(); i += 2)
-            z.shape.push_back(QPointF(points[i].toDouble(), points[i + 1].toDouble()));
+            z.shape.push_back(pointFrom(points[i], points[i + 1]));
         layer.influences.push_back(z);
     }
     if (lo.contains("chainScale")) {
@@ -615,7 +615,7 @@ Layer layerFromJson(QJsonObject const& lo, QString const& folder, QHash<QString,
     {
         QJsonArray const points = lo["trackers"].toArray();
         for (int i = 0; i + 1 < points.size() && layer.trackers.size() < 3; i += 2)
-            layer.trackers.push_back(QPointF(points[i].toDouble(), points[i + 1].toDouble()));
+            layer.trackers.push_back(pointFrom(points[i], points[i + 1]));
         layer.trackerSampling = std::clamp(lo["trackerSampling"].toInt(0), 0, 3);
     }
     if (lo.contains("pointDeformer")) {
@@ -626,10 +626,10 @@ Layer layerFromJson(QJsonObject const& lo, QString const& folder, QHash<QString,
         d.rows = std::clamp(o["rows"].toInt(2), 1, 64);
         QJsonArray const area = o["area"].toArray();
         if (area.size() == 4)
-            d.area = QRectF(area[0].toDouble(), area[1].toDouble(), area[2].toDouble(), area[3].toDouble());
+            d.area = QRectF(numberFrom(area[0]), numberFrom(area[1]), numberFrom(area[2]), numberFrom(area[3]));
         QJsonArray const points = o["points"].toArray();
         for (int i = 0; i + 1 < points.size(); i += 2)
-            d.points.push_back(QPointF(points[i].toDouble(), points[i + 1].toDouble()));
+            d.points.push_back(pointFrom(points[i], points[i + 1]));
         for (QJsonValue const& g : o["groups"].toArray())
             d.groups.push_back(g.toInt());
         d.curveType = std::clamp(o["curveType"].toInt(1), 0, 2);
@@ -651,7 +651,7 @@ Layer layerFromJson(QJsonObject const& lo, QString const& folder, QHash<QString,
             c.anchors.push_back(v.toInt());
         QJsonArray const rest = o["rest"].toArray();
         for (int i = 0; i + 1 < rest.size(); i += 2)
-            c.rest.push_back(QPointF(rest[i].toDouble(), rest[i + 1].toDouble()));
+            c.rest.push_back(pointFrom(rest[i], rest[i + 1]));
         c.volume = o["volume"].toDouble(0.0);
         c.volumeMin = o["volumeMin"].toDouble(0.1);
         c.volumeMax = o["volumeMax"].toDouble(10.0);
@@ -699,9 +699,9 @@ Layer layerFromJson(QJsonObject const& lo, QString const& folder, QHash<QString,
     layer.warpCurve = std::clamp(lo["warpCurve"].toInt(0), 0, 2);
     layer.warpIntervals = std::clamp(lo["warpIntervals"].toInt(12), 1, 200);
     if (QJsonArray const m = lo["muscle"].toArray(); m.size() == 3) {
-        layer.muscleLeft = m[0].toDouble();
-        layer.muscleRight = m[1].toDouble();
-        layer.muscleSpan = std::max(1.0, m[2].toDouble(40.0));
+        layer.muscleLeft = numberFrom(m[0]);
+        layer.muscleRight = numberFrom(m[1]);
+        layer.muscleSpan = std::max(1.0, numberFrom(m[2], 40.0));
     }
     if (QJsonArray const f = lo["fold"].toArray(); f.size() == 2) {
         layer.fold = std::clamp(f[0].toInt(0), 0, 2);
@@ -733,7 +733,7 @@ Layer layerFromJson(QJsonObject const& lo, QString const& folder, QHash<QString,
         QJsonArray const d = dv.toArray();
         if (d.size() != 5 || d[0].toInt(-1) < 0 || d[3].toDouble() <= 0.0)
             continue;
-        layer.skin.push_back({d[0].toInt(), QPointF(d[1].toDouble(), d[2].toDouble()), d[3].toDouble(), std::clamp(d[4].toDouble(), -1.0, 1.0)});
+        layer.skin.push_back({d[0].toInt(), pointFrom(d[1], d[2]), d[3].toDouble(), std::clamp(d[4].toDouble(), -1.0, 1.0)});
     }
     {
         // (A mode of a newer version: laid over as usual.)
@@ -789,19 +789,19 @@ Layer layerFromJson(QJsonObject const& lo, QString const& folder, QHash<QString,
         layer.farPlane = 0.0;
     QJsonArray const quad = lo["quad"].toArray();
     for (int i = 0; i + 1 < quad.size(); i += 2)
-        layer.quad.push_back(QPointF(quad[i].toDouble(), quad[i + 1].toDouble()));
+        layer.quad.push_back(pointFrom(quad[i], quad[i + 1]));
     QJsonArray const quadSize = lo["quadSize"].toArray();
     if (quadSize.size() == 2)
         layer.quadSize = QSizeF(quadSize[0].toDouble(), quadSize[1].toDouble());
     layer.soundFile = found(folder, lo["soundFile"].toString(), lo["soundRelative"].toString());
     QJsonArray const warp = lo["warp"].toArray();
     for (int i = 0; i + 1 < warp.size(); i += 2)
-        layer.warp.push_back(QPointF(warp[i].toDouble(), warp[i + 1].toDouble()));
+        layer.warp.push_back(pointFrom(warp[i], warp[i + 1]));
     layer.warp.resize(layer.warp.size() / 3 * 3);
     layer.warpClosed = lo["warpClosed"].toBool(false);
     QJsonArray const bones = lo["bones"].toArray();
     for (int i = 0; i + 1 < bones.size(); i += 2)
-        layer.bones.push_back(QPointF(bones[i].toDouble(), bones[i + 1].toDouble()));
+        layer.bones.push_back(pointFrom(bones[i], bones[i + 1]));
     layer.soundStart = lo["soundStart"].toInt(0);
     for (QJsonValue const& frame : lo["soundFrames"].toArray())
         layer.soundFrames << std::max(-1, frame.toInt(-1));
@@ -842,7 +842,7 @@ Layer layerFromJson(QJsonObject const& lo, QString const& folder, QHash<QString,
     QJsonArray const node = lo["node"].toArray();
     layer.nodePlaced = node.size() == 2;
     if (layer.nodePlaced)
-        layer.nodePos = QPointF(node[0].toDouble(), node[1].toDouble());
+        layer.nodePos = pointFrom(node[0], node[1]);
     layer.nodeThumb = std::clamp(lo["nodeThumb"].toInt(0), 0, 2000);
     for (QJsonValue const& cv : lo["customAttributes"].toArray()) {
         QJsonObject const co = cv.toObject();
@@ -876,7 +876,7 @@ Layer layerFromJson(QJsonObject const& lo, QString const& folder, QHash<QString,
     layer.textureFilter = std::clamp(lo["textureFilter"].toInt(Layer::FilterSmooth), 0, int(Layer::FilterNearest));
     layer.colourSpace = lo["colourSpace"].toString();
     QJsonArray const pivot = lo["pivot"].toArray();
-    layer.pivot = pivot.size() == 2 ? QPointF(pivot[0].toDouble(), pivot[1].toDouble())
+    layer.pivot = pivot.size() == 2 ? pointFrom(pivot[0], pivot[1])
                                     : QPointF(width / 2.0, height / 2.0);
     // A scale of nothing could not be undone with the transform tool.
     auto scale = [](double v) { return std::abs(v) < 0.001 ? (v < 0 ? -0.001 : 0.001) : v; };
@@ -950,15 +950,15 @@ void keysFromJson(QJsonArray const& array, Layer& layer, int frameCount, bool ex
         if (!ko["frame"].isDouble() || (!extended && (frame < 0 || frame >= frameCount)))
             continue;
         Pose pose;
-        pose.x = ko["x"].toDouble();
-        pose.y = ko["y"].toDouble();
-        pose.scaleX = scale(ko["sx"].toDouble(1.0));
-        pose.scaleY = scale(ko["sy"].toDouble(1.0));
-        pose.rotation = ko["rot"].toDouble();
-        pose.skew = ko["skew"].toDouble(0.0);
-        pose.z = ko["z"].toDouble(0.0);
-        pose.rotX = ko["rx"].toDouble(0.0);
-        pose.rotY = ko["ry"].toDouble(0.0);
+        pose.x = numberFrom(ko["x"]);
+        pose.y = numberFrom(ko["y"]);
+        pose.scaleX = scale(numberFrom(ko["sx"], 1.0));
+        pose.scaleY = scale(numberFrom(ko["sy"], 1.0));
+        pose.rotation = numberFrom(ko["rot"]);
+        pose.skew = numberFrom(ko["skew"]);
+        pose.z = numberFrom(ko["z"]);
+        pose.rotX = numberFrom(ko["rx"]);
+        pose.rotY = numberFrom(ko["ry"]);
         pose.fov = ko["fov"].toDouble(0.0) > 0.0 ? std::clamp(ko["fov"].toDouble(), Layer::kMinFov, Layer::kMaxFov) : 0.0;
         pose.opacity = std::clamp(ko["op"].toDouble(1.0), 0.0, 1.0);
         for (QJsonValue const& v : ko["fx"].toArray())
@@ -966,19 +966,19 @@ void keysFromJson(QJsonArray const& array, Layer& layer, int frameCount, bool ex
         for (QJsonValue const& b : ko["bend"].toArray())
             pose.bend.push_back(b.toDouble());
         pose.deform = std::clamp(ko["deform"].toDouble(1.0), 0.0, 1.0);
-        pose.constraint = ko["constraint"].toDouble(1.0);
+        pose.constraint = numberFrom(ko["constraint"], 1.0);
         {
             QJsonArray const handles = ko["handles"].toArray();
             for (int i = 0; i + 1 < handles.size(); i += 2)
-                pose.handles.push_back(QPointF(handles[i].toDouble(), handles[i + 1].toDouble()));
+                pose.handles.push_back(pointFrom(handles[i], handles[i + 1]));
         }
         {
             QJsonArray const pulled = ko["quad"].toArray();
             for (int i = 0; i + 1 < pulled.size() && i < 8; i += 2)
-                pose.quad.push_back(QPointF(pulled[i].toDouble(), pulled[i + 1].toDouble()));
+                pose.quad.push_back(pointFrom(pulled[i], pulled[i + 1]));
             QJsonArray const moved = ko["warp"].toArray();
             for (int i = 0; i + 1 < moved.size(); i += 2)
-                pose.warp.push_back(QPointF(moved[i].toDouble(), moved[i + 1].toDouble()));
+                pose.warp.push_back(pointFrom(moved[i], moved[i + 1]));
         }
         for (QJsonValue const& pv : ko["points"].toArray()) {
             QJsonArray const v = pv.toArray();
@@ -990,9 +990,9 @@ void keysFromJson(QJsonArray const& array, Layer& layer, int frameCount, bool ex
             m.fill = v[2].toInt(-1);
             m.line = v[3].toInt();
             m.point = v[4].toInt();
-            m.by = QPointF(v[5].toDouble(), v[6].toDouble());
-            m.in = QPointF(v[7].toDouble(), v[8].toDouble());
-            m.out = QPointF(v[9].toDouble(), v[10].toDouble());
+            m.by = pointFrom(v[5], v[6]);
+            m.in = pointFrom(v[7], v[8]);
+            m.out = pointFrom(v[9], v[10]);
             pose.points.push_back(m);
         }
         std::sort(pose.points.begin(), pose.points.end(), [](PointMove const& a, PointMove const& b) { return a.comesBefore(b); });
@@ -1020,7 +1020,7 @@ void keysFromJson(QJsonArray const& array, Layer& layer, int frameCount, bool ex
         }
         QJsonArray const controls = ko["controls"].toArray();
         for (int i = 0; i + 1 < controls.size(); i += 2)
-            key.controls.push_back(QPointF(controls[i].toDouble(), controls[i + 1].toDouble()));
+            key.controls.push_back(pointFrom(controls[i], controls[i + 1]));
         for (QJsonValue const z : ko["controlsZ"].toArray())
             if (key.controlsZ.size() < key.controls.size())
                 key.controlsZ.push_back(z.toDouble());

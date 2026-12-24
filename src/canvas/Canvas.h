@@ -1093,6 +1093,8 @@ private:
     Drawing selectionDrawing() const;
     // The whole drawing with the sheet worked on replaced by `art`.
     Drawing withArt(Drawing const& art) const;
+    // Artwork taken out of the current drawing, each thing on the art layer it was on.
+    Drawing onOwnSheets(Drawing const& art) const;
     void addStrokeToArt(Stroke const& stroke);
     // What the pen drew, as the tool in hand keeps it: a brush shape, or a line.
     void commitPenStroke(Stroke const& stroke, double tolerance);

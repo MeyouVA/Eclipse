@@ -15,6 +15,10 @@
 
 namespace scene_read {
 
+// A number from a file, kept to a size that can be worked with (a damaged file can hold 1e300).
+inline double numberFrom(QJsonValue const& value, double otherwise = 0.0) { return std::clamp(value.toDouble(otherwise), -1.0e9, 1.0e9); }
+inline QPointF pointFrom(QJsonValue const& x, QJsonValue const& y) { return QPointF(numberFrom(x), numberFrom(y)); }
+
 // A texture as a file names it: none, one of the program's, or one of your own.
 int textureRead(int texture);
 

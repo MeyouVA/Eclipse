@@ -259,7 +259,7 @@ Drawing Canvas::takeSelection(QString const& text)
     commitDrawing(kept, text);
     m_keepNoPictures = false;
     setSelection({}, {});
-    return taken;
+    return onOwnSheets(taken);
 }
 
 bool Canvas::canPaste()

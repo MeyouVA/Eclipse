@@ -474,6 +474,8 @@ public:
 
     // ---- structure ----------------------------------------------------------------------
     int addLayer(int above);
+    // A layer for each drawing, above `source` and attached to it, shown for `length` frames from `start`; one step to undo.
+    void addDrawingLayers(int source, int start, int length, QVector<Drawing> const& drawings, QString const& text);
     // The node graph replaced by another (one step to undo).
     void setGraph(NodeGraph const& graph, QString const& text);
     int createSymbol(QVector<int> const& layers, QString const& name);

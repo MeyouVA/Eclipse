@@ -34,6 +34,7 @@ DatabaseManager::DatabaseManager(QWidget* parent) : QDialog(parent)
     m_root = new QLineEdit(m_db.root(), this);
     m_root->setObjectName(QStringLiteral("DatabaseRoot"));
     m_root->setToolTip(tr("The shared folder the scenes are kept in."));
+    m_root->setPlaceholderText(tr("No database folder chosen: Browse to one"));
     top->addWidget(m_root, 1);
     QPushButton* const browse = new QPushButton(tr("Browse..."), this);
     top->addWidget(browse);

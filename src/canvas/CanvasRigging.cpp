@@ -346,14 +346,14 @@ void Canvas::onActionDistributeToLayers()
     for (Piece const& piece : std::as_const(pieces)) {
         Drawing part;
         for (int i : piece.fills) {
-            part.fillsOf(sheetOf(m_art)).push_back(d->fills[i]);
-            part.fillsOf(sheetOf(m_art)).last().group = 0;
+            part.fills.push_back(d->fills[i]);
+            part.fills.last().group = 0;
         }
         for (int i : piece.strokes) {
-            part.strokesOf(sheetOf(m_art)).push_back(d->strokes[i]);
-            part.strokesOf(sheetOf(m_art)).last().group = 0;
+            part.strokes.push_back(d->strokes[i]);
+            part.strokes.last().group = 0;
         }
-        parts.push_back(part);
+        parts.push_back(onOwnSheets(part));
     }
     // Each for as long as the drawing they come from is shown.
     int const source = m_layer, frame = m_frame;
@@ -364,16 +364,8 @@ void Canvas::onActionDistributeToLayers()
     QString const name = scene.layers[source].name;
     m_document->beginMacro(tr("Distribute to Layers"));
     commitDrawing(kept, tr("Distribute to Layers"));
-    int above = source;
-    for (int i = 0; i < parts.size(); ++i) {
-        int const at = m_document->addLayer(above);
-        m_document->renameLayer(at, m_document->scene().uniqueLayerName(QStringLiteral("%1_%2").arg(name).arg(i + 1)));
-        m_document->setDrawing(at, start, parts[i], tr("Distribute to Layers"));
-        m_document->setExposure(at, start, length);
-        // Attached to the layer they came from, they stay where they were and go where it goes.
-        m_document->setParent(at, source);
-        above = at;
-    }
+    // Attached to the layer they came from, they stay where they were and go where it goes.
+    m_document->addDrawingLayers(source, start, length, parts, tr("Distribute to Layers"));
     m_document->endMacro();
     setSelection({}, {});
     emit message(tr("%n thing(s) put on layers of their own, attached to %1.", nullptr, int(parts.size())).arg(name));
@@ -391,9 +383,10 @@ void Canvas::onActionCreateDrawingFromSelection()
     }
     Drawing kept, part;
     for (int i = 0; i < d->strokes.size(); ++i)
-        (m_selStrokes.contains(i) ? part.strokesOf(sheetOf(m_art)) : kept.strokes).push_back(d->strokes[i]);
+        (m_selStrokes.contains(i) ? part : kept).strokes.push_back(d->strokes[i]);
     for (int i = 0; i < d->fills.size(); ++i)
-        (m_selFills.contains(i) ? part.fillsOf(sheetOf(m_art)) : kept.fills).push_back(d->fills[i]);
+        (m_selFills.contains(i) ? part : kept).fills.push_back(d->fills[i]);
+    part = onOwnSheets(part);
     // For as long as the drawing it comes from is shown.
     int const source = m_layer, frame = m_frame;
     int const start = std::max(0, scene.layers[source].exposureStart(frame));

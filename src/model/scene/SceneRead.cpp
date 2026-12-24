@@ -74,7 +74,7 @@ bool Scene::fromJson(QJsonObject const& json, Scene& out, QString* error, QStrin
         QJsonObject const d = dv.toObject();
         scene.desk.push_back({d["layer"].toInt(), d["drawing"].toInt(), d["shown"].toBool(true)});
     }
-    scene.m_frameCount = std::max(1, json["frames"].toInt(24));
+    scene.m_frameCount = std::clamp(json["frames"].toInt(24), 1, 1000000);
     scene.background = QColor(json["background"].toString("#ffffff"));
     scene.uiState = json["uiState"].toObject();
     for (QJsonValue const& wv : json["writes"].toArray()) {
@@ -111,7 +111,7 @@ bool Scene::fromJson(QJsonObject const& json, Scene& out, QString* error, QStrin
         c.timelineLength = std::max(1, co["timelineLength"].toInt(24));
         c.defaultValue = co["defaultValue"].toDouble(0.0);
         if (QJsonArray const d = co["defaultWhere"].toArray(); d.size() == 2)
-            c.defaultWhere = QPointF(d[0].toDouble(), d[1].toDouble());
+            c.defaultWhere = pointFrom(d[0], d[1]);
         if (co.contains("textColour"))
             c.textColour = QColor(co["textColour"].toString());
         if (co.contains("textBackground"))
@@ -132,9 +132,9 @@ bool Scene::fromJson(QJsonObject const& json, Scene& out, QString* error, QStrin
                 c.keys.insert(k[0].toInt(), k[1].toDouble());
         for (QJsonValue const& kv : co["pointKeys"].toArray())
             if (QJsonArray const k = kv.toArray(); k.size() == 3)
-                c.pointKeys.insert(k[0].toInt(), QPointF(k[1].toDouble(), k[2].toDouble()));
+                c.pointKeys.insert(k[0].toInt(), pointFrom(k[1], k[2]));
         if (QJsonArray const where = co["where"].toArray(); where.size() == 2)
-            c.where = QPointF(where[0].toDouble(), where[1].toDouble());
+            c.where = pointFrom(where[0], where[1]);
         for (QJsonValue const& id : co["layers"].toArray())
             c.layers.push_back(id.toInt());
         for (QJsonValue const& sv : co["states"].toArray()) {
@@ -161,15 +161,15 @@ bool Scene::fromJson(QJsonObject const& json, Scene& out, QString* error, QStrin
                     p.fx.push_back(f.toDouble());
                 QJsonArray const warp = po["warp"].toArray(), quad = po["quad"].toArray();
                 for (int i = 0; i + 1 < warp.size(); i += 2)
-                    p.warp.push_back(QPointF(warp[i].toDouble(), warp[i + 1].toDouble()));
+                    p.warp.push_back(pointFrom(warp[i], warp[i + 1]));
                 for (int i = 0; i + 1 < quad.size(); i += 2)
-                    p.quad.push_back(QPointF(quad[i].toDouble(), quad[i + 1].toDouble()));
+                    p.quad.push_back(pointFrom(quad[i], quad[i + 1]));
                 s.poses.push_back(p);
             }
             for (QJsonValue const& d : so["drawings"].toArray())
                 s.drawings.push_back(d.toInt(-1));
             if (QJsonArray const place = so["at"].toArray(); place.size() == 2)
-                s.at = QPointF(place[0].toDouble(), place[1].toDouble());
+                s.at = pointFrom(place[0], place[1]);
             if (s.poses.size() == c.layers.size() && s.drawings.size() == c.layers.size())
                 c.states.push_back(s);
         }
@@ -252,7 +252,7 @@ bool Scene::fromJson(QJsonObject const& json, Scene& out, QString* error, QStrin
             n.outPorts = std::max(0, no["outPorts"].toInt(1));
             n.group = no["group"].toInt(0);
             if (QJsonArray const at = no["at"].toArray(); at.size() == 2)
-                n.at = QPointF(at[0].toDouble(), at[1].toDouble());
+                n.at = pointFrom(at[0], at[1]);
             n.enabled = no["enabled"].toBool(true);
             n.passThrough = no["passThrough"].toBool(false);
             n.asVector = no["asVector"].toBool(false);

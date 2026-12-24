@@ -72,7 +72,11 @@ void Canvas::selectAll()
         strokes.push_back(i);
     for (int i = 0; i < d->fills.size(); ++i)
         fills.push_back(i);
-    setSelection(strokes, fills);
+    QVector<int> pictures;
+    for (int i = 0; i < d->pictures.size(); ++i)
+        if (pictureHere(d->pictures[i]))
+            pictures.push_back(i);
+    setSelection(strokes, fills, pictures);
 }
 
 QRectF Canvas::selectionBounds() const
@@ -760,5 +764,9 @@ void Canvas::onActionInvertSelection()
     for (int i = 0; i < d->fills.size(); ++i)
         if (!m_selFills.contains(i))
             fills.push_back(i);
-    setSelection(strokes, fills);
+    QVector<int> pictures;
+    for (int i = 0; i < d->pictures.size(); ++i)
+        if (pictureHere(d->pictures[i]) && !m_selPictures.contains(i))
+            pictures.push_back(i);
+    setSelection(strokes, fills, pictures);
 }
