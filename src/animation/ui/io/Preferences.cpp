@@ -373,26 +373,39 @@ static void fitPreferenceDialog(QDialog& dialog, QTabWidget& tabs, QScreen const
     if (work.isEmpty() || preferred == preferred.boundedTo(work.size()))
         return;
 
-    int const selected = tabs.currentIndex();
-    for (int i = 0; i < tabs.count(); ++i) {
-        QWidget* const page = tabs.widget(i);
-        QString const title = tabs.tabText(i);
-        tabs.removeTab(i);
-        auto* const scroll = new QScrollArea(&tabs);
+    // Moving a page into a scroll area styles all of it again: each is moved only when it is first looked at.
+    auto const scrollPage = [&dialog, &tabs](int i) {
+        QWidget* const holder = tabs.widget(i);
+        if (!holder || holder->findChild<QScrollArea*>(QStringLiteral("PreferencesPageScroll"), Qt::FindDirectChildrenOnly))
+            return;
+        QWidget* const page = holder->layout()->itemAt(0)->widget();
+        // (What has the keyboard loses it on the way: it would go to a button of the dialog.)
+        QWidget* const focused = page->isAncestorOf(dialog.focusWidget()) ? dialog.focusWidget() : nullptr;
+        holder->layout()->removeWidget(page);
+        auto* const scroll = new QScrollArea(holder);
         scroll->setObjectName(QStringLiteral("PreferencesPageScroll"));
         scroll->setFrameShape(QFrame::NoFrame);
         scroll->setWidgetResizable(true);
         scroll->setFocusPolicy(Qt::NoFocus);
         scroll->setWidget(page);
-        tabs.insertTab(i, scroll, title);
-    }
-    tabs.setCurrentIndex(selected);
+        holder->layout()->addWidget(scroll);
+        if (focused) {
+            holder->layout()->activate();
+            scroll->show();
+            focused->setFocus(Qt::OtherFocusReason);
+        }
+    };
+    for (int i = 0; i < tabs.count(); ++i)
+        tabs.widget(i)->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);      // (the dialog can be smaller than its pages now)
+    scrollPage(tabs.currentIndex());
+    QObject::connect(&tabs, &QTabWidget::currentChanged, &dialog, scrollPage);
     tabs.updateGeometry();
     dialog.layout()->activate();
 
     // Native Tab can enter the page while its new focus is still scrolled wholly out of view.
     QObject::connect(qApp, &QApplication::focusChanged, &dialog, [&dialog, &tabs](QWidget* previous, QWidget* current) {
-        auto* const scroll = qobject_cast<QScrollArea*>(tabs.currentWidget());
+        QWidget* const holder = tabs.currentWidget();
+        auto* const scroll = holder ? holder->findChild<QScrollArea*>(QStringLiteral("PreferencesPageScroll"), Qt::FindDirectChildrenOnly) : nullptr;
         if (!scroll || !current || current->window() != &dialog || !scroll->isVisible())
             return;
         QWidget* const viewport = scroll->viewport();
@@ -525,7 +538,11 @@ void MainWindow::onActionPreferences()
         QString const title = page->title();
         page->setTitle(QString());
         page->setFlat(true);
-        tabs->addTab(page, title);
+        QWidget* const holder = new QWidget(tabs);
+        QVBoxLayout* const held = new QVBoxLayout(holder);
+        held->setContentsMargins(0, 0, 0, 0);
+        held->addWidget(page);
+        tabs->addTab(holder, title);
     }
     tabs->setCurrentIndex(std::clamp(s.value(QStringLiteral("prefs/lastTab"), 0).toInt(), 0, tabs->count() - 1));
     QVBoxLayout* const layout = new QVBoxLayout(&dialog);

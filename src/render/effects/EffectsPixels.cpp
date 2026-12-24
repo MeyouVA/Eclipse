@@ -12,6 +12,7 @@
 #include <QTransform>
 
 #include <algorithm>
+#include <vector>
 #include <cmath>
 #include "colour/images/DeepPixels.h"
 
@@ -360,24 +361,41 @@ void radialBlur(QImage& image, double amount, double quality)
         return;
     double const cx = (left + right) / 2.0, cy = (top + bottom) / 2.0;
     int const samples = std::clamp(int(std::lround(24.0 * quality)), 3, 24);
+    // Where each look along the line falls, for every column and row: the same all over the picture, so worked out once.
+    std::vector<int> column(size_t(samples) * w), first(samples, w), last(samples, -1);
+    std::vector<double> reach(samples);
+    for (int s = 0; s < samples; ++s) {
+        reach[s] = 1.0 + amount * (0.5 - double(s) / (samples - 1));
+        for (int x = 0; x < w; ++x) {
+            int const at = int(std::lround(cx + (x - cx) * reach[s]));
+            column[size_t(s) * w + x] = at;
+            // (Outside what is painted there is nothing to add.)
+            if (at >= left && at <= right) {
+                first[s] = std::min(first[s], x);
+                last[s] = x;
+            }
+        }
+    }
     QImage const source = image;
+    // The four parts of a colour side by side, sixteen bits each: 24 looks of 255 fit.
+    std::vector<quint64> sum(w);
     for (int y = 0; y < h; ++y) {
+        std::fill(sum.begin(), sum.end(), 0);
+        for (int s = 0; s < samples; ++s) {
+            int const from = int(std::lround(cy + (y - cy) * reach[s]));
+            if (from < top || from > bottom)
+                continue;
+            QRgb const* const row = reinterpret_cast<QRgb const*>(source.constScanLine(from));
+            int const* const at = column.data() + size_t(s) * w;
+            for (int x = first[s]; x <= last[s]; ++x) {
+                quint64 const p = row[at[x]];
+                sum[x] += (p & 0xff) | (p & 0xff00) << 8 | (p & 0xff0000) << 16 | (p & 0xff000000) << 24;
+            }
+        }
         QRgb* const out = reinterpret_cast<QRgb*>(image.scanLine(y));
         for (int x = 0; x < w; ++x) {
-            int r = 0, g = 0, b = 0, al = 0;
-            for (int s = 0; s < samples; ++s) {
-                // Along the line from the middle through the point, so far either side of it.
-                double const k = 1.0 + amount * (0.5 - double(s) / (samples - 1));
-                int const sx = int(std::lround(cx + (x - cx) * k)), sy = int(std::lround(cy + (y - cy) * k));
-                if (sx < 0 || sy < 0 || sx >= w || sy >= h)
-                    continue;
-                QRgb const p = reinterpret_cast<QRgb const*>(source.constScanLine(sy))[sx];
-                r += qRed(p);
-                g += qGreen(p);
-                b += qBlue(p);
-                al += qAlpha(p);
-            }
-            out[x] = qRgba(r / samples, g / samples, b / samples, al / samples);
+            auto part = [&](int shift) { return int(sum[x] >> shift & 0xffff) / samples; };
+            out[x] = sum[x] == 0 ? 0 : qRgba(part(32), part(16), part(0), part(48));
         }
     }
 }

@@ -171,7 +171,10 @@ void set(QString const& key, QColor const& colour)
         s.setValue(QStringLiteral("prefs/colours/") + key, colour.name(QColor::HexArgb));
     else
         s.remove(QStringLiteral("prefs/colours/") + key);
-    reload();
+    // (Only this one: the preferences set every colour in turn, and reading them all each time took over a second.)
+    for (Entry const& e : entries())
+        if (key == QLatin1String(e.key))
+            cache().insert(key, colour.isValid() ? QColor(colour.name(QColor::HexArgb)) : e.usual);
 }
 
 void reload()
