@@ -348,9 +348,10 @@ bool constrainedParent(Scene const& scene, int layer, int frame, PoseOverride co
     }
     case Constraint::Switch: {
         // Which, held from its keyframe on (Transformation 1, 2 ...; below 1: the parent).
-        double value = l.poseAt(frame).constraint;
+        int const own = l.loopedFrame(frame);
+        double value = l.poseAt(own).constraint;
         for (Keyframe const& k : l.keys)
-            if (k.frame <= frame)
+            if (k.frame <= own)
                 value = k.pose.constraint;
         auto pick = [&](double v, int f) {
             int const which = int(std::lround(v)) - 1;
@@ -363,7 +364,7 @@ bool constrainedParent(Scene const& scene, int layer, int frame, PoseOverride co
             int switchedAt = -1;
             double before = value;
             for (int k = 1; k < l.keys.size(); ++k)
-                if (l.keys[k].frame <= frame && std::lround(l.keys[k].pose.constraint) != std::lround(l.keys[k - 1].pose.constraint)) {
+                if (l.keys[k].frame <= own && std::lround(l.keys[k].pose.constraint) != std::lround(l.keys[k - 1].pose.constraint)) {
                     switchedAt = l.keys[k].frame;
                     before = l.keys[k - 1].pose.constraint;
                 }
