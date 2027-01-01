@@ -11,6 +11,7 @@
 
 class Document;
 class EffectsPanel;
+class QToolButton;
 class QComboBox;
 class QCheckBox;
 class QDoubleSpinBox;
@@ -123,6 +124,8 @@ private:
     class QPushButton* m_card;      // a colour-card: its colour
     QDoubleSpinBox* m_length;       // a bone: how long it is
     QWidget* m_ikRow = nullptr;     // a bone: its IK constraints
+    QToolButton* m_ikFold = nullptr;    // opens the row of IK settings
+    QLabel* m_artHeading = nullptr;
     QWidget* m_artRow = nullptr;    // a drawing layer: which of its art layers are in the picture
     QCheckBox* m_bitmap = nullptr;  // a drawing layer: painted in pixels
     QCheckBox* m_bend = nullptr;    // a drawing layer on Game Bones: bends along them

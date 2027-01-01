@@ -746,7 +746,7 @@ void BoardTimeline::paintEvent(QPaintEvent*)
             {x + cameraKeyRadius, cameraKeyY}, {x, cameraKeyY + cameraKeyRadius}, {x - cameraKeyRadius, cameraKeyY}}));
     }
     if (m_length > 0) {
-        painter.setPen(QColor(246, 115, 80));
+        painter.setPen(QColor(226, 72, 58));
         double const x = xAt(m_frame, gutter);
         painter.drawLine(QLineF(x, 0, x, area.height()));
     }

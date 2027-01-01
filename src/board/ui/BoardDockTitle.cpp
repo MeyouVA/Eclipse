@@ -1,5 +1,7 @@
 #include "board/ui/BoardDockTitle.h"
+#include "actions/theme/Theme.h"
 
+#include <QMainWindow>
 #include <QContextMenuEvent>
 #include <QDockWidget>
 #include <QHBoxLayout>
@@ -23,7 +25,8 @@ void BoardDockTitle::addCaptionControl(QWidget& control)
 
 void BoardDockTitle::addLeadingControl(QWidget& control)
 {
-    static_cast<QHBoxLayout*>(layout())->insertWidget(0, &control);
+    auto* const row = static_cast<QHBoxLayout*>(layout());
+    row->insertWidget(row->indexOf(m_label) + 1, &control);
 }
 
 namespace {
@@ -52,21 +55,22 @@ BoardDockTitle::BoardDockTitle(QDockWidget* dock, std::function<void(QMenu*)> fi
 {
     setObjectName(QStringLiteral("BoardDockTitle"));
     m_label->setObjectName(QStringLiteral("BoardDockTitleLabel"));
-    m_label->setAlignment(Qt::AlignCenter);
-    m_label->setMinimumWidth(96);
+    m_label->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     m_menuButton->setObjectName(QStringLiteral("BoardDockMenu"));
     m_menuButton->setText(QString(QChar(0x2026)));
     m_menuButton->setAutoRaise(true);
+    Theme::face(*m_menuButton, "misc/more", 14);
     m_menuButton->setPopupMode(QToolButton::InstantPopup);
     m_menuButton->setMenu(m_menu);
     m_close->setObjectName(QStringLiteral("BoardDockClose"));
     m_close->setText(QString(QChar(0x00d7)));
     m_close->setAutoRaise(true);
+    Theme::face(*m_close, "misc/close", 14);
     auto* row = new QHBoxLayout(this);
     row->setContentsMargins(2, 1, 2, 1);
     row->setSpacing(0);
-    row->addStretch();
     row->addWidget(m_label);
+    row->addStretch();
     row->addWidget(m_menuButton);
     row->addWidget(m_close);
     connect(m_menu, &QMenu::aboutToShow, this, &BoardDockTitle::rebuildMenu);
@@ -80,6 +84,14 @@ BoardDockTitle::BoardDockTitle(QDockWidget* dock, std::function<void(QMenu*)> fi
     };
     connect(dock, &QDockWidget::windowTitleChanged, this, updateTitle);
     updateTitle(dock->windowTitle());
+    // Behind a tab the name is on the tab already.
+    auto nameOnce = [this] {
+        auto const* window = qobject_cast<QMainWindow const*>(m_dock->parentWidget());
+        m_label->setVisible(m_dock->isFloating() || !window || window->tabifiedDockWidgets(m_dock).isEmpty());
+    };
+    connect(dock, &QDockWidget::visibilityChanged, this, nameOnce);
+    connect(dock, &QDockWidget::topLevelChanged, this, nameOnce, Qt::QueuedConnection);
+    connect(dock, &QDockWidget::dockLocationChanged, this, nameOnce, Qt::QueuedConnection);
 }
 
 BoardDockTitle::DockActions BoardDockTitle::addDockActions(QMenu& menu, QDockWidget const& dock)

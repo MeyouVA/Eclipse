@@ -1,5 +1,7 @@
 // Eclipse - Tool Properties: the size rows of the drawing tools, pressure ramps, paper textures, brush rows.
 // options, the Rigging tool's mode, the ends and corners of lines, the thickness of a point.
+#include "actions/theme/Theme.h"
+#include "actions/widgets/FlowRow.h"
 #include <QDir>
 #include <QRegularExpression>
 #include "animation/ui/panels/ToolProperties.h"
@@ -249,6 +251,7 @@ void ToolProperties::addBitmapBrushRows()
         QToolButton* const more = new QToolButton(this);
         more->setObjectName(QStringLiteral("BitmapTipMenu"));
         more->setText(QStringLiteral("..."));
+        Theme::face(*more, "misc/more", 14);
         more->setPopupMode(QToolButton::InstantPopup);
         QMenu* const menu = new QMenu(more);
         connect(menu->addAction(tr("Edit Tip...")), &QAction::triggered, this, [this] { editTipShape(); });
@@ -382,6 +385,7 @@ void ToolProperties::addStencilRows()
     QToolButton* const more = new QToolButton(this);
     more->setObjectName(QStringLiteral("StencilMenu"));
     more->setText(QStringLiteral("..."));
+    Theme::face(*more, "misc/more", 14);
     more->setPopupMode(QToolButton::InstantPopup);
     QMenu* const menu = new QMenu(more);
     QAction* const create = menu->addAction(tr("New Thickness Stencil"));
@@ -431,7 +435,7 @@ void ToolProperties::addStencilRows()
 QWidget* ToolProperties::rampRow(QString const& name, bool brush)
 {
     QWidget* const row = new QWidget(this);
-    QHBoxLayout* const layout = new QHBoxLayout(row);
+    FlowRow* const layout = new FlowRow(row);
     layout->setContentsMargins(0, 0, 0, 0);
     QSpinBox* const low = new QSpinBox(row);
     QSpinBox* const high = new QSpinBox(row);
@@ -491,6 +495,7 @@ QToolButton* ToolProperties::textureButton(QString const& name)
     QToolButton* const button = new QToolButton(this);
     button->setObjectName(name);
     button->setText(QStringLiteral("..."));
+    Theme::face(*button, "misc/more", 14);
     button->setToolTip(tr("Textures of your own: bring one in from a picture, make one, or delete the one chosen."));
     button->setPopupMode(QToolButton::InstantPopup);
     QMenu* const menu = new QMenu(button);
@@ -532,10 +537,11 @@ void ToolProperties::addBrushRows()
     m_form->addRow(m_drawBehind);
 
     // The paper texture: the grain a brush stroke shows in place of solid paint, and how much of it.
-    m_paperRow = new QHBoxLayout;
+    m_paperRow = new FlowRow;
     QComboBox* const paper = new QComboBox(this);
     paper->setObjectName(QStringLiteral("BrushTexture"));
     paper->setIconSize(QSize(72, 20));
+    paper->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     paper->setToolTip(tr("The paper texture: the grain a brush stroke shows in place of solid paint. Applies to new strokes and to selected ones."));
     QSpinBox* const shows = new QSpinBox(this);
     shows->setObjectName(QStringLiteral("BrushTextureAmount"));
@@ -567,11 +573,10 @@ void ToolProperties::addBrushRows()
         m_canvas->setBrushTextureAmount(v);
         settings().setValue(QStringLiteral("tools/brushTextureAmount"), v);
     });
-    m_paperRow->addWidget(new QLabel(tr("Paper Texture"), this));
     m_paperRow->addWidget(paper, 1);
     m_paperRow->addWidget(shows);
     m_paperRow->addWidget(textureButton(QStringLiteral("BrushTextureMenu")));
-    m_form->addRow(m_paperRow);
+    m_form->addRow(tr("Grain"), m_paperRow);
     m_paperCrisp = new QCheckBox(tr("Crisp texture edge"), this);
     m_paperCrisp->setObjectName(QStringLiteral("BrushTextureCrisp"));
     m_paperCrisp->setToolTip(tr("A crisp edge: the grain frays at the edge but does not fade there, and is not blurred - every bit of it is ink or nothing. Applies to new strokes and to selected ones."));
@@ -584,7 +589,7 @@ void ToolProperties::addBrushRows()
     m_form->addRow(m_paperCrisp);
     // The paper texture's scale, and whether its grain is laid with the drawing's paper and built up on the paint under it.
     {
-        QHBoxLayout* const row = new QHBoxLayout;
+        FlowRow* const row = new FlowRow;
         QSpinBox* const scale = new QSpinBox(this);
         scale->setObjectName(QStringLiteral("BrushTextureScale"));
         scale->setRange(10, 1000);
@@ -614,12 +619,11 @@ void ToolProperties::addBrushRows()
             m_canvas->setBrushTextureAdditive(on);
             settings().setValue(QStringLiteral("tools/brushTextureAdditive"), on);
         });
-        row->addWidget(new QLabel(tr("Scale"), this));
         row->addWidget(scale);
         row->addWidget(aligned);
         row->addWidget(additive);
         row->addStretch(1);
-        m_form->addRow(row);
+        m_form->addRow(tr("Scale"), row);
         m_paperOptions = row;
     }
     m_paperRamp = rampRow(QStringLiteral("BrushTextureRamp"), true);

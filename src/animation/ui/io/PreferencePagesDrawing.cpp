@@ -4,6 +4,7 @@
 #include <functional>
 #include <algorithm>
 #include <cmath>
+#include "actions/widgets/FormGroups.h"
 #include <QApplication>
 #include <QTimer>
 #include <QPlainTextEdit>
@@ -324,6 +325,15 @@ void MainWindow::preferencesDrawing(PreferenceWidgets& w, QSettings& s, QDialog&
 
     Q_UNUSED(s);
     Q_UNUSED(dialog);
+    auto named = [&w](char const* name) -> QObject* { return w.drawing->findChild<QWidget*>(QLatin1String(name)); };
+    FormGroups::arrange(*w.drawingLayout, {
+        {tr("Drawing Tools"), {named("PrefInitialTool"), named("PrefCloseGap"), named("PrefPasteBehaviour"), named("PrefSelectLasso"), named("PrefShowStrokes"), named("PrefScalePencilThickness"), named("PrefPencilLinesOpacity"), named("PrefDrawingCycle"), named("PrefSubstitutionKeys"), named("PrefMorphQuality")}},
+        {tr("Drawing View"), {named("PrefDrawingOnTop"), named("PrefDrawingThumbnails"), named("PrefAutoThumbnails"), named("PrefThumbnailSize"), named("PrefGridOnDefault"), w.gridColumns, w.fields}},
+        {tr("Light Table"), {named("PrefLightTableWash"), named("PrefLightTableWhite"), named("PrefLightTableShade"), named("PrefLightTableShadeCamera"), named("PrefBacklightColour")}},
+        {tr("Bitmap Drawings"), {named("PrefLineArtBitmap"), w.canvasSize, named("PrefBitmapPpi"), named("PrefBitmapCameraDensity"), named("PrefBitmapCanvasBasis")}},
+        {tr("Inverse Kinematics"), {named("PrefIkIterations"), named("PrefIkError"), named("PrefIkStopAtIntersection"), named("PrefIkAllChains"), named("PrefIkRetry"), named("PrefIkLimitWeight")}},
+        {tr("Importing and Exporting"), {named("PrefVectorizeStyle"), named("PrefPdfSeparateLayers"), named("PrefPdfCmyk")}},
+    });
 }
 
 void MainWindow::preferencesColours(PreferenceWidgets& w, QSettings& s, QDialog& dialog)
@@ -411,7 +421,7 @@ void MainWindow::preferencesColours(PreferenceWidgets& w, QSettings& s, QDialog&
             }
             QTreeWidgetItem* const item = new QTreeWidgetItem(parent, {tr(e.label)});
             item->setData(0, Qt::UserRole, QString::fromLatin1(e.key));
-            item->setData(0, Qt::UserRole + 1, e.usual);
+            item->setData(0, Qt::UserRole + 1, e.inUse());
             showColour(item, InterfaceColours::get(e.key));
         }
     }

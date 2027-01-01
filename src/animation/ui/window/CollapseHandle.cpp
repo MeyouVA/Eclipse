@@ -15,9 +15,6 @@ CollapseHandle::CollapseHandle(QWidget* parent)
         button->setAutoRaise(true);
         button->setFocusPolicy(Qt::NoFocus);
         button->setCursor(Qt::PointingHandCursor);
-        button->setStyleSheet(QStringLiteral("QToolButton { background: rgba(34, 36, 42, 225); border: 1px solid #3d424e; border-radius: 4px; color: #c9cdd6; padding: 0px; }"
-                                             "QToolButton:hover { background: rgba(42, 155, 176, 235); }"
-                                             "QToolButton:disabled { background: rgba(34, 36, 42, 110); }"));
         connect(button, &QToolButton::clicked, this, [this, second] { emit pressed(second); });
         return button;
     };

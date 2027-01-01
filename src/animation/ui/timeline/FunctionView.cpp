@@ -1,6 +1,7 @@
 // Eclipse - the Function view: the list of the layers loaded and their values, the boxes and buttons over the graph.
 #include "animation/ui/timeline/FunctionView.h"
 
+#include "actions/widgets/FlowRow.h"
 #include <QDoubleSpinBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -155,7 +156,7 @@ FunctionView::FunctionView(Document* document, QWidget* parent) : QWidget(parent
     // Over the graph: the frame and value of the point selected, and the buttons.
     m_strip = new QWidget(this);
     m_strip->setObjectName(QStringLiteral("FunctionStrip"));
-    QHBoxLayout* const strip = new QHBoxLayout(m_strip);
+    FlowRow* const strip = new FlowRow(m_strip, 2);
     strip->setContentsMargins(4, 2, 4, 2);
     strip->setSpacing(4);
     m_frameBox = new QDoubleSpinBox(m_strip);
@@ -236,7 +237,7 @@ void FunctionView::setActions(ActionManager* actions)
     m_graph->setActions(actions);
     if (!actions)
         return;
-    QHBoxLayout* const strip = static_cast<QHBoxLayout*>(m_strip->layout());
+    auto* const strip = static_cast<FlowRow*>(m_strip->layout());
     auto add = [&](QString const& id, bool forPoints) {
         QAction* const action = actions->action(id);
         if (!action)

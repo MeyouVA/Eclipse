@@ -20,7 +20,7 @@ QMenuBar {
 }
 QMenuBar::item {
     background: transparent;
-    border-radius: 4px;
+    border-radius: 2px;
     padding: 5px 9px;
 }
 QMenuBar::item:selected, QMenuBar::item:pressed {
@@ -32,7 +32,7 @@ QMenu {
     padding: 3px 0;
 }
 QMenu::item {
-    border-radius: 4px;
+    border-radius: 2px;
     margin: 0 4px;
     padding: 4px 22px 4px 4px;
 }
@@ -63,15 +63,14 @@ QToolBar {
 /* Animation's workspace controls share the existing vertical toolbar rhythm. */
 #WorkspaceShelfCaption {
     background-color: transparent;
-    color: $[textStrong];
-    font-weight: bold;
+    color: $[textMuted];
 }
 #WorkspaceShelf QToolButton#WorkspaceLayoutButton,
 #WorkspaceShelf QToolButton#WorkspacePanelsButton,
 #WorkspaceShelf QToolButton#WorkspaceCompactButton {
-    background-color: $[raised];
-    border-color: $[outline];
-    color: $[textStrong];
+    background-color: transparent;
+    border-color: transparent;
+    color: $[text];
 }
 #WorkspaceShelf QToolButton#WorkspaceLayoutButton:hover,
 #WorkspaceShelf QToolButton#WorkspacePanelsButton:hover,
@@ -125,9 +124,8 @@ QMenu#WorkspaceLayoutMenu, QMenu#WorkspacePanelsMenu, QMenu#WorkspaceCompactMenu
 #CameraStatusBar QToolButton {
     padding: 1px 6px;
 }
-#CameraStatusBar QToolButton::menu-indicator {
-    subcontrol-position: right bottom;
-    subcontrol-origin: padding;
+#CameraStatusBar QToolButton#ZoomLabel {
+    padding-right: 16px;
 }
 /* Tool Properties: the name of the tool over its settings. */
 #ToolProperties QLabel#ToolTitle:enabled {
@@ -164,7 +162,7 @@ QToolBar::separator:vertical {
 QToolButton {
     background-color: transparent;
     border: 1px solid transparent;
-    border-radius: 4px;
+    border-radius: 2px;
     padding: 3px;
 }
 QToolButton:hover {
@@ -172,13 +170,39 @@ QToolButton:hover {
 }
 QToolButton:pressed, QToolButton:checked:enabled {
     color: $[textStrong];
-    background-color: $[accentSoft];
+    background-color: $[on];
 }
 QToolButton:checked {
-    border: 1px solid $[accentEdge];
+    border: 1px solid $[on];
+}
+/* The tool in hand is a selection, not an option. */
+#DrawingToolToolbar QToolButton:checked:enabled, #BoardDrawingToolbar QToolButton:checked:enabled {
+    background-color: $[accentSoft];
+    border-color: $[accentSoft];
 }
 QToolButton:focus {
     border: 1px solid $[accent];
+}
+
+/* A button that opens a menu: the arrow stands beside its words, not on them. */
+QToolButton[popupMode="2"][toolButtonStyle="1"], #ZoomLabel, #CameraViewToolbar QToolButton[popupMode="2"], #DrawingViewToolbar QToolButton[popupMode="2"] {
+    padding-right: 16px;
+}
+QToolButton[popupMode="2"][toolButtonStyle="1"]::menu-indicator, #ZoomLabel::menu-indicator,
+#CameraViewToolbar QToolButton[popupMode="2"]::menu-indicator, #DrawingViewToolbar QToolButton[popupMode="2"]::menu-indicator {
+    image: url("$[chevron]");
+    subcontrol-origin: padding;
+    subcontrol-position: right center;
+    right: 4px;
+    width: 9px;
+    height: 9px;
+}
+#AnimateCaption {
+    color: $[textMuted];
+    padding: 0 5px 0 4px;
+}
+#AnimateToolbar QToolButton {
+    padding: 3px 9px;
 }
 
 #DrawingWindowBar QToolButton#DrawingWindowLightTable:checked:focus,
@@ -195,21 +219,64 @@ QToolButton:focus {
 }
 #NodeGroupAncestors:hover { background-color: $[hover]; }
 #NodeGroupAncestors:focus { border-color: $[accent]; }
-#NodeGroupAncestors::menu-indicator { image: none; width: 0px; }
+#NodeGroupAncestors::menu-indicator, QToolButton[dots="true"]::menu-indicator { image: none; width: 0px; }
+/* A button with a menu beside it: the arrow sits on the button's own ground. */
+QToolButton[popupMode="1"] { padding-right: 14px; }
+QToolButton::menu-button { background-color: transparent; border: none; width: 13px; }
+QToolButton::menu-button:hover { background-color: $[hover]; }
+QToolButton::menu-arrow { image: url("$[chevron]"); width: 9px; height: 9px; }
 #NodeGroupAncestorMenu { menu-scrollable: 1; }
 
 /* The Storyboard header controls keep their native hit areas. */
 #BoardDockMenu:enabled, #BoardDockClose:enabled, #BoardStageMenu:enabled {
-    background-color: $[panel];
-    border-color: $[textDim];
-    color: $[textStrong];
+    background-color: transparent;
+    border-color: transparent;
+    color: $[textMuted];
 }
 #BoardDockMenu:hover:enabled, #BoardDockClose:hover:enabled, #BoardStageMenu:hover:enabled {
     background-color: $[hover];
-    border-color: $[textMuted];
+    color: $[textStrong];
 }
 #BoardDockMenu:pressed:enabled, #BoardDockClose:pressed:enabled, #BoardStageMenu:pressed:enabled {
-    background-color: $[accentSoft];
+    background-color: $[on];
+}
+
+/* The arrows that fold panels away: quiet until the pointer is near. */
+CollapseHandle {
+    background: transparent;
+}
+CollapseHandle QToolButton {
+    background-color: $[umbra];
+    border: none;
+    border-radius: 0px;
+    color: $[textDim];
+    padding: 0px;
+}
+CollapseHandle QToolButton:hover {
+    background-color: $[on];
+    color: $[textStrong];
+}
+
+/* The name of a group of settings in a panel. */
+#PanelHeading, #IkFold {
+    color: $[textStrong];
+    font-weight: bold;
+    border: none;
+    border-top: 1px solid $[outline];
+    border-radius: 0px;
+    padding: 7px 0 3px 0;
+}
+#IkFold:checked, #IkFold:hover {
+    background-color: transparent;
+    border: none;
+    border-top: 1px solid $[outline];
+}
+#PreferencesTabs::pane {
+    border: none;
+}
+#PreferencesKinds::item {
+    border: none;
+    padding: 5px 8px;
 }
 
 /* ---- views: frames, titles and tabs ---- */
@@ -229,15 +296,14 @@ QToolButton:focus {
     border: 1px solid $[accent];
     color: $[textStrong];
 }
-/* Give the panel commands an outline even before the pointer finds them. */
 #ViewTitleBar QToolButton[viewUtility="true"], #CameraTitleBar QToolButton[viewUtility="true"] {
-    background-color: $[window];
-    border: 1px solid $[outline];
-    color: $[textStrong];
+    background-color: transparent;
+    border: 1px solid transparent;
+    color: $[textMuted];
 }
 #ViewTitleBar QToolButton[viewUtility="true"]:hover, #CameraTitleBar QToolButton[viewUtility="true"]:hover {
     background-color: $[hover];
-    border-color: $[textMuted];
+    color: $[textStrong];
 }
 #ViewTitleBar QToolButton[viewUtility="true"]:focus, #CameraTitleBar QToolButton[viewUtility="true"]:focus {
     border-color: $[accent];
@@ -248,8 +314,8 @@ QToolButton:focus {
     color: $[textMuted];
     border: 1px solid transparent;
     border-radius: 0px;
-    border-top-left-radius: 5px;
-    border-top-right-radius: 5px;
+    border-top-left-radius: 2px;
+    border-top-right-radius: 2px;
     padding: 1px 6px 0;
 }
 #ViewTitleBar QToolButton#ViewTab:hover, #CameraTitleBar QToolButton#ViewTab:hover {
@@ -260,8 +326,8 @@ QToolButton:focus {
 #ViewTitleBar QToolButton#ViewTab:checked:hover, #CameraTitleBar QToolButton#ViewTab:checked:hover {
     background-color: $[window];
     color: $[textStrong];
-    border: 1px solid $[outline];
-    border-top: 2px solid qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 $[corona], stop:0.55 $[accent], stop:1 $[accent]);
+    border: 1px solid $[window];
+    border-top: 2px solid $[window];
     border-bottom-color: $[window];
     padding-top: 0;
 }
@@ -271,7 +337,7 @@ QToolButton:focus {
     border-bottom-color: $[textStrong];
 }
 #ViewTitleBar QToolButton#ViewTab:checked:focus, #CameraTitleBar QToolButton#ViewTab:checked:focus {
-    border-top: 2px solid qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 $[corona], stop:0.55 $[accent], stop:1 $[accent]);
+    border-top: 2px solid $[window];
 }
 /* Animation already draws these tabs in its custom panel headers. */
 MainWindow > QTabBar {
@@ -296,22 +362,22 @@ QMainWindow::separator {
     height: 4px;
 }
 QMainWindow::separator:hover {
-    background-color: $[accent];
+    background-color: $[grip];
 }
 QTabBar::tab {
     background-color: $[umbra];
     color: $[textMuted];
-    border-top-left-radius: 5px;
-    border-top-right-radius: 5px;
+    border-top-left-radius: 2px;
+    border-top-right-radius: 2px;
     padding: 4px 12px;
-    border: 1px solid $[border];
+    border: 1px solid $[umbra];
     border-bottom: none;
     margin-right: 1px;
 }
 QTabBar::tab:selected {
     background-color: $[window];
     color: $[textStrong];
-    border-top: 2px solid qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 $[corona], stop:0.55 $[accent], stop:1 $[accent]);
+    border-top: 2px solid $[window];
 }
 QTabBar::tab:hover:!selected {
     background-color: $[hover];
@@ -321,12 +387,12 @@ QMainWindow#BoardWindow > QTabBar::tab:bottom {
     border-top: none;
     border-bottom: 2px solid $[umbra];
     border-radius: 0px;
-    border-bottom-left-radius: 5px;
-    border-bottom-right-radius: 5px;
+    border-bottom-left-radius: 2px;
+    border-bottom-right-radius: 2px;
 }
 QMainWindow#BoardWindow > QTabBar::tab:bottom:selected {
     border-top: none;
-    border-bottom: 2px solid qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 $[corona], stop:0.55 $[accent], stop:1 $[accent]);
+    border-bottom: 2px solid $[base];
 }
 /* Keep Storyboard's existing accent edge in both tab directions.
    The selected face is distinct at rest; keyboard focus adds its own tint. */
@@ -346,7 +412,7 @@ QTabWidget#BoardInspectorTabs QTabBar::tab:selected:focus {
 QLineEdit, QComboBox, QKeySequenceEdit {
     background-color: $[base];
     border: 1px solid $[outline];
-    border-radius: 3px;
+    border-radius: 2px;
     padding: 2px 4px;
     selection-background-color: $[accent];
     selection-color: $[onAccent];
@@ -376,30 +442,35 @@ QComboBox::down-arrow {
 QComboBox QAbstractItemView {
     background-color: $[panel];
     border: 1px solid $[outline];
-    selection-background-color: $[accent];
-    selection-color: $[onAccent];
+    selection-background-color: $[accentSoft];
+    selection-color: $[textStrong];
 }
 QPushButton {
-    background-color: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 $[raisedLight], stop:1 $[raised]);
-    border: 1px solid $[outline];
-    border-radius: 4px;
+    background-color: $[raised];
+    border: 1px solid $[raised];
+    border-radius: 2px;
     padding: 4px 12px;
 }
 QPushButton:hover {
-    background-color: $[hover];
+    background-color: $[on];
+    border-color: $[on];
 }
-QPushButton:focus, QPushButton:pressed, QPushButton:default {
-    border: 1px solid $[accent];
-}
-QPushButton:default:enabled, QPushButton:pressed, QPushButton:checked {
+QPushButton:default:enabled {
     background-color: $[accentSoft];
+    border-color: $[accentSoft];
     color: $[textStrong];
 }
-QPushButton:default:hover:enabled {
-    background-color: $[hover];
+QPushButton:pressed, QPushButton:checked {
+    background-color: $[on];
+    border-color: $[on];
+    color: $[textStrong];
+}
+QPushButton:focus, QPushButton:default:hover:enabled {
+    border: 1px solid $[accent];
 }
 QPushButton:disabled {
-    background-color: $[window];
+    background-color: $[panel];
+    border-color: $[panel];
 }
 
 /* ---- lists ---- */
@@ -441,7 +512,7 @@ QScrollBar:vertical {
 }
 QScrollBar::handle {
     background-color: $[grip];
-    border-radius: 3px;
+    border-radius: 2px;
     margin: 3px;
 }
 QScrollBar::handle:horizontal {
@@ -472,16 +543,16 @@ QSlider::groove:horizontal {
     border-radius: 2px;
 }
 QSlider::handle:horizontal {
-    width: 10px;
+    width: 8px;
     margin: -6px 0;
-    background-color: $[accent];
-    border-radius: 5px;
+    background-color: $[text];
+    border-radius: 2px;
 }
 QSlider::handle:horizontal:hover {
     background-color: $[textStrong];
 }
 QSlider::sub-page:horizontal {
-    background-color: $[accentEdge];
+    background-color: $[textDim];
     border: 1px solid $[border];
     border-radius: 2px;
 }
@@ -498,13 +569,11 @@ QProgressBar {
     background-color: $[base];
     color: $[textStrong];
     border: 1px solid $[outline];
-    border-radius: 3px;
+    border-radius: 2px;
     text-align: center;
 }
 QProgressBar::chunk {
     background-color: $[accentSoft];
-    border-right: 2px solid $[accent];
-    border-radius: 2px;
 }
 QStatusBar::item {
     border: none;
@@ -526,5 +595,5 @@ QLabel#DrawingInputNotice {
     background-color: $[base];
     color: $[text];
     border: 1px solid $[border];
-    border-radius: 4px;
+    border-radius: 2px;
 }

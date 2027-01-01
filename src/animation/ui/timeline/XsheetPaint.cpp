@@ -19,7 +19,11 @@ QColor mixed(QColor const& under, QColor const& over, double amount)
                             under.blueF() + (over.blueF() - under.blueF()) * amount);
 }
 
-QColor const kText(205, 209, 218), kLine(25, 26, 31), kHeader(34, 36, 42), kPegColumn(38, 41, 49), kCurrentRow(58, 72, 88);
+QColor sheetText() { return InterfaceColours::either(QColor(210, 210, 210), QColor(32, 32, 32)); }
+QColor sheetLine() { return InterfaceColours::either(QColor(28, 28, 28), QColor(192, 192, 192)); }
+QColor sheetHeader() { return InterfaceColours::either(QColor(43, 43, 43), QColor(220, 220, 220)); }
+QColor sheetPegColumn() { return InterfaceColours::either(QColor(42, 42, 42), QColor(232, 232, 232)); }
+QColor sheetCurrentRow() { return InterfaceColours::either(QColor(58, 76, 94), QColor(178, 205, 230)); }
 
 }  // namespace
 
@@ -103,7 +107,7 @@ void Xsheet::paintEvent(QPaintEvent*)
             paintAnnotation(p, column, x, firstRow, lastRow);
         else
             paintCells(p, column, x, firstRow, lastRow);
-        p.setPen(kLine);
+        p.setPen(sheetLine());
         p.drawLine(x + column.width - 1, hh, x + column.width - 1, h);
     }
     paintTempo(p, firstRow, lastRow);
@@ -151,7 +155,7 @@ void Xsheet::paintEvent(QPaintEvent*)
     p.restore();
 
     // ---- frame numbers ----
-    p.fillRect(0, 0, kRowHeaderWidth, h, kHeader);
+    p.fillRect(0, 0, kRowHeaderWidth, h, sheetHeader());
     p.save();
     p.setClipRect(0, hh, kRowHeaderWidth, h - hh);
     QFont small = p.font();
@@ -164,22 +168,22 @@ void Xsheet::paintEvent(QPaintEvent*)
             p.fillRect(0, y, kRowHeaderWidth, rh, QColor(accent.red(), accent.green(), accent.blue(), 150));
         if (int const m = scene.markerAt(f); m >= 0)
             p.fillRect(0, y, 3, rh, scene.markers[m].color);
-        p.setPen(kText);
+        p.setPen(sheetText());
         if (rh >= 10 || f % 2 == 0)
             p.drawText(QRect(0, y, kRowHeaderWidth - 6, rh), Qt::AlignVCenter | Qt::AlignRight, frameLabel(f));
-        p.setPen(m_feet && (f + 1) % 16 == 0 ? QColor(150, 150, 150) : kLine);
+        p.setPen(m_feet && (f + 1) % 16 == 0 ? QColor(150, 150, 150) : sheetLine());
         p.drawLine(0, y + rh - 1, kRowHeaderWidth, y + rh - 1);
     }
     p.restore();
 
     // ---- column headers ----
     paintHeaders(p);
-    p.fillRect(0, 0, kRowHeaderWidth, hh, kHeader);
+    p.fillRect(0, 0, kRowHeaderWidth, hh, sheetHeader());
     if (m_insert) {
         p.setPen(QColor(255, 210, 90));
         p.drawText(QRect(0, 0, kRowHeaderWidth, hh), Qt::AlignCenter, tr("Ins"));
     }
-    p.setPen(kLine);
+    p.setPen(sheetLine());
     p.drawLine(kRowHeaderWidth - 1, 0, kRowHeaderWidth - 1, h);
     p.drawLine(0, hh - 1, w, hh - 1);
 }
@@ -213,9 +217,9 @@ void Xsheet::paintCells(QPainter& p, Column const& column, int x, int firstRow, 
         int const y = hh + f * rh - sy;
         QRect const cell(x, y, cw, rh);
         int const drawing = layer.drawingAt(f);
-        QColor fill = !layer.holdsDrawings() ? kPegColumn : (f % 2 ? paperAlt : paper);
+        QColor fill = !layer.holdsDrawings() ? sheetPegColumn() : (f % 2 ? paperAlt : paper);
         if (f == m_frame)
-            fill = kCurrentRow;
+            fill = sheetCurrentRow();
         if (drawing != Layer::kNoDrawing) {
             fill = f == m_frame ? exposed.lighter(125) : exposed;
             if (current && drawing == shownHere && f != m_frame)
@@ -227,7 +231,7 @@ void Xsheet::paintCells(QPainter& p, Column const& column, int x, int firstRow, 
         }
         p.fillRect(cell, fill);
         if (!collapsed && drawing != Layer::kNoDrawing) {
-            p.setPen(kText);
+            p.setPen(sheetText());
             if (layer.isKey(f)) {
                 p.drawText(cell.adjusted(6, 0, -14, 0), Qt::AlignVCenter | Qt::AlignLeft, layer.drawingLabel(drawing));
                 // Its mark: K for a key drawing, B for a breakdown, I for an in-between.
@@ -236,7 +240,7 @@ void Xsheet::paintCells(QPainter& p, Column const& column, int x, int firstRow, 
                     p.setPen(InterfaceColours::markColour(mark, Drawing::markColour(Drawing::NoMark)));
                     p.drawText(cell.adjusted(6, 0, -22, 0), Qt::AlignVCenter | Qt::AlignRight,
                                mark == Drawing::KeyMark ? QStringLiteral("K") : mark == Drawing::BreakdownMark ? QStringLiteral("B") : QStringLiteral("I"));
-                    p.setPen(kText);
+                    p.setPen(sheetText());
                 }
             } else if (layer.morphing(f)) {
                 // In a morphing: the drawing here is made from the two either side of it.
@@ -246,7 +250,7 @@ void Xsheet::paintCells(QPainter& p, Column const& column, int x, int firstRow, 
                 p.drawLine(x + 8, y + rh / 2 - 2, x + 12, y + rh / 2 + 2);
                 p.drawLine(x + 16, y + rh / 2 - 2, x + 12, y + rh / 2 + 2);
             } else if (m_heldLook == HeldValue) {
-                p.setPen(QColor(150, 150, 150));
+                p.setPen(InterfaceColours::either(QColor(150, 150, 150), QColor(96, 96, 96)));
                 p.drawText(cell.adjusted(6, 0, -14, 0), Qt::AlignVCenter | Qt::AlignLeft, layer.drawingLabel(drawing));
             } else if (m_lineThreshold <= 0 || runLength(f) > m_lineThreshold) {
                 p.drawLine(x + 12, y, x + 12, y + rh - 1);  // held
@@ -265,11 +269,11 @@ void Xsheet::paintCells(QPainter& p, Column const& column, int x, int firstRow, 
         // A sound column: the shape of the mouth on the frame, when it has lip-sync.
         if (layer.kind == Layer::Sound && !layer.mouthAt(f).isNull() && !collapsed) {
             QChar const shape = layer.mouthAt(f);
-            p.setPen(shape == QLatin1Char('X') ? QColor(140, 140, 140) : (f == 0 || layer.mouthAt(f - 1) != shape) ? keyColor : kText);
+            p.setPen(shape == QLatin1Char('X') ? QColor(140, 140, 140) : (f == 0 || layer.mouthAt(f - 1) != shape) ? keyColor : sheetText());
             p.drawText(cell, Qt::AlignCenter, QString(shape));
         }
         if (m_grid) {
-            p.setPen(kLine);
+            p.setPen(sheetLine());
             p.drawLine(x, y + rh - 1, x + cw - 1, y + rh - 1);
         }
     }
@@ -280,7 +284,7 @@ void Xsheet::paintFunctionCells(QPainter& p, Column const& column, int x, int fi
     Scene const& scene = m_document->scene();
     Layer const& layer = scene.layers[column.layer];
     int const rh = rowHeight(), hh = headerHeight(), sy = verticalScrollBar()->value();
-    QColor const base = mixed(kPegColumn, columnColour(layer, column.function), 0.18);
+    QColor const base = mixed(sheetPegColumn(), columnColour(layer, column.function), 0.18);
     QColor const keyColor = InterfaceColours::get("xsheetKeyframe");
     bool driven = false;
     for (Driver const& d : layer.drivers)
@@ -291,12 +295,12 @@ void Xsheet::paintFunctionCells(QPainter& p, Column const& column, int x, int fi
     for (int f = firstRow; f <= lastRow; ++f) {
         int const y = hh + f * rh - sy;
         QRect const cell(x, y, column.width, rh);
-        p.fillRect(cell, f == m_frame ? kCurrentRow : (f % 2 ? base.darker(106) : base));
+        p.fillRect(cell, f == m_frame ? sheetCurrentRow() : (f % 2 ? base.darker(106) : base));
         int const k = layer.keyIndex(f);
         bool const keyed = k >= 0 && layer.keys[k].sets(1 << column.function);
         if (!layer.columnCollapsed && (rh >= 10 || keyed)) {
             p.setFont(keyed ? bold : plain);
-            p.setPen(driven ? InterfaceColours::get("xsheetExpressionColumn").lighter(160) : keyed ? kText : QColor(150, 150, 150));
+            p.setPen(driven ? InterfaceColours::get("xsheetExpressionColumn").lighter(160) : keyed ? sheetText() : InterfaceColours::either(QColor(150, 150, 150), QColor(96, 96, 96)));
             p.drawText(cell.adjusted(4, 0, -12, 0), Qt::AlignVCenter | Qt::AlignRight, functionText(column.layer, column.function, f));
         }
         if (keyed && !layer.columnCollapsed) {
@@ -308,7 +312,7 @@ void Xsheet::paintFunctionCells(QPainter& p, Column const& column, int x, int fi
             p.setRenderHint(QPainter::Antialiasing, false);
         }
         if (m_grid) {
-            p.setPen(kLine);
+            p.setPen(sheetLine());
             p.drawLine(x, y + rh - 1, x + column.width - 1, y + rh - 1);
         }
     }
@@ -462,7 +466,7 @@ void Xsheet::paintHeaders(QPainter& p)
     int const hh = headerHeight();
     int const sx = horizontalScrollBar()->value();
     int const band = m_grouping ? 16 : 0;
-    p.fillRect(kRowHeaderWidth, 0, w - kRowHeaderWidth, hh, kHeader);
+    p.fillRect(kRowHeaderWidth, 0, w - kRowHeaderWidth, hh, sheetHeader());
     p.save();
     p.setClipRect(kRowHeaderWidth, 0, w - kRowHeaderWidth, hh);
     QFont const normal = p.font();
@@ -483,8 +487,8 @@ void Xsheet::paintHeaders(QPainter& p)
             while (end < m_columns.size() && groupOf(m_columns[end].layer) == name)
                 ++end;
             QRect const span(kRowHeaderWidth + m_columns[c].x - sx, 0, m_columns[end - 1].x + m_columns[end - 1].width - m_columns[c].x, band);
-            p.fillRect(span.adjusted(0, 0, -1, -1), QColor(31, 56, 66));
-            p.setPen(kText);
+            p.fillRect(span.adjusted(0, 0, -1, -1), sheetCurrentRow());
+            p.setPen(sheetText());
             p.setFont(small);
             p.drawText(span.adjusted(4, 0, -4, 0), Qt::AlignVCenter | Qt::AlignLeft, p.fontMetrics().elidedText(name, Qt::ElideRight, span.width() - 8));
             c = end;
@@ -498,9 +502,9 @@ void Xsheet::paintHeaders(QPainter& p)
         Layer const& layer = scene.layers[column.layer];
         QRect const box(x, band, column.width, hh - band);
         if (c == m_column)
-            p.fillRect(box, kCurrentRow);
+            p.fillRect(box, sheetCurrentRow());
         else if (column.layer == m_layer)
-            p.fillRect(box, QColor(46, 52, 63));
+            p.fillRect(box, InterfaceColours::either(QColor(56, 56, 56), QColor(206, 206, 206)));
         p.fillRect(x, band, column.width - 1, 4, columnColour(layer, column.function));
         if (!layer.columnCollapsed) {
             int const nameHeight = m_minimal ? hh - band - 4 : 16;
@@ -510,8 +514,8 @@ void Xsheet::paintHeaders(QPainter& p)
                                  : column.function >= 0 ? Timeline::parameterName(Timeline::Parameter(column.function)).section(QLatin1String(": "), -1)
                                                         : layer.name;
             p.setFont(normal);
-            p.setPen(column.function >= 0 ? QColor(190, 190, 190) : layer.kind == Layer::Peg ? InterfaceColours::get("xsheetKeyframe")
-                     : layer.kind == Layer::Camera ? QColor(111, 168, 232) : (layer.visible ? kText : QColor(130, 130, 130)));
+            p.setPen(column.function >= 0 ? InterfaceColours::either(QColor(190, 190, 190), QColor(60, 60, 60)) : layer.kind == Layer::Peg ? InterfaceColours::get("xsheetKeyframe")
+                     : layer.kind == Layer::Camera ? QColor(111, 168, 232) : (layer.visible ? sheetText() : InterfaceColours::either(QColor(130, 130, 130), QColor(120, 120, 120))));
             p.drawText(QRect(x + 4, band + 4, column.width - 8, nameHeight), Qt::AlignVCenter | Qt::AlignLeft,
                        p.fontMetrics().elidedText(name, Qt::ElideRight, column.width - 8));
             if (!m_minimal) {
@@ -522,7 +526,7 @@ void Xsheet::paintHeaders(QPainter& p)
                 if (column.function < 0 && layer.holdsDrawings() && layer.cloneGroup != 0 && !layer.cloneTiming)
                     kind = tr("Timing");
                 p.setFont(small);
-                p.setPen(QColor(160, 160, 160));
+                p.setPen(InterfaceColours::either(QColor(160, 160, 160), QColor(90, 90, 90)));
                 p.drawText(QRect(x + 4, band + 4 + nameHeight, column.width - 8, 13), Qt::AlignVCenter | Qt::AlignLeft,
                            p.fontMetrics().elidedText(kind, Qt::ElideRight, column.width - 8));
                 // The drawing on the current frame, over the column.
@@ -532,13 +536,13 @@ void Xsheet::paintHeaders(QPainter& p)
                     if (d != Layer::kNoDrawing && d < layer.drawings.size() && pic.width() > 8)
                         p.drawPixmap(pic.topLeft(), headerPicture(scene, layer.drawings[d], pic.size()));
                     else
-                        p.fillRect(pic, QColor(23, 24, 29));
+                        p.fillRect(pic, InterfaceColours::either(QColor(31, 31, 31), QColor(246, 246, 246)));
                     p.setPen(QColor(40, 40, 40));
                     p.drawRect(pic.adjusted(0, 0, -1, -1));
                 }
             }
         }
-        p.setPen(kLine);
+        p.setPen(sheetLine());
         p.drawLine(x + column.width - 1, band, x + column.width - 1, hh);
     }
     // A column being dragged: where it would go.

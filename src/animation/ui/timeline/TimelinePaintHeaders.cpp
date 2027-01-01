@@ -112,8 +112,7 @@ void Timeline::paintRuler(QPainter& p, TimelinePaintSpace const& space)
     }
     // A broken line distinguishes the playback interval from the solid onion range.
     if (auto const range = timeline_playback_range::brackets(m_playStart, m_playStop, scene.frameCount(), header - sx, cw)) {
-        QColor const teal(60, 190, 205);
-        QColor const rangeInk = light ? mixed(teal, ink, 0.52) : teal;
+        QColor const rangeInk = light ? QColor(70, 70, 70) : QColor(190, 190, 190);
         constexpr int dash = 4, period = 8;
         int const visibleLeft = std::max(header, range->left);
         int const visibleRight = std::min(w, range->right);
@@ -238,7 +237,7 @@ void Timeline::paintHeaders(QPainter& p, TimelinePaintSpace const& space)
             QPalette const colours = palette();
             p.setPen(Qt::NoPen);
             p.setBrush(colours.base());
-            p.drawRoundedRect(badge, 3, 3);
+            p.drawRect(badge);
             p.fillRect(badge.x() + 3, badge.y() + 3, 2, badge.height() - 6, playhead);
             p.setPen(colours.text().color());
             p.drawText(badge.adjusted(tight ? 7 : 8, 0, tight ? -3 : -5, 0), Qt::AlignCenter, current);
@@ -269,7 +268,7 @@ void Timeline::paintHeaders(QPainter& p, TimelinePaintSpace const& space)
         if (isParamRow(row)) {
             // The row of a parameter: its name, set in under the layer, and its value on this frame.
             Parameter const which = Parameter(m_params[row]);
-            p.fillRect(0, y, header, kRowHeight, QColor(29, 31, 36));
+            p.fillRect(0, y, header, kRowHeight, InterfaceColours::either(QColor(35, 35, 35), QColor(244, 244, 244)));
             p.setPen(dim);
             // Parameter rows have no layer switches; use that spare room to keep their labels readable.
             int const nameLeft = indentOf(layerIndex) + (compact ? nameStart - kSwitches / 2 + 5 : nameStart + 40);
@@ -279,10 +278,10 @@ void Timeline::paintHeaders(QPainter& p, TimelinePaintSpace const& space)
                        compact ? p.fontMetrics().elidedText(name, Qt::ElideRight, labelWidth) : name);
             QRect const box = parameterValueRect(layerIndex, which);
             p.setRenderHint(QPainter::Antialiasing, false);
-            p.fillRect(box, QColor(20, 21, 26));
+            p.fillRect(box, InterfaceColours::either(QColor(26, 26, 26), QColor(255, 255, 255)));
             if (int const by = drivenBy(layerIndex, which); by >= 0) {
                 // Following another layer: its value, and whose it is.
-                p.setPen(QColor(120, 190, 255));
+                p.setPen(InterfaceColours::either(QColor(127, 176, 220), QColor(42, 99, 154)));
                 p.drawText(box.adjusted(4, 0, -4, 0), Qt::AlignVCenter | Qt::AlignLeft,
                            parameterText(layerIndex, which) + QStringLiteral("  \u2190 ") + scene.layers[by].name);
             } else {
@@ -291,7 +290,7 @@ void Timeline::paintHeaders(QPainter& p, TimelinePaintSpace const& space)
                     Scene::Controller const& c = scene.controllers[m_params[row] - kControllerRows];
                     keyed = c.point ? c.pointKeys.contains(m_frame) : c.keys.contains(m_frame);
                 }
-                p.setPen(keyed ? QColor(255, 190, 70) : text);
+                p.setPen(keyed ? InterfaceColours::either(QColor(255, 190, 70), QColor(150, 92, 0)) : text);
                 p.drawText(box.adjusted(4, 0, -4, 0), Qt::AlignVCenter | Qt::AlignLeft, parameterText(layerIndex, which));
             }
             p.setPen(line);
@@ -303,7 +302,7 @@ void Timeline::paintHeaders(QPainter& p, TimelinePaintSpace const& space)
             p.fillRect(0, y, header, rh, currentRow);
         else if (m_extraLayers.contains(layerIndex)
                  || (m_extentRow >= 0 && row >= std::min(rowOfLayer(m_layer), m_extentRow) && row <= std::max(rowOfLayer(m_layer), m_extentRow)))
-            p.fillRect(0, y, header, rh, mixed(headerBg, QColor(42, 155, 176), 0.45));
+            p.fillRect(0, y, header, rh, mixed(headerBg, currentRow, 0.6));
         eye(switchRect(layerIndex, Enable), layer.visible);
         soloMark(switchRect(layerIndex, Solo), layer.solo);
         padlock(switchRect(layerIndex, Lock), layer.locked);

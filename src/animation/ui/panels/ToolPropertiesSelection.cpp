@@ -4,6 +4,7 @@
 
 #include <algorithm>
 
+#include "actions/widgets/FlowRow.h"
 #include <QAction>
 #include <QCheckBox>
 #include <QDoubleSpinBox>
@@ -54,7 +55,7 @@ void ToolProperties::addSelectionRows()
             {"FlipHorizontal", "FlipVertical", "Rotate90CW", "Rotate90CCW", "Rotate180", "Flatten", "Smooth", "ReducePoints"},
             {"GroupArtwork", "UngroupArtwork", "ConvertBrushToPencil", "ConvertPencilToBrush", "BreakApartText"}};
         for (std::initializer_list<char const*> const& row : rows) {
-            QHBoxLayout* const operations = new QHBoxLayout;
+            FlowRow* const operations = new FlowRow;
             operations->setSpacing(2);
             for (char const* id : row) {
                 if (QAction* const a = m_actions->action(QLatin1String(id))) {

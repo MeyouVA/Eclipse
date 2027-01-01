@@ -4,6 +4,7 @@
 #include "actions/config/ConfigFile.h"
 #include "actions/theme/AppSettings.h"
 
+#include <QCoreApplication>
 #include <QComboBox>
 #include <QDir>
 #include <QGridLayout>
@@ -23,67 +24,37 @@
 namespace {
 class Banner : public QWidget {
 public:
-    explicit Banner(QWidget* parent) : QWidget(parent) { setFixedHeight(96); }
+    explicit Banner(QWidget* parent) : QWidget(parent) { setFixedHeight(64); }
 
 protected:
     void paintEvent(QPaintEvent*) override
     {
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
-        QLinearGradient sky(0, 0, width(), 0);
-        sky.setColorAt(0.0, QColor(0x0e, 0x0f, 0x13));
-        sky.setColorAt(0.5, QColor(0x1b, 0x1e, 0x25));
-        sky.setColorAt(1.0, QColor(0x0e, 0x0f, 0x13));
-        painter.fillRect(rect(), sky);
-
-        // Stars: always the same ones, for a given width.
+        // The mark: a disc with another before it, flat, in the colour of the text.
+        QColor const ground = palette().color(QPalette::Window).darker(118), ink = palette().color(QPalette::WindowText);
+        painter.fillRect(rect(), ground);
+        double const radius = 13.0;
+        QPointF const sun(24 + radius, height() / 2.0);
         painter.setPen(Qt::NoPen);
-        quint32 seed = 0x9e3779b9u;
-        auto next = [&seed] { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return double(seed % 10000u) / 10000.0; };
-        for (int i = 0; i < width() / 9; ++i) {
-            QPointF const at(next() * width(), next() * height());
-            double const size = 0.4 + next() * 0.8;
-            painter.setBrush(QColor(214, 226, 240, 40 + int(next() * 130)));
-            painter.drawEllipse(at, size, size);
-        }
-
+        painter.setBrush(ink);
+        painter.drawEllipse(sun, radius, radius);
+        painter.setBrush(ground);
+        painter.drawEllipse(sun + QPointF(4.0, -2.5), radius - 3.0, radius - 3.0);
+        painter.setBrush(Qt::NoBrush);
+        painter.setPen(QPen(ink, 1.2));
+        painter.drawEllipse(sun, radius, radius);
         QFont font = painter.font();
-        font.setPixelSize(40);
-        font.setBold(true);
-        font.setLetterSpacing(QFont::AbsoluteSpacing, 6);
+        font.setPixelSize(22);
+        font.setWeight(QFont::DemiBold);
         painter.setFont(font);
-        QString const name = QStringLiteral("ECLIPSE");
-        int const textWidth = painter.fontMetrics().horizontalAdvance(name);
-        double const radius = 26.0;
-        double const left = (width() - (2 * radius + 22 + textWidth)) / 2.0;
-        QPointF const sun(left + radius, height() / 2.0);
-
-        // A wide teal haze, the glow round the edge, then the dark disc that hides the rest.
-        QRadialGradient haze(sun, radius * 5.0);
-        haze.setColorAt(0.0, QColor(69, 196, 214, 70));
-        haze.setColorAt(1.0, QColor(69, 196, 214, 0));
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(haze);
-        painter.drawEllipse(sun, radius * 5.0, radius * 5.0);
-        QRadialGradient glow(sun, radius * 1.7);
-        glow.setColorAt(0.55, QColor(255, 214, 140, 230));
-        glow.setColorAt(0.75, QColor(255, 170, 80, 70));
-        glow.setColorAt(1.0, QColor(255, 170, 80, 0));
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(glow);
-        painter.drawEllipse(sun, radius * 1.7, radius * 1.7);
-        painter.setBrush(QColor(0x0c, 0x0e, 0x16));
-        painter.drawEllipse(sun + QPointF(2.5, -1.5), radius, radius);
-
-        painter.setPen(QColor(0xf2, 0xf4, 0xf8));
-        painter.drawText(QRectF(left + 2 * radius + 22, 0, textWidth + 8, height()), Qt::AlignVCenter | Qt::AlignLeft, name);
-
-        // The same gold-to-teal lane as over a tab in front.
-        QLinearGradient lane(0, 0, width(), 0);
-        lane.setColorAt(0.0, QColor(0xff, 0xc5, 0x6b));
-        lane.setColorAt(0.55, QColor(0x45, 0xc4, 0xd6));
-        lane.setColorAt(1.0, QColor(0x45, 0xc4, 0xd6));
-        painter.fillRect(QRectF(0, height() - 2, width(), 2), lane);
+        painter.setPen(ink);
+        painter.drawText(rect().adjusted(64, 0, -24, 0), Qt::AlignVCenter | Qt::AlignLeft, QStringLiteral("Eclipse"));
+        font.setPixelSize(12);
+        font.setWeight(QFont::Normal);
+        painter.setFont(font);
+        painter.setPen(palette().color(QPalette::PlaceholderText));
+        painter.drawText(rect().adjusted(64, 0, -24, 0), Qt::AlignVCenter | Qt::AlignRight, QCoreApplication::applicationVersion());
     }
 };
 }  // namespace

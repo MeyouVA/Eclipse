@@ -190,7 +190,7 @@ void Canvas::beginText(QPointF widgetPos, QPointF layerPos, QString const& words
     QFont font = m_textFont;
     font.setPixelSize(std::clamp(int(m_textFont.pixelSize() * m_zoom + 0.5), 8, 200));
     m_textEntry->setFont(font);
-    m_textEntry->setStyleSheet(QStringLiteral("QPlainTextEdit { background: rgba(255, 255, 255, 215); color: black; border: 1px solid #2a9bb0; }"));
+    m_textEntry->setStyleSheet(QStringLiteral("QPlainTextEdit { background: rgba(255, 255, 255, 215); color: black; border: 1px solid #5f8fbd; }"));
     QFontMetrics const metrics(font);
     // The line of the first letters is where the click was; the lines after it go under it.
     m_textEntry->move(int(widgetPos.x()) - 3, int(widgetPos.y()) - metrics.ascent() - 3);

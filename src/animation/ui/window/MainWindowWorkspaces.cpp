@@ -465,6 +465,20 @@ void MainWindow::onActionWorkspaceManager()
     dialog.exec();
 }
 
+// The toolbars for one kind of work stay away until that work is done (Windows > Toolbars has them all).
+// Two toolbars are for one kind of work each; the others are always wanted.
+static bool usualToolbar(QString const& id, QString const& workspace)
+{
+    return id == QLatin1String("AdvancedAnimationToolbar") ? workspace == QLatin1String("Animating")
+           : id == QLatin1String("EasyFlippingToolbar") ? workspace == QLatin1String("Hand-Drawn") : true;
+}
+
+void MainWindow::showUsualToolbars(QString const& workspace)
+{
+    for (QToolBar* bar : std::as_const(m_toolbars))
+        bar->setVisible(usualToolbar(bar->objectName(), workspace));
+}
+
 void MainWindow::applyBuiltinWorkspace(QString const& name)
 {
     QDockWidget* const timeline = dockOf("TimelineDock");
@@ -487,8 +501,7 @@ void MainWindow::applyBuiltinWorkspace(QString const& name)
         tabifyDockWidget(first, second);
         second->show();
     };
-    for (QToolBar* bar : std::as_const(m_toolbars))
-        bar->show();
+    showUsualToolbars(name);
 
     if (name == QLatin1String("Hand-Drawn")) {
         place(tool, Qt::LeftDockWidgetArea);
@@ -585,9 +598,18 @@ void MainWindow::loadWorkspace(QString const& name, bool deferClean)
 {
     m_explicitWorkspaceSnapshot.reset();
     QByteArray const saved = m_persistWorkspaces ? settings().value(QStringLiteral("workspaces/") + name).toByteArray() : QByteArray();
-    if (!restoreSavedDockLayout(saved)) {
+    QString const base = settings().value(QStringLiteral("workspaceBase/") + name, name).toString();
+    if (restoreSavedDockLayout(saved)) {
+        // One kept before the Animate toolbar was made shows every toolbar: the two for one kind of work only are put away.
+        QByteArray animate;
+        QDataStream name16(&animate, QIODevice::WriteOnly);
+        name16 << QStringLiteral("AnimateToolbar");
+        if (!saved.contains(animate))
+            for (QToolBar* bar : std::as_const(m_toolbars))
+                if (!usualToolbar(bar->objectName(), base))
+                    bar->hide();
+    } else {
         // A copy of a built-in one that has not been changed yet is made as that one is.
-        QString const base = settings().value(QStringLiteral("workspaceBase/") + name, name).toString();
         applyBuiltinWorkspace(builtinWorkspaces().contains(base) ? base : QStringLiteral("Default"));
     }
     if (m_persistWorkspaces)

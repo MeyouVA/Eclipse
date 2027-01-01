@@ -17,6 +17,8 @@
 #include <QCheckBox>
 #include "animation/ui/panels/ColourEditor.h"
 #include "animation/ui/panels/LayerPanel.h"
+#include <QTabBar>
+#include <QAbstractButton>
 #include <QTabWidget>
 #include <QComboBox>
 #include <QDialog>
@@ -291,7 +293,10 @@ void MainWindow::applyPreferences()
     m_canvas->setMiddleButtonPans(s.value(QStringLiteral("prefs/middlePans"), true).toBool());
     m_canvas->setPerformanceReport(s.value(QStringLiteral("prefs/performanceReport"), false).toBool());
     m_canvas->setPasteBehaviour(s.value(QStringLiteral("prefs/pasteBehaviour"), 0).toInt());
-    setCurrentViewBorderColour(QColor(s.value(QStringLiteral("prefs/viewBorderColour"), QStringLiteral("#38a0b0")).toString()));
+    // (The preferences kept the usual colour as if it was chosen; the usual ones of before are not a choice.)
+    QString const border = s.value(QStringLiteral("prefs/viewBorderColour")).toString();
+    bool const usual = border.isEmpty() || border == QLatin1String("#38a0b0") || border == QLatin1String("#c8281e");
+    setCurrentViewBorderColour(usual ? palette().color(QPalette::Active, QPalette::Highlight).darker(130) : QColor(border));
     m_canvas->setBoneColours(QColor(s.value(QStringLiteral("prefs/boneColour"), QStringLiteral("#5adc8c")).toString()),
                              QColor(s.value(QStringLiteral("prefs/boneSelectedColour"), QStringLiteral("#ffffff")).toString()));
     m_restoreDrawingOnUndo = s.value(QStringLiteral("prefs/restoreDrawingOnUndo"), false).toBool();
@@ -453,7 +458,7 @@ void MainWindow::onActionPreferences()
     QDir const presetFolder(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/preference-presets"));
     w.presets = new QComboBox(&dialog);
     w.presets->setObjectName(QStringLiteral("PrefPresets"));
-    w.presets->addItem(tr("(choose a preset)"));
+    w.presets->addItem(tr("Choose a preset"));
     for (QFileInfo const& one : presetFolder.entryInfoList({QStringLiteral("*.eclprefs")}, QDir::Files, QDir::Name))
         w.presets->addItem(one.completeBaseName(), one.absoluteFilePath());
     QPushButton* const createPreset = new QPushButton(tr("Create..."), &dialog);
@@ -499,10 +504,13 @@ void MainWindow::onActionPreferences()
         dialog.reject();
     });
     // Preference sets: every preference saved to a file and loaded back; or all of them as they were to begin with.
-    QPushButton* const saveSet = buttons->addButton(tr("Save..."), QDialogButtonBox::ActionRole);
+    QPushButton* const saveSet = new QPushButton(tr("Save to File..."), &dialog);
     saveSet->setObjectName(QStringLiteral("PrefSaveSet"));
     saveSet->setToolTip(tr("Save the current preferences to a file."));
-    QPushButton* const loadSet = buttons->addButton(tr("Load..."), QDialogButtonBox::ActionRole);
+    QPushButton* const loadSet = new QPushButton(tr("Load from File..."), &dialog);
+    presetRow->addSpacing(12);
+    presetRow->addWidget(saveSet);
+    presetRow->addWidget(loadSet);
     loadSet->setObjectName(QStringLiteral("PrefLoadSet"));
     loadSet->setToolTip(tr("Load preferences from a file."));
     QPushButton* const defaults = buttons->addButton(tr("Restore All Defaults"), QDialogButtonBox::ResetRole);
@@ -545,9 +553,59 @@ void MainWindow::onActionPreferences()
         tabs->addTab(holder, title);
     }
     tabs->setCurrentIndex(std::clamp(s.value(QStringLiteral("prefs/lastTab"), 0).toInt(), 0, tabs->count() - 1));
+    // The kinds are listed down the side, all in sight; a word typed over the list leaves the pages that have it.
+    tabs->tabBar()->hide();
+    QListWidget* const kinds = new QListWidget(&dialog);
+    kinds->setObjectName(QStringLiteral("PreferencesKinds"));
+    kinds->setAccessibleName(tr("Kinds of preference"));
+    for (int i = 0; i < tabs->count(); ++i)
+        kinds->addItem(QString(tabs->tabText(i)).remove(u'&'));
+    kinds->setFixedWidth(std::max(160, kinds->sizeHintForColumn(0) + 32));
+    kinds->setCurrentRow(tabs->currentIndex());
+    connect(kinds, &QListWidget::currentRowChanged, tabs, [tabs](int row) {
+        if (row >= 0)
+            tabs->setCurrentIndex(row);
+    });
+    connect(tabs, &QTabWidget::currentChanged, kinds, [kinds](int index) { kinds->setCurrentRow(index); });
+    QLineEdit* const find = new QLineEdit(&dialog);
+    find->setObjectName(QStringLiteral("PreferencesFind"));
+    find->setPlaceholderText(tr("Find a preference"));
+    find->setAccessibleName(find->placeholderText());
+    find->setClearButtonEnabled(true);
+    find->setFixedWidth(kinds->width());
+    connect(find, &QLineEdit::textChanged, &dialog, [tabs, kinds](QString const& typed) {
+        QString const word = typed.trimmed();
+        auto has = [&word](QString const& text) { return QString(text).remove(u'&').contains(word, Qt::CaseInsensitive); };
+        int first = -1;
+        for (int i = 0; i < kinds->count(); ++i) {
+            bool found = word.isEmpty() || has(kinds->item(i)->text());
+            for (QWidget* const w : tabs->widget(i)->findChildren<QWidget*>()) {
+                if (found)
+                    break;
+                if (auto const* label = qobject_cast<QLabel*>(w))
+                    found = has(label->text());
+                else if (auto const* button = qobject_cast<QAbstractButton*>(w))
+                    found = has(button->text());
+                else if (auto const* group = qobject_cast<QGroupBox*>(w))
+                    found = has(group->title());
+            }
+            kinds->item(i)->setHidden(!found);
+            if (found && first < 0)
+                first = i;
+        }
+        if (!word.isEmpty() && first >= 0 && kinds->item(tabs->currentIndex())->isHidden())
+            kinds->setCurrentRow(first);
+    });
+    QVBoxLayout* const side = new QVBoxLayout;
+    side->addWidget(find);
+    side->addWidget(kinds, 1);
+    QHBoxLayout* const middle = new QHBoxLayout;
+    middle->setSpacing(10);
+    middle->addLayout(side);
+    middle->addWidget(tabs, 1);
     QVBoxLayout* const layout = new QVBoxLayout(&dialog);
     layout->addLayout(presetRow);
-    layout->addWidget(tabs);
+    layout->addLayout(middle, 1);
     layout->addWidget(buttons);
     // (Only made, for the help's page of every preference.)
     if (m_preferencesForHelp) {

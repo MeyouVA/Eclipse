@@ -18,6 +18,7 @@ class QComboBox;
 class QDoubleSpinBox;
 class QPushButton;
 class QFormLayout;
+class FlowRow;
 class QHBoxLayout;
 class QLabel;
 class QLayout;
@@ -141,7 +142,7 @@ private:
     QWidget* m_lineRamp = nullptr;
     QWidget* rampRow(QString const& name, bool brush);
     QCheckBox* m_lineCrisp = nullptr;
-    QHBoxLayout* m_paperRow = nullptr;      // the paper texture of the brush, and how much of it shows
+    FlowRow* m_paperRow = nullptr;      // the paper texture of the brush, and how much of it shows
     QComboBox* m_rigMode = nullptr;
     QCheckBox* m_ikPickAny = nullptr;
     QComboBox* m_ikEase = nullptr;
@@ -192,12 +193,12 @@ private:
     QCheckBox* m_stampRandom = nullptr;
     QComboBox* m_stampList = nullptr;
     QCheckBox* m_autoFlatten = nullptr;
-    QHBoxLayout* m_shapeRow = nullptr;
-    QHBoxLayout* m_textureRow = nullptr;     // the pencil texture, and how much of it shows
+    FlowRow* m_shapeRow = nullptr;
+    FlowRow* m_textureRow = nullptr;     // the pencil texture, and how much of it shows
     QLayout* m_thicknessRow = nullptr;
     QWidget* m_textOptions = nullptr;
     QWidget* m_selection = nullptr;
-    QLabel* m_presetsTitle = nullptr;
+    QList<QLabel*> m_headings;
     QListWidget* m_presets = nullptr;
     QListWidget* m_morphLayers = nullptr;
     QWidget* m_morphButtons = nullptr;

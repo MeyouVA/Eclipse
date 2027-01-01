@@ -33,7 +33,7 @@ public:
         for (QRectF const& rect : m_secondary) {
             QRect const outline = rect.adjusted(-1, -1, 1, 1).toAlignedRect();
             m_painter.fillRect(outline, accent);
-            m_painter.fillRect(outline.adjusted(1, 1, -1, -1), QColor(23, 24, 29));
+            m_painter.fillRect(outline.adjusted(1, 1, -1, -1), QColor(31, 31, 31));
         }
         if (!m_current.isEmpty()) {
             m_painter.setBrush(accent);

@@ -29,7 +29,7 @@ void FunctionGraph::paintEvent(QPaintEvent*)
         p.setPen(std::abs(v) < step / 2.0 ? InterfaceColours::get("functionAxis") : InterfaceColours::get("functionGrid"));
         if (m_grid || std::abs(v) < step / 2.0)
             p.drawLine(QPointF(r.left(), y), QPointF(r.right(), y));
-        p.setPen(QColor(160, 160, 160));
+        p.setPen(InterfaceColours::either(QColor(160, 160, 160), QColor(80, 80, 80)));
         p.drawText(QRectF(0, y - 7, r.left() - 4, 14), Qt::AlignRight | Qt::AlignVCenter, QString::number(std::abs(v) < step / 2.0 ? 0.0 : v, 'g', 6));
     }
     // Lines down every so many frames, with the number of the frame under them.
@@ -48,7 +48,7 @@ void FunctionGraph::paintEvent(QPaintEvent*)
         p.setPen(InterfaceColours::get("functionGrid"));
         if (m_grid)
             p.drawLine(QPointF(x, r.top()), QPointF(x, r.bottom()));
-        p.setPen(QColor(160, 160, 160));
+        p.setPen(InterfaceColours::either(QColor(160, 160, 160), QColor(80, 80, 80)));
         p.drawText(QRectF(x - 20, r.bottom() + 2, 40, 14), Qt::AlignHCenter | Qt::AlignTop, QString::number(f + 1));
     }
 

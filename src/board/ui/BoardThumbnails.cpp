@@ -553,6 +553,13 @@ void BoardThumbnails::dropEvent(QDropEvent* event)
 void BoardThumbnails::paintEvent(QPaintEvent* event)
 {
     QListView::paintEvent(event);
+    if (model() && model()->rowCount(rootIndex()) == 0) {
+        QPainter painter(viewport());
+        painter.setPen(palette().color(QPalette::PlaceholderText));
+        painter.drawText(viewport()->rect().adjusted(16, 8, -16, -8), Qt::AlignCenter | Qt::TextWordWrap,
+                         tr("No panels yet. File > New Project starts a storyboard, File > Open Project goes on with one."));
+        return;
+    }
     if (!m_dropHover || !m_dropPreviewAllowed)
         return;
     auto const hit = dropHit(m_dropHover->point);

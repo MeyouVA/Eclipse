@@ -2134,7 +2134,7 @@
     <item id="FunctionShowMotion" icon="function/motion" text="Show Motion" checkable="true" responder="functionView" slot="onActionShowKind(QString)" itemParameter="motion"/>
     <item id="FunctionShowRotation" icon="function/rotation" text="Show Rotation" checkable="true" responder="functionView" slot="onActionShowKind(QString)" itemParameter="rotation"/>
     <item id="FunctionShowScale" icon="function/scale" text="Show Scale" checkable="true" responder="functionView" slot="onActionShowKind(QString)" itemParameter="scale"/>
-    <item id="FunctionShowSkew" icon="function/other" text="Show Skew" checkable="true" responder="functionView" slot="onActionShowKind(QString)" itemParameter="skew"/>
+    <item id="FunctionShowSkew" icon="function/skew" text="Show Skew" checkable="true" responder="functionView" slot="onActionShowKind(QString)" itemParameter="skew"/>
     <item id="FunctionShowOther" icon="function/other" text="Show Other" checkable="true" responder="functionView" slot="onActionShowKind(QString)" itemParameter="other"/>
     <item id="FunctionShowAll" icon="function/all" text="Show All" checkable="true" responder="functionView" slot="onActionShowKind(QString)" itemParameter="all"/>
    </menu>

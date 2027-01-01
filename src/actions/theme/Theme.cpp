@@ -1,5 +1,7 @@
 #include "actions/theme/Theme.h"
+#include "actions/manager/ActionManager.h"
 #include "actions/theme/EclipseStyle.h"
+#include "actions/theme/InterfaceColours.h"
 
 #include <QApplication>
 #include <QFile>
@@ -8,6 +10,7 @@
 #include <QPalette>
 #include <QRegularExpression>
 #include <QSvgRenderer>
+#include <QToolButton>
 
 namespace Theme {
 
@@ -72,8 +75,33 @@ bool apply(QApplication& app, QString const& resources, QString const& theme, QS
     for (QPalette::ColorRole role : {QPalette::Text, QPalette::ButtonText, QPalette::WindowText})
         palette.setColor(QPalette::Disabled, role, color("textDim"));
     app.setPalette(palette);
+    InterfaceColours::setLight(theme == QLatin1String("light"));
     app.setStyleSheet(out);
     return true;
+}
+
+// An icon has two greys: its outline and its details. Colour is left where it says something.
+static QByteArray toned(QByteArray svg, QString const& name)
+{
+    static QRegularExpression const spoken(QStringLiteral("key|onion|mark|colou?r|palette|gradient|dropper|record|rgb|swatch"), QRegularExpression::CaseInsensitiveOption);
+    QPalette const palette = QApplication::palette();
+    bool const light = palette.window().color().lightness() > palette.windowText().color().lightness();
+    QByteArray const ink = palette.windowText().color().name().toLatin1();
+    bool const outlined = svg.contains("#d6d8dc");
+    svg.replace("#d6d8dc", ink);
+    if (spoken.match(name).hasMatch())
+        return svg;
+    QByteArray const soft = !outlined ? ink : light ? QByteArrayLiteral("#707070") : QByteArrayLiteral("#989898");
+    // (Greys, black and white are shading, not colour.)
+    static QRegularExpression const tint(QStringLiteral("#[0-9a-fA-F]{6}\\b"));
+    QString text = QString::fromUtf8(svg);
+    for (QRegularExpressionMatchIterator it = tint.globalMatch(text); it.hasNext();) {
+        QString const found = it.next().captured();
+        if (QColor(found).saturation() > 40 && QColor(found) != QColor(QString::fromLatin1(ink)))
+            svg.replace(found.toLatin1(), soft);
+    }
+    svg.replace("#8a8a8a", soft);
+    return svg;
 }
 
 QIcon icon(QString const& resources, QString const& name)
@@ -82,11 +110,7 @@ QIcon icon(QString const& resources, QString const& name)
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
         return QIcon();
-    QByteArray svg = file.readAll();
-    // Only the neutral outline changes on light surfaces; keep the coloured details.
-    QPalette const palette = QApplication::palette();
-    if (palette.window().color().lightness() > palette.windowText().color().lightness())
-        svg.replace("#d6d8dc", palette.windowText().color().name().toLatin1());
+    QByteArray const svg = toned(file.readAll(), name);
     QSvgRenderer renderer(svg);
     if (!renderer.isValid())
         return QIcon();
@@ -110,6 +134,16 @@ QIcon icon(QString const& resources, QString const& name)
         icon.addPixmap(disabled, QIcon::Disabled);
     }
     return icon;
+}
+
+
+void face(QToolButton& button, char const* name, int size)
+{
+    button.setIcon(icon(ActionManager::defaultDirectory(), QLatin1String(name)));
+    button.setIconSize(QSize(size, size));
+    button.setProperty("dots", QByteArrayView(name) == "misc/more");
+    if (button.accessibleName().isEmpty())
+        button.setAccessibleName(button.toolTip());
 }
 
 }

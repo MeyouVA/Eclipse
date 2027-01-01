@@ -1,6 +1,7 @@
 // Eclipse - Tool Properties: the Transform tool (selection modes, the pivot, animate modes, operations) and the Drawing Pivot tool.
 #include "animation/ui/panels/ToolProperties.h"
 
+#include "actions/widgets/FlowRow.h"
 #include <QAction>
 #include <QCheckBox>
 #include <QFormLayout>
@@ -18,7 +19,7 @@ void ToolProperties::addTransformRows()
     auto row = [this](char const* name, QString const& label, std::initializer_list<char const*> ids) {
         QWidget* const strip = new QWidget(this);
         strip->setObjectName(QLatin1String(name));
-        QHBoxLayout* const across = new QHBoxLayout(strip);
+        FlowRow* const across = new FlowRow(strip);
         across->setContentsMargins(0, 0, 0, 0);
         if (!label.isEmpty())
             across->addWidget(new QLabel(label, strip));
@@ -64,7 +65,7 @@ void ToolProperties::fillTransformRows()
         return;
     m_transformFilled = true;
     for (QWidget* const strip : std::as_const(m_transformRows)) {
-        QHBoxLayout* const across = qobject_cast<QHBoxLayout*>(strip->layout());
+        auto* const across = static_cast<FlowRow*>(strip->layout());
         for (QString const& id : strip->property("actions").toStringList()) {
             if (QAction* const action = m_actions->action(id)) {
                 QToolButton* const b = new QToolButton(strip);

@@ -18,20 +18,21 @@ void MainWindow::createFlipToolbar()
     bar->setObjectName(QStringLiteral("EasyFlippingToolbar"));
     if (QAction* const flip = m_actions->action(QStringLiteral("EasyFlip")))
         bar->addAction(flip);
-    auto spin = [&](char const* name, QString const& tip, int low, int high, int usual, QString const& suffix) {
+    auto spin = [&](char const* name, QString const& tip, int low, int high, int usual, QString const& prefix, QString const& suffix) {
         QSpinBox* const box = new QSpinBox(bar);
         box->setObjectName(QLatin1String(name));
         box->setRange(low, high);
         box->setValue(std::clamp(settings().value(QStringLiteral("flip/") + QLatin1String(name), usual).toInt(), low, high));
+        box->setPrefix(prefix);
         box->setSuffix(suffix);
         box->setToolTip(tip);
         connect(box, &QSpinBox::valueChanged, this, [name](int v) { settings().setValue(QStringLiteral("flip/") + QLatin1String(name), v); });
         bar->addWidget(box);
         return box;
     };
-    m_flipSpeed = spin("FlipSpeed", tr("Set flipping speed - drawings per second"), 1, 60, 8, tr(" /s"));
-    m_flipBefore = spin("FlipBefore", tr("Set number of drawings to flip before the current drawing."), 0, 20, 3, QString());
-    m_flipAfter = spin("FlipAfter", tr("Set number of drawings to flip after the current drawing."), 0, 20, 3, QString());
+    m_flipSpeed = spin("FlipSpeed", tr("Set flipping speed - drawings per second"), 1, 60, 8, QString(), tr(" a second"));
+    m_flipBefore = spin("FlipBefore", tr("Set number of drawings to flip before the current drawing."), 0, 20, 3, tr("Before "), QString());
+    m_flipAfter = spin("FlipAfter", tr("Set number of drawings to flip after the current drawing."), 0, 20, 3, tr("After "), QString());
     connect(m_flipSpeed, &QSpinBox::valueChanged, this, [this](int perSecond) { m_flipTimer->setInterval(1000 / std::max(1, perSecond)); });
     auto mark = [&](char const* name, QString const& text, QString const& tip) {
         QCheckBox* const box = new QCheckBox(text, bar);
@@ -42,9 +43,9 @@ void MainWindow::createFlipToolbar()
         bar->addWidget(box);
         return box;
     };
-    m_flipKeys = mark("FlipKey", tr("K"), tr("Show Key drawings when flipping"));
-    m_flipBreakdowns = mark("FlipBreakdown", tr("B"), tr("Show Breakdown drawings when flipping"));
-    m_flipInbetweens = mark("FlipInbetween", tr("I"), tr("Show In-between drawings when flipping"));
+    m_flipKeys = mark("FlipKey", tr("Keys"), tr("Show Key drawings when flipping"));
+    m_flipBreakdowns = mark("FlipBreakdown", tr("Breakdowns"), tr("Show Breakdown drawings when flipping"));
+    m_flipInbetweens = mark("FlipInbetween", tr("In-betweens"), tr("Show In-between drawings when flipping"));
     m_flipTimer = new QTimer(this);
     m_flipTimer->setInterval(1000 / m_flipSpeed->value());
     connect(m_flipTimer, &QTimer::timeout, this, [this] {

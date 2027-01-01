@@ -20,7 +20,7 @@
 
 void LibraryView::setupManagement()
 {
-    auto* button=new QToolButton(this); button->setObjectName(QStringLiteral("LibraryMenu")); button->setText(tr("Library")); button->setPopupMode(QToolButton::InstantPopup);
+    auto* button=new QToolButton(this); button->setObjectName(QStringLiteral("LibraryMenu")); button->setText(tr("Library")); button->setToolButtonStyle(Qt::ToolButtonTextOnly); button->setPopupMode(QToolButton::InstantPopup);
     auto* menu=new QMenu(button); button->setMenu(menu); qobject_cast<QVBoxLayout*>(layout())->insertWidget(0,button,0,Qt::AlignLeft);
     auto* folders=menu->addMenu(tr("Folders")); folders->setObjectName(QStringLiteral("LibraryFolderMenu"));
     auto* items=menu->addMenu(tr("Items")); items->setObjectName(QStringLiteral("LibraryItemMenu"));

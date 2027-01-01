@@ -4,6 +4,7 @@
 
 #include <algorithm>
 
+#include "actions/widgets/FlowRow.h"
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -333,7 +334,7 @@ QComboBox* ToolProperties::addShapeBox(QString const& label, QString const& tip,
 
 void ToolProperties::addLineShapeRows()
 {
-    m_shapeRow = new QHBoxLayout;
+    m_shapeRow = new FlowRow;
     QString const applies = tr(" Applies to new lines and to selected ones; shows on lines of one thickness.");
     QComboBox* const start = addShapeBox(tr("Start"), tr("The start of a line: round, or cut off square.") + applies, 0, {tr("Round"), tr("Flat")},
                                          [this](int index) { m_canvas->setStartCap(index); });
@@ -371,10 +372,11 @@ void ToolProperties::addLineShapeRows()
     m_form->addRow(m_shapeRow);
 
     // The pencil texture: the grain a line is drawn with, and how much of it shows.
-    m_textureRow = new QHBoxLayout;
+    m_textureRow = new FlowRow;
     QComboBox* const texture = new QComboBox(this);
     texture->setObjectName(QStringLiteral("LineTexture"));
     texture->setIconSize(QSize(72, 20));
+    texture->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     texture->setToolTip(tr("The pencil texture: the grain the line is drawn with in place of solid ink.") + applies);
     QSpinBox* const amount = new QSpinBox(this);
     amount->setObjectName(QStringLiteral("LineTextureAmount"));
@@ -412,11 +414,10 @@ void ToolProperties::addLineShapeRows()
         m_canvas->setLineTextureAmount(v);
         settings().setValue(QStringLiteral("tools/lineTextureAmount"), v);
     });
-    m_textureRow->addWidget(new QLabel(tr("Texture"), this));
     m_textureRow->addWidget(texture, 1);
     m_textureRow->addWidget(amount);
     m_textureRow->addWidget(textureButton(QStringLiteral("LineTextureMenu")));
-    m_form->addRow(m_textureRow);
+    m_form->addRow(tr("Texture"), m_textureRow);
     m_lineCrisp = new QCheckBox(tr("Crisp texture edge"), this);
     m_lineCrisp->setObjectName(QStringLiteral("LineTextureCrisp"));
     m_lineCrisp->setToolTip(tr("A crisp edge: the grain frays at the edge but does not fade there, and is not blurred - every bit of it is ink or nothing.") + applies);

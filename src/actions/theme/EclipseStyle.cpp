@@ -59,7 +59,7 @@ void checkMark(QPainter& p, QStyleOption const* option, bool round)
         p.setOpacity(p.opacity() * 0.45);
     p.setPen(QPen(edge, 1.0));
     p.setBrush(fill);
-    round ? p.drawEllipse(box) : p.drawRoundedRect(box, 3, 3);
+    round ? p.drawEllipse(box) : p.drawRoundedRect(box, 1.5, 1.5);
     QColor const mark = usual.color(QPalette::Active, QPalette::HighlightedText);
     QPointF const c = box.center();
     if (round && on) {
@@ -96,12 +96,8 @@ void EclipseStyle::drawPrimitive(PrimitiveElement element, QStyleOption const* o
     case PE_IndicatorItemViewItemCheck: checkMark(*painter, option, false); return;
     case PE_IndicatorRadioButton: checkMark(*painter, option, true); return;
     case PE_FrameGroupBox: {
-        painter->save();
-        painter->setRenderHint(QPainter::Antialiasing);
-        painter->setBrush(Qt::NoBrush);
-        painter->setPen(option->palette.color(QPalette::Active, QPalette::Mid));
-        painter->drawRoundedRect(QRectF(option->rect).adjusted(0.5, 0.5, -0.5, -0.5), 5, 5);
-        painter->restore();
+        // A rule under the heading holds a group together; no box round it.
+        painter->fillRect(QRect(option->rect.left(), option->rect.top(), option->rect.width(), 1), option->palette.color(QPalette::Active, QPalette::Mid));
         return;
     }
     default: QProxyStyle::drawPrimitive(element, option, painter, widget);
@@ -133,7 +129,7 @@ void EclipseStyle::drawComplexControl(ComplexControl control, QStyleOptionComple
     if (spin->frame && option->subControls & SC_SpinBoxFrame) {
         painter->setPen(colours.color(QPalette::Active, enabled && option->state & State_HasFocus ? QPalette::Highlight : QPalette::Mid));
         painter->setBrush(colours.color(QPalette::Active, QPalette::Base));
-        painter->drawRoundedRect(box, 3, 3);
+        painter->drawRoundedRect(box, 2, 2);
     }
     if (spin->buttonSymbols != QAbstractSpinBox::NoButtons) {
         auto button = [&](SubControl which, Point point, QAbstractSpinBox::StepEnabledFlag step) {

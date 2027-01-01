@@ -716,6 +716,7 @@ void BoardCaptions::rebuildFields(QStringList const& fields)
         more->setText(QStringLiteral("⋮"));
         more->setToolTip(tr("Caption commands"));
         more->setAccessibleName(more->toolTip());
+        Theme::face(*more, "misc/more", 14);
         connect(more, &QToolButton::clicked, editor, [this, more, editor] {
             int const shot = m_shot, panel = m_panel;
             QString const project = m_document->path();

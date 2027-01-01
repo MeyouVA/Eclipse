@@ -1078,6 +1078,7 @@ private:
     void loadWorkspace(QString const& name, bool deferClean = true);
     void toggleWorkspacePreview();
     bool restoreWorkspacePreview(bool restoreFocus = false);
+    void showUsualToolbars(QString const& workspace);
     bool restoreProjectLayout(QJsonObject const& state, bool requireSavedLayout = false);
     void restoreProjectLayoutNavigation(QJsonObject const& state);
     // (`force`: even when workspaces are not saved by themselves - Save Workspace.)

@@ -3,6 +3,7 @@
 #include <functional>
 #include <algorithm>
 #include <cmath>
+#include "actions/widgets/FormGroups.h"
 #include <QApplication>
 #include <QThread>
 #include <QTimer>
@@ -99,7 +100,8 @@ void MainWindow::preferencesGeneral(PreferenceWidgets& w, QSettings& s, QDialog&
     check(w.usageStatistics, "PrefUsageStatistics", tr("Keep anonymous usage statistics on this computer"), QStringLiteral("prefs/usageStatistics"),
           tr("Counts of the commands and views used and how long Eclipse is used, kept on this computer only (Help > Usage Statistics...). Nothing is sent anywhere."));
     w.generalLayout->addRow(tr("Save the scene by itself every"), w.autoSave);
-    w.generalLayout->addRow(new QLabel(tr("(Only a scene that has been saved once, and only when it has changed.)"), w.general));
+    QLabel* const note = new QLabel(tr("(Only a scene that has been saved once, and only when it has changed.)"), w.general);
+    w.generalLayout->addRow(note);
     w.undoLevels = new QSpinBox(w.general);
     w.undoLevels->setObjectName(QStringLiteral("PrefUndoLevels"));
     w.undoLevels->setRange(0, 10000);
@@ -131,7 +133,7 @@ void MainWindow::preferencesGeneral(PreferenceWidgets& w, QSettings& s, QDialog&
     w.pasteForceKeys->setToolTip(tr("Cells of an animated layer copied and pasted come with keyframes where they begin and end, so the motion pasted is the motion copied."));
     w.pasteForceKeys->setChecked(s.value(QStringLiteral("prefs/pasteForceKeys"), true).toBool());
     w.generalLayout->addRow(w.pasteForceKeys);
-    w.pasteEdgeKeys = new QCheckBox(tr("Paste/Drag & Drop Adds Keyframes at Beginning and End"), w.general);
+    w.pasteEdgeKeys = new QCheckBox(tr("Paste/Drag && Drop Adds Keyframes at Beginning and End"), w.general);
     w.pasteEdgeKeys->setObjectName(QStringLiteral("PrefPasteEdgeKeys"));
     w.pasteEdgeKeys->setToolTip(tr("Cells pasted or dropped onto an animated layer give it keyframes where they begin and end, so its motion outside them stays as it was."));
     w.pasteEdgeKeys->setChecked(s.value(QStringLiteral("prefs/pasteEdgeKeys"), false).toBool());
@@ -262,7 +264,7 @@ void MainWindow::preferencesGeneral(PreferenceWidgets& w, QSettings& s, QDialog&
     w.generalLayout->addRow(w.autoWorkspace);
     w.viewBorder = new QCheckBox(tr("Current view border"), w.general);
     w.viewBorder->setObjectName(QStringLiteral("PrefViewBorder"));
-    w.viewBorder->setToolTip(tr("A red border round the view in use."));
+    w.viewBorder->setToolTip(tr("A border round the view in use."));
     w.viewBorder->setChecked(s.value(QStringLiteral("prefs/viewBorder"), true).toBool());
     w.generalLayout->addRow(w.viewBorder);
     w.middlePans = new QCheckBox(tr("Middle mouse button pans the view"), w.general);
@@ -328,6 +330,17 @@ void MainWindow::preferencesGeneral(PreferenceWidgets& w, QSettings& s, QDialog&
     connect(w.styleEditor, &QPushButton::clicked, &dialog, [this] { showStyleEditor(); });
     Q_UNUSED(s);
     Q_UNUSED(dialog);
+    auto named = [&w](char const* name) -> QObject* { return w.general->findChild<QWidget*>(QLatin1String(name)); };
+    FormGroups::arrange(*w.generalLayout, {
+        {tr("Look and Language"), {named("PrefDarkStyle"), named("PrefInterfaceScale"), named("PrefLanguage"), named("PrefStyleEditor")}},
+        {tr("Starting Eclipse"), {w.welcome, w.welcomeImage, w.autoUpdateCheck, w.usageStatistics}},
+        {tr("Saving"), {w.autoSave, note, named("PrefAutosaveQuiet"), named("PrefAskAutoSave"), named("PrefKeepBackup"), named("PrefCompressScenes"), named("PrefAskConvertScenes")}},
+        {tr("Editing"), {named("PrefUndoLevels"), named("PrefRestoreDrawingOnUndo"), named("PrefPasteForceKeys"), named("PrefPasteEdgeKeys"), named("PrefDefaultBezier"), named("PrefDefaultBezierVelocity"), named("PrefConfirmLayerDelete"), named("PrefAskAgain"), named("PrefSyncBitmapColour")}},
+        {tr("Views and Pointer"), {named("PrefViewBorder"), named("PrefFocusOnEnter"), named("PrefMiddlePans"), w.invertScroll, named("PrefEditorsOnTop"), named("PrefAutoSaveWorkspace"), named("PrefPerformanceReport")}},
+        {tr("Camera and Time Code"), {named("PrefMinimumFov"), named("PrefMaximumFov"), named("PrefModelScale"), named("PrefTimecodeFont"), w.timecodeColour}},
+        {tr("Help"), {w.helpInEnglish, w.helpInBrowser}},
+        {tr("Shared Scenes"), {named("PrefDatabaseRoot"), named("PrefDatabaseUser"), named("PrefAutoRightsDrawings"), named("PrefAutoRightsPalettes")}},
+    });
 }
 
 void MainWindow::preferencesCamera(PreferenceWidgets& w, QSettings& s, QDialog& dialog)
@@ -521,6 +534,15 @@ void MainWindow::preferencesCamera(PreferenceWidgets& w, QSettings& s, QDialog& 
 
     Q_UNUSED(s);
     Q_UNUSED(dialog);
+    auto named = [&w](char const* name) -> QObject* { return w.camera->findChild<QWidget*>(QLatin1String(name)); };
+    FormGroups::arrange(*w.cameraLayout, {
+        {tr("Selecting and Moving"), {w.selectMode, named("PrefBBoxSelection"), named("PrefSelectionShading"), named("PrefNudge"), named("PrefKeyFrameOne"), named("PrefOutlineLocked")}},
+        {tr("Zoom"), {named("PrefCameraZoom"), named("PrefZoomOnMouse"), w.defaultZoom, w.planningDefaultZoom, named("PrefPlanningThumbnailSize"), w.zoomMin, w.zoomMax, named("PrefQuickCloseUp")}},
+        {tr("Zoom in Paper Size"), {named("PrefPaperZoom"), named("PrefScreenPpi"), named("PrefPaperZoomMost")}},
+        {tr("Background Wash"), {named("PrefWashCamera"), named("PrefWashDrawing"), named("PrefWashPercent"), named("PrefWashColour"), named("PrefWashStalePreview")}},
+        {tr("Guides"), {w.gridParts, named("PrefSafeMargin")}},
+        {tr("Magnifier"), {named("PrefMagnifyZoom"), w.magnifyWidth, w.magnifyOffsetX}},
+    });
 }
 
 void MainWindow::preferencesSheet(PreferenceWidgets& w, QSettings& s, QDialog& dialog)
@@ -678,6 +700,13 @@ void MainWindow::preferencesTimeline(PreferenceWidgets& w, QSettings& s, QDialog
 
     Q_UNUSED(s);
     Q_UNUSED(dialog);
+    auto named = [&w](char const* name) -> QObject* { return w.timelinePage->findChild<QWidget*>(QLatin1String(name)); };
+    FormGroups::arrange(*w.timelineLayout, {
+        {tr("Timeline"), {named("PrefFrameWidth"), named("PrefStopMotionKeys"), named("PrefShowSound"), named("PrefWaveforms"), named("PrefShowGroups"), named("PrefSceneEnd"), named("PrefReduceIndent")}},
+        {tr("Playing"), {named("PrefPreroll"), named("PrefLoop"), named("PrefLoopPause"), named("PrefXsheetPlayback")}},
+        {tr("Playback Viewer"), {named("PrefPlaybackCacheEnabled"), named("PrefPlaybackCacheMB"), named("PrefPlaybackResolution"), named("PrefViewerPreroll"), named("PrefViewerLoop")}},
+        {tr("Function View"), {named("PrefFunctionGrid"), named("PrefFunctionLoadLimit"), named("PrefPathConstantZ")}},
+    });
 }
 
 void MainWindow::preferencesRender(PreferenceWidgets& w, QSettings& s, QDialog& dialog)

@@ -224,7 +224,7 @@ void NodeView::paintLayerMode(QPainter& p)
     // The map in the corner: every node as a small block, and what the view shows as a frame.
     if (QRectF const map = visibleNavigatorRect(); !map.isEmpty()) {
         p.setPen(QPen(QColor(61, 66, 78), 1));
-        p.setBrush(QColor(23, 24, 29, 235));
+        p.setBrush(QColor(31, 31, 31, 235));
         p.drawRect(map);
         p.setClipRect(map.adjusted(1, 1, -1, -1));
         QRectF const all = graphBounds(), inner = map.adjusted(5, 5, -5, -5);

@@ -43,7 +43,7 @@ void PlaybackSurface::actualSize() { m_fit=false; m_scale=1; m_pan={}; update();
 void PlaybackSurface::paintEvent(QPaintEvent*)
 {
     if(m_blank) { QPainter painter(this); painter.fillRect(rect(),Qt::black); return; }
-    QPainter painter(this); painter.fillRect(rect(),QColor(23,24,29));
+    QPainter painter(this); painter.fillRect(rect(),QColor(31, 31, 31));
     if(m_image.isNull()) return;
     double const s=scale(); QPointF const origin=QPointF(width()/2.0,height()/2.0)+m_pan-QPointF(m_image.width()*s/2,m_image.height()*s/2);
     QRectF const target(origin,QSizeF(m_image.size())*s);

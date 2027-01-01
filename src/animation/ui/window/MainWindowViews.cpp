@@ -1261,8 +1261,17 @@ void MainWindow::createTimelineView()
     connect(m_fpsBox->lineEdit(), &QLineEdit::editingFinished, this, applyFps);
     if (playback) {
         playback->setIconSize(QSize(22, 22));
-        playback->addWidget(m_jog);
-        playback->addWidget(m_shuttle);
+        auto named = [playback](QString const& text, QSlider* slider) {
+            auto* const label = new QLabel(text, playback);
+            label->setBuddy(slider);
+            label->setContentsMargins(6, 0, 3, 0);
+            label->setToolTip(slider->toolTip());
+            slider->setAccessibleName(text);
+            playback->addWidget(label);
+            playback->addWidget(slider);
+        };
+        named(tr("Jog"), m_jog);
+        named(tr("Shuttle"), m_shuttle);
         auto* const fields = new QWidget(playback);
         auto* const row = new QHBoxLayout(fields);
         row->setContentsMargins(0, 0, 0, 0);

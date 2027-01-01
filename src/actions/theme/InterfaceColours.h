@@ -14,7 +14,13 @@ struct Entry {
     char const* group;
     char const* label;
     QColor usual;
+    QColor light = QColor();        // the usual one of the light look, where that differs
+    QColor const& inUse() const;    // the usual one of the look in use
 };
+
+// Which look is in use (Theme tells), and the one of two colours that belongs to it.
+void setLight(bool light);
+QColor either(QColor const& dark, QColor const& light);
 
 // Every colour, in the order the Colours page lists them.
 QList<Entry> const& entries();

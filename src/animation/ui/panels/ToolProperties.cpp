@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "actions/widgets/FormGroups.h"
+#include "actions/widgets/FlowRow.h"
 #include <QAction>
 #include <QFormLayout>
 #include <QHBoxLayout>
@@ -236,6 +238,17 @@ ToolProperties::ToolProperties(Document* document, Canvas* canvas, ActionManager
     addZoomRows();
     addTransformRows();
     addPresetRows();
+    QList<QObject*> taper;
+    for (QLayout* const row : std::as_const(m_brushLineRows))
+        taper << row;
+    taper << findChild<QWidget*>(QStringLiteral("LinespeedInvert"));
+    m_headings = FormGroups::arrange(*m_form, {
+        {tr("Taper and Speed"), taper},
+        {tr("On Bitmap Layers"), {m_hardnessRow, m_tipRow, m_flowRow}},
+        {tr("Paper Texture"), {m_paperRow, m_paperOptions, m_paperCrisp, m_paperRamp}},
+        {tr("Presets"), {m_presets}},
+    });
+    m_form->setRowWrapPolicy(QFormLayout::WrapLongRows);
 
     // Live settings can also edit selected artwork. Keep those edits together for each drag.
     for (QSpinBox* box : findChildren<QSpinBox*>()) {
@@ -288,13 +301,11 @@ QLayout* ToolProperties::addSetting(QString const& label, QString const& tip, in
 // Sizes to pick from, each with a picture of its stroke.
 void ToolProperties::addPresetRows()
 {
-    m_presetsTitle = new QLabel(tr("Presets"), this);
     m_presets = new QListWidget(this);
     m_presets->setObjectName(QStringLiteral("Presets"));
     m_presets->setIconSize(QSize(120, 26));
     m_presets->setUniformItemSizes(true);
     m_presets->setMinimumHeight(150);
-    m_form->addRow(m_presetsTitle);
     m_form->addRow(m_presets);
     setPresetView(std::clamp(settings().value(QStringLiteral("tools/presetView"), 0).toInt(), 0, 4));
     // Right-click: how the list is shown, and the user's own preset updated to the settings now in hand.
@@ -501,8 +512,8 @@ void ToolProperties::showFor(int tool)
     m_form->setRowVisible(m_stampRandomSize, tool == T::Stamp);
     m_form->setRowVisible(m_stampRow, tool == T::Stamp);
     m_form->setRowVisible(m_stampRandom, tool == T::Stamp);
-    m_form->setRowVisible(m_presetsTitle, draws);
     m_form->setRowVisible(m_presets, draws);
+    FormGroups::showHeadings(*m_form, m_headings);
     m_preview->set(m_size->value(), brush);
     listPresets(brush, eraser, draws);
 }

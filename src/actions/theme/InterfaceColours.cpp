@@ -34,23 +34,23 @@ QList<Entry> const& entries()
         {"cameraHighlight", "Camera", "Highlighting", QColor(235, 45, 180)},
         {"layerPropertiesMotionKey", "Layer Properties", "Motion Keyframe", QColor(255, 190, 70)},
         {"layerPropertiesStopKey", "Layer Properties", "Stop-Motion Keyframe", QColor(120, 200, 255)},
-        {"timelineBackground", "Timeline", "Background", QColor(27, 28, 34)},
-        {"timelineCurrentLayer", "Timeline", "Current Layer", QColor(50, 62, 76)},
-        {"timelineExposed", "Timeline", "Exposed Cell", QColor(84, 100, 122)},
-        {"timelineCurrentFrame", "Timeline", "Current Frame", QColor(224, 36, 36)},
+        {"timelineBackground", "Timeline", "Background", QColor(30, 30, 30), QColor(226, 226, 226)},
+        {"timelineCurrentLayer", "Timeline", "Current Layer", QColor(58, 76, 94), QColor(178, 205, 230)},
+        {"timelineExposed", "Timeline", "Exposed Cell", QColor(94, 94, 94), QColor(172, 172, 172)},
+        {"timelineCurrentFrame", "Timeline", "Current Frame", QColor(226, 72, 58), QColor(204, 44, 32)},
         {"timelineKeyframe", "Timeline", "Motion Keyframe", QColor(255, 190, 70)},
         {"timelineStopKeyframe", "Timeline", "Stop-Motion Keyframe", QColor(255, 190, 70)},
         {"timelineKeyMark", "Timeline", "Key Drawing Mark", QColor(232, 76, 61)},
         {"timelineBreakdownMark", "Timeline", "Breakdown Drawing Mark", QColor(80, 150, 240)},
         {"timelineInBetweenMark", "Timeline", "In-between Drawing Mark", QColor(90, 200, 110)},
         {"timelineOnionSkin", "Timeline", "Onion Skin Range", QColor(70, 150, 235)},
-        {"timelineSelection", "Timeline", "Selection", QColor(42, 155, 176, 95)},
+        {"timelineSelection", "Timeline", "Selection", QColor(127, 176, 220, 95), QColor(42, 99, 154, 80)},
         {"timelineTempoBeat", "Timeline", "Tempo Beat Line", QColor(150, 150, 160)},
         {"timelineTempoBar", "Timeline", "Tempo Bar Line", QColor(230, 190, 90)},
-        {"xsheetBackground", "Exposure Sheet", "Background", QColor(27, 28, 34)},
-        {"xsheetPaper", "Exposure Sheet", "Cells", QColor(44, 47, 56)},
-        {"xsheetExposed", "Exposure Sheet", "Exposed Cell", QColor(84, 100, 122)},
-        {"xsheetCurrentFrame", "Exposure Sheet", "Current Frame", QColor(224, 36, 36)},
+        {"xsheetBackground", "Exposure Sheet", "Background", QColor(30, 30, 30), QColor(226, 226, 226)},
+        {"xsheetPaper", "Exposure Sheet", "Cells", QColor(46, 46, 46), QColor(240, 240, 240)},
+        {"xsheetExposed", "Exposure Sheet", "Exposed Cell", QColor(94, 94, 94), QColor(198, 198, 198)},
+        {"xsheetCurrentFrame", "Exposure Sheet", "Current Frame", QColor(226, 72, 58), QColor(204, 44, 32)},
         {"xsheetKeyframe", "Exposure Sheet", "Keyframe", QColor(255, 190, 70)},
         {"xsheetCurrentDrawing", "Exposure Sheet", "Current Drawing", QColor(235, 205, 95, 150)},
         {"xsheetLightTable", "Exposure Sheet", "Light Table", QColor(250, 236, 190)},
@@ -94,7 +94,7 @@ QList<Entry> const& entries()
         {"nodeImageCable", "Node View", "Image Cable", QColor(111, 168, 232)},
         {"nodeWideCableInner", "Node View", "Wide Cable Inner Line", QColor(240, 200, 90)},
         {"nodeThumbnailBackground", "Node View", "Default Thumbnail Background", QColor(255, 255, 255)},
-        {"libraryThumbnailBackground", "Views", "Library Thumbnail Background", QColor(23, 24, 29)},
+        {"libraryThumbnailBackground", "Views", "Library Thumbnail Background", QColor(31, 31, 31), QColor(240, 240, 240)},
         {"nodeSelected", "Node View", "Element Selected", QColor(255, 255, 255)},
         {"nodeShadow", "Node View", "Node Shadow", QColor(0, 0, 0, 90)},
         {"backdropInnerStroke", "Backdrops", "Inner Stroke", QColor(0, 0, 0, 90)},
@@ -116,12 +116,12 @@ QList<Entry> const& entries()
         {"backdrop14", "Backdrops", "Colour 15", QColor(200, 170, 110)},
         {"backdrop15", "Backdrops", "Colour 16", QColor(110, 160, 190)},
         {"backdrop16", "Backdrops", "Colour 17", QColor(190, 110, 140)},
-        {"functionBackground", "Function Editors", "Background", QColor(34, 36, 42)},
-        {"functionPlot", "Function Editors", "Graph", QColor(23, 24, 29)},
-        {"functionGrid", "Function Editors", "Grid", QColor(43, 46, 55)},
+        {"functionBackground", "Function Editors", "Background", QColor(43, 43, 43), QColor(220, 220, 220)},
+        {"functionPlot", "Function Editors", "Graph", QColor(31, 31, 31), QColor(246, 246, 246)},
+        {"functionGrid", "Function Editors", "Grid", QColor(52, 52, 52), QColor(214, 214, 214)},
         {"functionForeground", "Function Editors", "Foreground Curve", QColor(235, 200, 90)},
-        {"functionAxis", "Function Editors", "Zero Line", QColor(92, 99, 114)},
-        {"functionCurrentFrame", "Function Editors", "Current Frame", QColor(224, 36, 36)},
+        {"functionAxis", "Function Editors", "Zero Line", QColor(100, 100, 100), QColor(140, 140, 140)},
+        {"functionCurrentFrame", "Function Editors", "Current Frame", QColor(226, 72, 58), QColor(204, 44, 32)},
         {"functionCurveX", "Function Editors", "X Curve", QColor(232, 96, 84)},
         {"functionCurveY", "Function Editors", "Y Curve", QColor(110, 200, 120)},
         {"functionCurveZ", "Function Editors", "Z Curve", QColor(90, 210, 200)},
@@ -140,12 +140,19 @@ QList<Entry> const& entries()
     return all;
 }
 
+static bool s_light = false;
+
+QColor const& Entry::inUse() const
+{
+    return s_light && light.isValid() ? light : usual;
+}
+
 static void fill(QHash<QString, QColor>& colours)
 {
     QSettings const s(QStringLiteral("Eclipse"), QStringLiteral("Eclipse"));
     for (Entry const& e : entries()) {
         QColor const own(s.value(QStringLiteral("prefs/colours/") + QLatin1String(e.key)).toString());
-        colours.insert(QLatin1String(e.key), own.isValid() ? own : e.usual);
+        colours.insert(QLatin1String(e.key), own.isValid() ? own : e.inUse());
     }
 }
 
@@ -174,7 +181,20 @@ void set(QString const& key, QColor const& colour)
     // (Only this one: the preferences set every colour in turn, and reading them all each time took over a second.)
     for (Entry const& e : entries())
         if (key == QLatin1String(e.key))
-            cache().insert(key, colour.isValid() ? QColor(colour.name(QColor::HexArgb)) : e.usual);
+            cache().insert(key, colour.isValid() ? QColor(colour.name(QColor::HexArgb)) : e.inUse());
+}
+
+void setLight(bool light)
+{
+    if (s_light == light)
+        return;
+    s_light = light;
+    reload();
+}
+
+QColor either(QColor const& dark, QColor const& light)
+{
+    return s_light ? light : dark;
 }
 
 void reload()

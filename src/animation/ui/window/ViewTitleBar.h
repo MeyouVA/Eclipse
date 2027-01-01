@@ -1,6 +1,6 @@
-// Eclipse - the strip across the top of a panel of views: a menu button at the left, and
-// at the right a tab for each view in the panel, a button to add a view and one to close
-// the view shown.
+// Eclipse - the strip across the top of a panel of views: a tab for each view in the panel
+// and a button to add a view at the left, and at the right the menu of the view shown and
+// a button to close it.
 #pragma once
 
 #include "EclipseExport.h"

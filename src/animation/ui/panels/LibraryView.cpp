@@ -1,3 +1,4 @@
+#include "actions/theme/Theme.h"
 #include "animation/ui/panels/LibraryView.h"
 #include <QApplication>
 #include "actions/theme/AppSettings.h"
@@ -49,6 +50,16 @@ public:
     using QListWidget::QListWidget;
 
 protected:
+    void paintEvent(QPaintEvent* event) override
+    {
+        QListWidget::paintEvent(event);
+        if (count() > 0)
+            return;
+        QPainter painter(viewport());
+        painter.setPen(palette().color(QPalette::Disabled, QPalette::Text));
+        painter.drawText(viewport()->rect().adjusted(16, 16, -16, -16), Qt::AlignCenter | Qt::TextWordWrap,
+                         LibraryView::tr("Nothing here yet. Select layers, then New Template from Selection keeps them for other scenes."));
+    }
     void startDrag(Qt::DropActions) override
     {
         QListWidgetItem* const item = currentItem();
@@ -176,17 +187,18 @@ LibraryView::LibraryView(QWidget* parent) : QWidget(parent)
     m_items->setDragEnabled(true);
     m_items->setToolTip(tr("Double-click a template to put it in the scene, or drag it onto the Timeline or the Camera view."));
 
-    auto small = [this](QString const& text, QString const& tip, char const* name) {
+    auto small = [this](QString const& text, QString const& tip, char const* name, char const* face) {
         QToolButton* const b = new QToolButton(this);
         b->setText(text);
         b->setToolTip(tip);
         b->setAutoRaise(true);
         b->setObjectName(QLatin1String(name));
+        Theme::face(*b, face);
         return b;
     };
-    QToolButton* const addFolderButton = small(QStringLiteral("+"), tr("Add a folder to the library"), "LibraryAddFolder");
-    QToolButton* const newFolderButton = small(QString(QChar(0x2295)), tr("Make a new folder inside the selected one"), "LibraryNewFolder");
-    QToolButton* const removeFolderButton = small(QString(QChar(0x2212)), tr("Take the selected folder out of the library (its files stay)"), "LibraryRemoveFolder");
+    QToolButton* const addFolderButton = small(QStringLiteral("+"), tr("Add a folder to the library"), "LibraryAddFolder", "misc/add");
+    QToolButton* const newFolderButton = small(QString(QChar(0x2295)), tr("Make a new folder inside the selected one"), "LibraryNewFolder", "misc/newfolder");
+    QToolButton* const removeFolderButton = small(QString(QChar(0x2212)), tr("Take the selected folder out of the library (its files stay)"), "LibraryRemoveFolder", "misc/remove");
     QPushButton* const create = new QPushButton(tr("New Template from Selection..."), this);
     create->setObjectName(QStringLiteral("LibraryCreate"));
     QPushButton* const insert = new QPushButton(tr("Insert"), this);
@@ -212,7 +224,7 @@ LibraryView::LibraryView(QWidget* parent) : QWidget(parent)
     folderBar->addWidget(addFolderButton);
     folderBar->addWidget(newFolderButton);
     folderBar->addWidget(removeFolderButton);
-    QToolButton* const viewButton = small(QStringLiteral("\u2630"), tr("How the templates are shown"), "LibraryViewMode");
+    QToolButton* const viewButton = small(QStringLiteral("\u2630"), tr("How the templates are shown"), "LibraryViewMode", "misc/viewlist");
     viewButton->setPopupMode(QToolButton::InstantPopup);
     QMenu* const viewMenu = new QMenu(viewButton);
     connect(viewMenu->addAction(tr("View Icons with Names")), &QAction::triggered, this, [this] { setItemsView(0); });

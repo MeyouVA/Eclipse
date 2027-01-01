@@ -67,13 +67,12 @@ QMainWindow#BoardWindow::separator {
     border-right-color: palette(highlight);
 }
 
-#BoardStageTitle, #BoardDockTitleLabel, #BoardWindow QDockWidget::title {
-    background-color: palette(button);
-    border: 1px solid palette(mid);
+#BoardStageTitle, #BoardDockTitleLabel {
+    font-weight: bold;
 }
 
-#BoardDockTitleLabel {
-    padding: 2px 14px;
+#BoardDockTitleLabel, #BoardStageTitle {
+    padding: 2px 7px;
 }
 
 #BoardDockMenu, #BoardDockClose, #BoardStageMenu {
@@ -91,11 +90,12 @@ QMainWindow#BoardWindow::separator {
 }
 
 #BoardStageFooter, #BoardLayerTools, #BoardInspectorSoundtrack {
-    border: 1px solid palette(mid);
+    border: none;
+    border-top: 1px solid palette(mid);
 }
 
 #BoardInspectorTabs::tab-bar {
-    alignment: right;
+    alignment: left;
 }
 
 #BoardInspectorTabs QTabBar::tab {
@@ -125,11 +125,11 @@ QMainWindow#BoardWindow::separator {
 
 #BoardWindow[boardDark="true"] #BoardCaptionEditor,
 #BoardWindow[boardDark="true"] #BoardDurationTimecode {
-    background-color: #111216;
-    border: 1px solid #3d424e;
+    background-color: #1a1a1a;
+    border: 1px solid #4a4a4a;
 }
 
 #BoardWindow[boardDark="true"] #BoardCaptionHeading,
 #BoardWindow[boardDark="true"] #BoardLayerHeading {
-    background-color: #2a2d34;
+    background-color: #323232;
 }

@@ -1,4 +1,5 @@
 #include "board/ui/BoardStage.h"
+#include "actions/theme/Theme.h"
 #include "actions/widgets/ElidedLabel.h"
 #include "board/ui/BoardCameraCanvas.h"
 #include "board/ui/BoardFrameNumbers.h"
@@ -124,8 +125,9 @@ BoardStage::BoardStage(BoardDocument* document, QWidget* parent)
     m_canvas->setAcceptDrops(false);
     m_canvas->setBackdrop(stagePaper);
     m_title->setObjectName(QStringLiteral("BoardStageTitle"));
-    m_title->setAlignment(Qt::AlignCenter);
-    m_title->setFixedSize(120, 22);
+    m_title->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    m_title->setFixedHeight(22);
+    m_title->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     m_editPosition->setObjectName(QStringLiteral("BoardStageEditPosition"));
     m_editPosition->installEventFilter(this);
     m_previewPosition->setObjectName(QStringLiteral("BoardStagePreviewPosition"));
@@ -148,16 +150,17 @@ BoardStage::BoardStage(BoardDocument* document, QWidget* parent)
     m_layerLabel->hide();
     m_toolLabel->setFullText(tr("Brush"));
     m_viewMenu->setAutoRaise(true);
+    Theme::face(*m_viewMenu, "misc/more", 14);
     m_viewMenu->setPopupMode(QToolButton::InstantPopup);
     m_viewMenu->installEventFilter(this);
     auto* heading = new QHBoxLayout;
     auto* snapping = new SnapControls(m_canvas, this);
     snapping->setButtonIconSize(QSize(16, 16));
     snapping->keepCanvasTextFocusOnClick();
-    heading->addWidget(snapping);
+    heading->addWidget(m_title);
     heading->addWidget(m_editPosition, 1);
     heading->addWidget(m_previewPosition, 1);
-    heading->addWidget(m_title);
+    heading->addWidget(snapping);
     heading->addWidget(m_viewMenu);
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(1, 1, 1, 1);
@@ -236,7 +239,7 @@ void BoardStage::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
     QWidget const* focused = QApplication::focusWidget();
-    painter.setPen(focused && (focused == this || isAncestorOf(focused)) ? QColor(190, 61, 55) : palette().mid().color());
+    painter.setPen(focused && (focused == this || isAncestorOf(focused)) ? palette().highlight().color() : palette().mid().color());
     painter.drawRect(rect().adjusted(0, 0, -1, -1));
 }
 

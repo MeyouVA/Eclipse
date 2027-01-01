@@ -4,6 +4,7 @@
 
 #include <algorithm>
 
+#include "actions/widgets/FlowRow.h"
 #include <QAction>
 #include <QCheckBox>
 #include "animation/ui/panels/ColourEditor.h"
@@ -118,7 +119,7 @@ void ToolProperties::addStylusRows()
     // Smoothing with pressure: the Smoothing is the most; Minimum Smoothing, at the lightest pressure, a share of it.
     m_pressureSmoothRow = new QWidget(this);
     {
-        QHBoxLayout* const row = new QHBoxLayout(m_pressureSmoothRow);
+        FlowRow* const row = new FlowRow(m_pressureSmoothRow);
         row->setContentsMargins(0, 0, 0, 0);
         QCheckBox* const on = new QCheckBox(tr("Smoothing with Pressure"), m_pressureSmoothRow);
         on->setObjectName(QStringLiteral("PressureSmoothing"));
@@ -148,7 +149,7 @@ void ToolProperties::addStylusRows()
     // The Pencil: fainter where the pen presses less, and those changes smoothed along the line.
     m_pencilOpacityRow = new QWidget(this);
     {
-        QHBoxLayout* const row = new QHBoxLayout(m_pencilOpacityRow);
+        FlowRow* const row = new FlowRow(m_pencilOpacityRow);
         row->setContentsMargins(0, 0, 0, 0);
         QSpinBox* const least = new QSpinBox(m_pencilOpacityRow);
         least->setObjectName(QStringLiteral("PencilMinimumOpacity"));

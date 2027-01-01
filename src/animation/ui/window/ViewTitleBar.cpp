@@ -1,8 +1,10 @@
 #include "animation/ui/window/ViewTitleBar.h"
+#include "actions/theme/Theme.h"
 #include "animation/ui/window/WorkAreaPopup.h"
 
 #include <algorithm>
 
+#include <QStylePainter>
 #include <QActionGroup>
 #include <QApplication>
 #include <QContextMenuEvent>
@@ -408,6 +410,15 @@ protected:
         if (m_literalLabel)
             option->text.replace(u'&', QStringLiteral("&&"));
     }
+    void paintEvent(QPaintEvent*) override
+    {
+        // (Shortened at its end when there is no room: the style would take the middle out.)
+        QStyleOptionToolButton option;
+        initStyleOption(&option);
+        int const room = width() - std::max(0, sizeHint().width() - fontMetrics().horizontalAdvance(text()));
+        option.text = fontMetrics().elidedText(option.text, Qt::ElideRight, room);
+        QStylePainter(this).drawComplexControl(QStyle::CC_ToolButton, option);
+    }
     void nextCheckState() override {}
 private:
     bool const m_literalLabel;
@@ -441,7 +452,7 @@ void ViewTitleBar::build()
 {
     setObjectName(QStringLiteral("ViewTitleBar"));
     setAttribute(Qt::WA_StyledBackground, true);
-    auto button = [this](char const* name, QString const& text, QString const& tip) {
+    auto button = [this](char const* name, QString const& text, QString const& tip, char const* face) {
         QToolButton* const b = new QToolButton(this);
         b->setObjectName(QLatin1String(name));
         b->setProperty("viewUtility", true);
@@ -451,14 +462,15 @@ void ViewTitleBar::build()
         b->setAutoRaise(true);
         b->setFocusPolicy(Qt::TabFocus);  // clicking a header need not take focus from the drawing
         b->setFixedSize(20, 20);
+        if (face)
+            Theme::face(*b, face, 14);
         return b;
     };
-    m_menu = button("ViewMenuButton", QString(QChar(0x2026)), tr("View options"));
+    // The tabs first, then a button that adds one; what the view itself offers stands at the far end.
+    m_menu = button("ViewMenuButton", QString(QChar(0x2026)), tr("View options"), "misc/more");
     QHBoxLayout* const layout = new QHBoxLayout(this);
-    layout->setContentsMargins(4, 3, 4, 0);
+    layout->setContentsMargins(0, 3, 4, 0);
     layout->setSpacing(2);
-    layout->addWidget(m_menu);
-    layout->addStretch(1);
     m_tabs = new QHBoxLayout;
     m_tabs->setContentsMargins(0, 0, 0, 0);
     m_tabs->setSpacing(1);
@@ -467,7 +479,7 @@ void ViewTitleBar::build()
         row->setContentsMargins(0, 0, 0, 0);
         row->setSpacing(1);
         row->addLayout(m_tabs);
-        m_tabOverflow = button("ViewTabOverflowButton", {}, tr("Choose a panel tab"));
+        m_tabOverflow = button("ViewTabOverflowButton", {}, tr("Choose a panel tab"), nullptr);
         m_tabOverflow->setFixedWidth(33);
         m_tabOverflow->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
         m_tabOverflow->setArrowType(Qt::DownArrow);
@@ -480,22 +492,24 @@ void ViewTitleBar::build()
         layout->addLayout(m_tabs);
     }
     connect(m_menu, &QToolButton::clicked, this, [this] { showViewMenu(); });
-    m_close = button("ViewCloseButton", QString(QChar(0x00d7)), tr("Close View"));
+    m_close = button("ViewCloseButton", QString(QChar(0x00d7)), tr("Close View"), "misc/close");
     if (m_dock) {
-        m_add = button("ViewAddButton", QStringLiteral("+"), tr("Add View"));
+        m_add = button("ViewAddButton", QStringLiteral("+"), tr("Add View"), "misc/add");
         layout->addWidget(m_add);
         connect(m_add, &QToolButton::clicked, this, [this] { showAddMenu(); });
         connect(m_close, &QToolButton::clicked, m_dock, &QDockWidget::close);
     } else {
         connect(m_close, &QToolButton::clicked, this, &ViewTitleBar::closeRequested);
     }
+    layout->addStretch(1);
+    layout->addWidget(m_menu);
     layout->addWidget(m_close);
 }
 
 void ViewTitleBar::setContextWidget(QWidget* widget)
 {
     auto* row = static_cast<QHBoxLayout*>(layout());
-    int const index = row->indexOf(m_menu) + 1;
+    int const index = row->indexOf(m_menu) - 1;
     auto* const space = row->itemAt(index);
     if (!space || !space->spacerItem())
         return;
@@ -512,16 +526,12 @@ void ViewTitleBar::setDockUtility(QToolButton* button)
 {
     if (!m_dock || m_dockUtilities.contains(button))
         return;
-    auto* const before = m_dockUtilities.isEmpty() ? m_menu : m_dockUtilities.last();
+    auto* const before = m_dockUtilities.isEmpty() ? m_add : m_dockUtilities.last();
     auto* const row = static_cast<QHBoxLayout*>(layout());
-    row->insertWidget(row->indexOf(before) + 1, button);
+    row->insertWidget(row->indexOf(m_menu), button);
     m_dockUtilities.append(button);
     QWidget::setTabOrder(before, button);
-    for (int i = 0; i < m_tabs->count(); ++i)
-        if (auto* const tab = qobject_cast<QToolButton*>(m_tabs->itemAt(i)->widget()); tab && tab->isChecked()) {
-            QWidget::setTabOrder(button, tab);
-            break;
-        }
+    QWidget::setTabOrder(button, m_menu);
 }
 
 QToolButton* ViewTitleBar::makeTab()
@@ -596,17 +606,12 @@ void ViewTitleBar::refresh()
         b->deleteLater();
     }
     if (newTabStop) {
-        QToolButton* before = m_menu;
-        for (auto* utility : std::as_const(m_dockUtilities)) {
-            QWidget::setTabOrder(before, utility);
-            before = utility;
-        }
-        QWidget::setTabOrder(before, newTabStop);
-        QWidget::setTabOrder(newTabStop, m_tabOverflow ? m_tabOverflow : (m_add ? m_add : m_close));
+        QList<QToolButton*> order{newTabStop};
         if (m_tabOverflow)
-            QWidget::setTabOrder(m_tabOverflow, m_add);
-        if (m_add)
-            QWidget::setTabOrder(m_add, m_close);
+            order << m_tabOverflow << m_add;
+        order << m_dockUtilities << m_menu << m_close;
+        for (qsizetype i = 1; i < order.size(); ++i)
+            QWidget::setTabOrder(order[i - 1], order[i]);
         if (hadTabFocus)
             newTabStop->setFocus(Qt::TabFocusReason);
     }

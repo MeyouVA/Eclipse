@@ -329,7 +329,7 @@ public:
     {
         setObjectName(QStringLiteral("WorkspaceShelf"));
         setFrameShape(QFrame::NoFrame);
-        setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 
         m_full = new QWidget(this);
         // The full page stays available to measure, but must not set the toolbar's minimum.
@@ -337,6 +337,7 @@ public:
         auto* const row = new QHBoxLayout(m_full);
         row->setContentsMargins(5, 0, 4, 0);
         row->setSpacing(5);
+        row->addStretch();      // (stands at the far end, away from what acts on the scene)
         auto* const caption = new QLabel(MainWindow::tr("Workspace"), m_full);
         caption->setObjectName(QStringLiteral("WorkspaceShelfCaption"));
         caption->setBuddy(workspace);
@@ -356,10 +357,6 @@ public:
         };
 
         m_layout = menuButton(m_full, "WorkspaceLayoutButton", MainWindow::tr("Layout"), layout);
-        int const layoutWidth = m_layout->sizeHint().width();
-        m_layout->setText(MainWindow::tr("Preview: Restore"));
-        m_layout->setPopupMode(QToolButton::MenuButtonPopup);
-        m_layout->setFixedWidth(qMax(layoutWidth, m_layout->sizeHint().width()));
         connect(m_layout, &QToolButton::clicked, this, [this, restore = std::move(restore)] {
             if (m_preview)
                 restore();
@@ -386,7 +383,6 @@ public:
         m_find = findButton(m_full, "WorkspaceFindButton");
         if (m_find)
             row->addWidget(m_find);
-        row->addStretch();
 
         m_compactPage = new QWidget(this);
         m_compactPage->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
@@ -542,6 +538,15 @@ void MainWindow::createToolbars()
     add("FileToolbar", Qt::TopToolBarArea);
     add("EditToolbar", Qt::TopToolBarArea);
     add("DrawingToolToolbar", Qt::LeftToolBarArea);
+    // (A mode that changes what every drag does is always in sight: it is not among the toolbars that can be hidden.)
+    if (QToolBar* const animate = m_actions->createToolbar(QStringLiteral("AnimateToolbar"), this)) {
+        addToolBar(Qt::TopToolBarArea, animate);
+        auto* const caption = new QLabel(tr("Animate"), animate);
+        caption->setObjectName(QStringLiteral("AnimateCaption"));
+        caption->setToolTip(tr("What moving a layer does to its keyframes"));
+        animate->insertWidget(animate->actions().value(0), caption);
+        animate->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    }
     if (QToolBar* const advanced = add("AdvancedAnimationToolbar", Qt::TopToolBarArea))
         advanced->hide();       // (shown from Windows > Toolbars)
 

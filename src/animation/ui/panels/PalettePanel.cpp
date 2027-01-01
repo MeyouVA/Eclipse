@@ -1,4 +1,6 @@
 // Eclipse - the Colour view: how it is put together, the list of colours, and the colours in hand.
+#include "actions/theme/Theme.h"
+#include "actions/theme/InterfaceColours.h"
 #include "animation/ui/panels/PalettePanel.h"
 #include "animation/ui/panels/GradientBar.h"
 
@@ -174,21 +176,25 @@ QWidget* PalettePanel::createPaletteHeader()
     addPaletteButton->setText(QStringLiteral("+"));
     addPaletteButton->setToolTip(tr("New palette"));
     addPaletteButton->setAutoRaise(true);
+    Theme::face(*addPaletteButton, "misc/add");
     QToolButton* const removePaletteButton = new QToolButton(palettesTitle);
     removePaletteButton->setObjectName(QStringLiteral("RemovePalette"));
     removePaletteButton->setText(QString(QChar(0x2212)));
     removePaletteButton->setToolTip(tr("Remove the selected palette"));
     removePaletteButton->setAutoRaise(true);
+    Theme::face(*removePaletteButton, "misc/remove");
     QToolButton* const importButton = new QToolButton(palettesTitle);
     importButton->setObjectName(QStringLiteral("ImportPalette"));
     importButton->setText(QString(QChar(0x2193)));
     importButton->setToolTip(tr("Import a palette from a file"));
     importButton->setAutoRaise(true);
+    Theme::face(*importButton, "misc/bringin");
     QToolButton* const exportButton = new QToolButton(palettesTitle);
     exportButton->setObjectName(QStringLiteral("ExportPalette"));
     exportButton->setText(QString(QChar(0x2191)));
     exportButton->setToolTip(tr("Export the selected palette to a file"));
     exportButton->setAutoRaise(true);
+    Theme::face(*exportButton, "misc/sendout");
     row->addWidget(addPaletteButton);
     row->addWidget(removePaletteButton);
     row->addWidget(importButton);
@@ -229,8 +235,10 @@ QWidget* PalettePanel::createColourBar()
     };
     QToolButton* const add = button(QStringLiteral("+"), tr("Add a colour"));
     add->setObjectName(QStringLiteral("AddColour"));
+    Theme::face(*add, "misc/add");
     QToolButton* const remove = button(QString(QChar(0x2212)), tr("Delete the selected colour"));
     remove->setObjectName(QStringLiteral("RemoveColour"));
+    Theme::face(*remove, "misc/remove");
     m_inHand = new QLabel(bar);
     m_inHand->setObjectName(QStringLiteral("ColourInHand"));
     m_inHand->setFixedSize(26, 16);
@@ -242,6 +250,7 @@ QWidget* PalettePanel::createColourBar()
     buttons->addWidget(remove);
     QToolButton* const grid = button(QString(QChar(0x25A6)), tr("Show the colours as a grid of patches"));
     grid->setObjectName(QStringLiteral("ColourGrid"));
+    Theme::face(*grid, "misc/patches");
     grid->setCheckable(true);
     buttons->addWidget(grid);
     connect(grid, &QToolButton::toggled, this, &PalettePanel::setSwatchGrid);
@@ -263,6 +272,7 @@ QWidget* PalettePanel::createColourBar()
         }
         QToolButton* const link = button(QString(QChar(0x221E)), tr("Keep the three colours the same"));
         link->setObjectName(QStringLiteral("ColourLink"));
+        Theme::face(*link, "misc/linked");
         link->setCheckable(true);
         link->setChecked(true);
         connect(link, &QToolButton::toggled, this, &PalettePanel::setColoursLinked);
@@ -305,7 +315,7 @@ void PalettePanel::rebuild()
         QFont bold = heading->font();
         bold.setBold(true);
         heading->setFont(bold);
-        heading->setForeground(QColor(200, 200, 200));
+        heading->setForeground(InterfaceColours::either(QColor(168, 168, 168), QColor(78, 78, 78)));
     };
     int currentRow = -1;
     auto paletteRow = [&](int i) {

@@ -39,9 +39,11 @@ TimelinePaintSpace Timeline::paintSpace() const
     int const header = headerWidth();
     int const frames = m_dragEnd ? m_endFrames : scene.frameCount();
     int const sceneEndX = header + frames * cw - sx;
-    QColor const bg = InterfaceColours::get("timelineBackground"), rowA(42, 45, 53), rowB(37, 39, 46), line(22, 23, 28);
-    QColor const text(205, 209, 218), dim(128, 135, 150), exposed = InterfaceColours::get("timelineExposed"), exposedCurrent = exposed.lighter(123);
-    QColor const currentRow = InterfaceColours::get("timelineCurrentLayer"), playhead = InterfaceColours::get("timelineCurrentFrame"), headerBg(34, 36, 42);
+    QColor const bg = InterfaceColours::get("timelineBackground"), rowA = InterfaceColours::either(QColor(46, 46, 46), QColor(236, 236, 236)),
+                 rowB = InterfaceColours::either(QColor(41, 41, 41), QColor(228, 228, 228)), line = InterfaceColours::either(QColor(26, 26, 26), QColor(190, 190, 190));
+    QColor const text = InterfaceColours::either(QColor(210, 210, 210), QColor(32, 32, 32)), dim = InterfaceColours::either(QColor(140, 140, 140), QColor(104, 104, 104));
+    QColor const exposed = InterfaceColours::get("timelineExposed"), exposedCurrent = InterfaceColours::either(exposed.lighter(128), exposed.darker(118));
+    QColor const currentRow = InterfaceColours::get("timelineCurrentLayer"), playhead = InterfaceColours::get("timelineCurrentFrame"), headerBg = InterfaceColours::either(QColor(43, 43, 43), QColor(220, 220, 220));
     int const firstFrame = std::max(0, sx / cw);
     int const lastFrame = std::min(scene.frameCount() - 1, (sx + w - header) / cw);
     return TimelinePaintSpace{scene, w, h, sx, sy, cw, frames, sceneEndX, firstFrame, lastFrame,
@@ -66,7 +68,7 @@ void Timeline::paintCells(QPainter& p, TimelinePaintSpace const& space)
             continue;
         int const rowRight = std::min(w, header + scene.frameCount() * cw - sx);
         bool const param = isParamRow(row);
-        QColor rowColor = param ? QColor(31, 33, 39) : layerIndex == m_layer ? currentRow : (row % 2 ? rowA : rowB);
+        QColor rowColor = param ? InterfaceColours::either(QColor(35, 35, 35), QColor(244, 244, 244)) : layerIndex == m_layer ? currentRow : (row % 2 ? rowA : rowB);
         if (layer.trackColor.isValid())
             rowColor = mixed(rowColor, layer.trackColor, 0.38);
         p.fillRect(header, y, rowRight - header, rh, rowColor);

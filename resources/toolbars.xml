@@ -36,7 +36,6 @@
   <item id="New" toolbarText="New"/>
   <item id="Open" toolbarText="Open"/>
   <item id="Save" toolbarText="Save"/>
-  <item id="SaveAs" toolbarText="Save As"/>
   <item id="SaveAs" visible="false"/>
   <item id="ExportMovie" visible="false"/>
   <item id="ExportFrames" visible="false"/>
@@ -46,11 +45,9 @@
  <toolbar id="EditToolbar" text="Edit">
   <item id="EditUndo" toolbarText="Undo"/>
   <item id="EditRedo" toolbarText="Redo"/>
-  <separator/>
-  <item id="EditCut" toolbarText="Cut"/>
-  <item id="EditCopy" toolbarText="Copy"/>
-  <item id="EditPaste" toolbarText="Paste"/>
-  <item id="EditDelete" toolbarText="Delete"/>
+  <item id="EditCut" visible="false"/>
+  <item id="EditCopy" visible="false"/>
+  <item id="EditPaste" visible="false"/>
   <item id="EditDelete" visible="false"/>
   <item id="EditSelectAll" visible="false"/>
   <item id="EditDeselectAll" visible="false"/>
@@ -112,6 +109,13 @@
   <item id="OnionSkinToggle" toolbarText="Onion"/>
  </toolbar>
 
+ <!-- What moving a layer does to its keyframes. -->
+ <toolbar id="AnimateToolbar" text="Animate" customizable="false">
+  <item id="AnimateCurrentFrame" toolbarText="This Frame"/>
+  <item id="AnimateOnionRange" toolbarText="Onion Range"/>
+  <item id="AnimateOff" toolbarText="Off"/>
+ </toolbar>
+
  <toolbar id="AdvancedAnimationToolbar" text="Advanced Animation">
   <item id="ToolTranslate"/>
   <item id="ToolRotate"/>
@@ -149,11 +153,6 @@
  <toolbar id="TimelineViewToolbar" text="Timeline View">
   <item id="OnionSkinToggle" toolbarText="Onion Skin"/>
   <item id="ShowWaveforms" toolbarText="Waveforms"/>
-  <item id="ImportImages" toolbarText="Import"/>
-  <separator/>
-  <item id="CloneLayer" toolbarText="Clone"/>
-  <item id="CloneLayerTiming" toolbarText="Clone + Timing"/>
-  <item id="DuplicateLayer" toolbarText="Duplicate Layers"/>
   <separator/>
   <item id="CreateEmptyDrawing" toolbarText="New Drawing"/>
   <item id="DuplicateDrawing" toolbarText="Duplicate"/>
@@ -170,8 +169,6 @@
   <item id="SetMotionKeyframe" toolbarText="Motion"/>
   <item id="SetStopMotionKeyframe" toolbarText="Stop-Motion"/>
   <item id="StopMotionKeyframeMode" toolbarText="Stop-Motion Mode"/>
-  <separator/>
-  <item id="PasteSpecial" toolbarText="Paste Special"/>
   <item id="SetEaseDialog" visible="false"/>
   <item id="QuickEase" visible="false"/>
   <item id="QuickEaseIn" visible="false"/>
@@ -203,6 +200,11 @@
   <item id="SelectParent" visible="false"/>
   <item id="SelectChild" visible="false"/>
   <item id="ResetTransformation" visible="false"/>
+  <item id="ImportImages" visible="false"/>
+  <item id="CloneLayer" visible="false"/>
+  <item id="CloneLayerTiming" visible="false"/>
+  <item id="DuplicateLayer" visible="false"/>
+  <item id="PasteSpecial" visible="false"/>
  </toolbar>
 
  <!-- Belongs to the Xsheet view and sits inside it. -->
@@ -283,16 +285,21 @@
   <item id="ShowGrid" toolbarText="Grid"/>
   <item id="ResetTransformation" toolbarText="Reset"/>
   <item id="Flatten" toolbarText="Flatten"/>
+  <separator/>
   <item id="LockLayer" toolbarText="Lock"/>
   <item id="UnlockAll" toolbarText="Unlock All"/>
+  <separator/>
   <item id="ShowControl" toolbarText="Control"/>
   <item id="HideAllControls" toolbarText="Hide Controls"/>
   <item id="TopLight" toolbarText="Top Light"/>
+  <separator/>
   <item id="MirrorView" toolbarText="Mirror"/>
+  <separator/>
   <item id="OnionAddPrevious" toolbarText="Onion +Prev"/>
   <item id="OnionReducePrevious" toolbarText="Onion -Prev"/>
   <item id="OnionReduceNext" toolbarText="Onion -Next"/>
   <item id="OnionAddNext" toolbarText="Onion +Next"/>
+  <separator/>
   <item id="FlipHorizontalAnimation" toolbarText="Flip H"/>
   <item id="FlipVerticalAnimation" toolbarText="Flip V"/>
   <item id="ZoomIn" toolbarText="Zoom +" visible="false"/>
