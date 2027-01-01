@@ -36,41 +36,15 @@ void Canvas::applyLayerEffect(QImage& image, int i, LayerEffectSpace const& spac
     context.at = frame;
     context.fps = scene.fps;
     context.workingSpace = scene.workingSpace;
+    context.toDevice = sceneToDevice;
+    context.ratio = dpr;
     if (switchedOff(e.type)) {
         // (Switched off in the preferences: the picture goes through as it is.)
     } else if (Effects::apply(image, e, context)) {
         // (One of those done the same way on a layer and as a node.)
-    } else if (e.type == Effect::Blur) {
-        Effects::blur(image, amount * pixelsPerUnit);
     } else if (e.type == Effect::Focus) {
         // Out of focus as far as the layer stands from the depth that is sharp.
         Effects::blur(image, amount * std::abs(scene.depthOf(l, frame) - e.direction) / 100.0 * pixelsPerUnit);
-    } else if (e.type == Effect::Tint) {
-        Effects::tint(image, e.color, amount);
-    } else if (e.type == Effect::Transparency) {
-        Effects::transparency(image, amount);
-    } else if (e.type == Effect::BrightnessContrast) {
-        Effects::brightnessContrast(image, e.brightness, e.contrast, amount);
-    } else if (e.type == Effect::Median) {
-        Effects::median(image, amount * pixelsPerUnit);
-    } else if (e.type == Effect::Ripple) {
-        // (Waves across the picture, as a shadow's offset: they do not turn with the layer.)
-        Effects::ripple(image, amount * pixelsPerUnit, e.direction * pixelsPerUnit, frame);
-    } else if (e.type == Effect::Glow || e.type == Effect::Shadow) {
-        // The offset is a direction on the picture: it does not turn with the layer.
-        Effects::halo(image, e.color, amount * pixelsPerUnit, e.type == Effect::Shadow ? e.offset * (pixelsPerUnit / dpr) : QPointF());
-    } else if (e.type == Effect::MatteGenerator) {
-        Effects::matteGenerator(image, e.direction * pixelsPerUnit, amount * pixelsPerUnit, e.color);
-    } else if (e.type == Effect::Bloom) {
-        Effects::bloom(image, amount * pixelsPerUnit);
-    } else if (e.type == Effect::Pixelate) {
-        Effects::pixelate(image, amount * pixelsPerUnit);
-    } else if (e.type == Effect::Turbulence) {
-        Effects::turbulence(image, amount * pixelsPerUnit, e.direction * pixelsPerUnit, frame);
-    } else if (e.type == Effect::Gradient) {
-        Effects::gradient(image, e.color, e.endColor, e.direction, e.invert, amount);
-    } else if (e.type == Effect::MatteResize) {
-        Effects::matteResize(image, amount * pixelsPerUnit, e.invert);
     } else if (e.type == Effect::MotionBlur && !symbol) {
         int const back = std::clamp(int(std::lround(amount)), 0, 60);
         QImage trail(size, Deep::formatFor(painter.device()));
@@ -94,8 +68,6 @@ void Canvas::applyLayerEffect(QImage& image, int i, LayerEffectSpace const& spac
             tp.drawImage(0, 0, image);
         }
         image = trail;
-    } else if (e.type == Effect::ColourCurves) {
-        Effects::colourCurves(image, e.curves, amount);
     } else if (e.type == Effect::ApplyPeg) {
         // The peg's motion, in the picture's pixels: back to the scene, moved as the peg is, onto the picture again.
         if (int const peg = scene.layerIndex(e.matte); peg >= 0 && peg != l) {
@@ -110,24 +82,6 @@ void Canvas::applyLayerEffect(QImage& image, int i, LayerEffectSpace const& spac
             QTransform const through = e.cameraViewpoint ? viewedThrough(scene, other, frame) * camera.inverted() : scene.worldTransform(other, frame);
             Effects::transformImage(image, toDevice.inverted() * through * toDevice);
         }
-    } else if (e.type == Effect::ScaleOutput) {
-        Effects::scaleOutput(image, amount);
-    } else if (e.type == Effect::Script) {
-        Effects::runScript(image, e.text, frame, amount, pixelsPerUnit);
-    } else if (e.type == Effect::External) {
-        Effects::runExternal(image, e.text, frame);
-    } else if (e.type == Effect::ChannelSelector) {
-        Effects::channelSelect(image, e.channel);
-    } else if (e.type == Effect::Crop) {
-        // (The area is in scene units: where it is in the picture.)
-        if (!e.area.isEmpty())
-            Effects::crop(image, QTransform::fromScale(dpr, dpr).mapRect(sceneToDevice.mapRect(e.area)));
-    } else if (e.type == Effect::RemoveTransparency) {
-        Effects::removeTransparency(image, amount);
-    } else if (e.type == Effect::MatteComposite) {
-        Effects::matteComposite(image);
-    } else if (e.type == Effect::ChromaKey) {
-        Effects::chromaKey(image, e.color, amount, e.softness, e.clipBlack, e.clipWhite, e.spill, e.invert);
     } else if (e.type == Effect::VariableBlur) {
         int const m = scene.layerIndex(e.matte);
         if (m < 0)

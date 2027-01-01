@@ -1,5 +1,6 @@
 // Eclipse - the Camera view: painting a whole frame, the preview of what is being drawn, the node graph's frame.
 #include "canvas/Canvas.h"
+#include "model/scene/EffectKinds.h"
 #include "model/scene/StrokePrivate.h"
 
 #include <atomic>
@@ -122,7 +123,7 @@ bool Canvas::renderSwitch(RenderSwitch which)
 
 bool Canvas::switchedOff(Effect::Type t)
 {
-    bool const blur = t == Effect::Blur || t == Effect::GaussianBlur || t == Effect::BoxBlur || t == Effect::ZoomBlur || t == Effect::BokehBlur;
+    bool const blur = EffectKind::of(t).is(EffectKind::Softens);
     bool const cutter = t == Effect::Cutter || t == Effect::MatteComposite;
     if (cutter ? leftOut(ViewCutters) : t != Effect::Visibility && leftOut(ViewEffects))
         return true;
@@ -603,14 +604,15 @@ bool Canvas::paintGraph(QPainter& painter, Scene const& scene, int frame)
             context.at = frame;
             context.fps = scene.fps;
             context.workingSpace = scene.workingSpace;
+            context.toDevice = camera * base;
+            context.ratio = dpr;
             if (e.type == Effect::Refract)
                 context.second = input(id, 1);
             if (!e.enabled) {
                 // (Turned off: the picture goes through as it is.)
             } else if (switchedOff(e.type)) {
                 // (Switched off in the preferences.)
-            } else if (e.type == Effect::HoldTiming || e.type == Effect::HoldTransformationTiming || e.type == Effect::Retime || e.type == Effect::RetimeTransformation
-                       || e.type == Effect::Loop || e.type == Effect::LoopTransformation) {
+            } else if (EffectKind::of(e.type).is(EffectKind::Timing)) {
                 // Timing: each layer that leads into it shown as at other frames, and that part of the graph painted again.
                 if (GraphCable const* const c = graph.into(id, 0)) {
                     Scene timed = scene;
@@ -685,34 +687,8 @@ bool Canvas::paintGraph(QPainter& painter, Scene const& scene, int frame)
                         gTextureSpread = 0.0;
                     }
                 }
-            } else if (e.type == Effect::Blur || e.type == Effect::Focus) {
+            } else if (e.type == Effect::Focus) {
                 Effects::blur(out, amount * pixelsPerUnit);
-            } else if (e.type == Effect::Tint) {
-                Effects::tint(out, e.color, amount);
-            } else if (e.type == Effect::Transparency) {
-                Effects::transparency(out, amount);
-            } else if (e.type == Effect::BrightnessContrast) {
-                Effects::brightnessContrast(out, e.brightness, e.contrast, amount);
-            } else if (e.type == Effect::Median) {
-                Effects::median(out, amount * pixelsPerUnit);
-            } else if (e.type == Effect::Ripple) {
-                Effects::ripple(out, amount * pixelsPerUnit, e.direction * pixelsPerUnit, frame);
-            } else if (e.type == Effect::Glow || e.type == Effect::Shadow) {
-                Effects::halo(out, e.color, amount * pixelsPerUnit, e.type == Effect::Shadow ? e.offset * (pixelsPerUnit / dpr) : QPointF());
-            } else if (e.type == Effect::MatteGenerator) {
-                Effects::matteGenerator(out, e.direction * pixelsPerUnit, amount * pixelsPerUnit, e.color);
-            } else if (e.type == Effect::Bloom) {
-                Effects::bloom(out, amount * pixelsPerUnit);
-            } else if (e.type == Effect::Pixelate) {
-                Effects::pixelate(out, amount * pixelsPerUnit);
-            } else if (e.type == Effect::Turbulence) {
-                Effects::turbulence(out, amount * pixelsPerUnit, e.direction * pixelsPerUnit, frame);
-            } else if (e.type == Effect::Gradient) {
-                Effects::gradient(out, e.color, e.endColor, e.direction, e.invert, amount);
-            } else if (e.type == Effect::MatteResize) {
-                Effects::matteResize(out, amount * pixelsPerUnit, e.invert);
-            } else if (e.type == Effect::ColourCurves) {
-                Effects::colourCurves(out, e.curves, amount);
             } else if (e.type == Effect::ApplyPeg) {
                 if (int const peg = scene.layerIndex(e.matte); peg >= 0) {
                     QTransform const toDevice = camera * base * QTransform::fromScale(dpr, dpr);
@@ -745,21 +721,6 @@ bool Canvas::paintGraph(QPainter& painter, Scene const& scene, int frame)
                     QTransform const through = e.cameraViewpoint ? viewedThrough(scene, other, frame) * camera.inverted() : scene.worldTransform(other, frame);
                     Effects::transformImage(out, toDevice.inverted() * through * toDevice);
                 }
-            } else if (e.type == Effect::ScaleOutput) {
-                Effects::scaleOutput(out, amount);
-            } else if (e.type == Effect::Script) {
-                Effects::runScript(out, e.text, frame, amount, pixelsPerUnit);
-            } else if (e.type == Effect::External) {
-                Effects::runExternal(out, e.text, frame);
-            } else if (e.type == Effect::ChannelSelector) {
-                Effects::channelSelect(out, e.channel);
-            } else if (e.type == Effect::Crop) {
-                if (!e.area.isEmpty())
-                    Effects::crop(out, QTransform::fromScale(dpr, dpr).mapRect((camera * base).mapRect(e.area)));
-            } else if (e.type == Effect::RemoveTransparency) {
-                Effects::removeTransparency(out, amount);
-            } else if (e.type == Effect::MatteComposite) {
-                Effects::matteComposite(out);
             } else if (e.type == Effect::Blending) {
                 // Over what comes in at the second input, as the blend mode says.
                 QImage under = input(id, 1);
@@ -805,8 +766,6 @@ bool Canvas::paintGraph(QPainter& painter, Scene const& scene, int frame)
                     out = blank();
                     paintLayerNode(out, *up, up->sheets & e.sheets);
                 }
-            } else if (e.type == Effect::ChromaKey) {
-                Effects::chromaKey(out, e.color, amount, e.softness, e.clipBlack, e.clipWhite, e.spill, e.invert);
             } else if (e.type == Effect::DifferenceKeyer) {
                 Effects::differenceKey(out, input(id, 1), amount, e.softness, e.clipBlack, e.clipWhite, e.invert);
             } else if (e.type == Effect::ImageSwitch) {

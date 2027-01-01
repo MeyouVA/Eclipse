@@ -188,6 +188,76 @@ bool apply(QImage& image, Effect const& e, Context const& c)
     auto place = [&](char const* x, char const* y) { return middle + QPointF(e.value(x), e.value(y)) * ppu; };
     quint32 const frameSeed = quint32(c.at) * 7919u;
     switch (e.type) {
+    case Effect::Blur:
+        blur(image, amount * ppu);
+        return true;
+    case Effect::Tint:
+        tint(image, e.color, amount);
+        return true;
+    case Effect::Transparency:
+        transparency(image, amount);
+        return true;
+    case Effect::BrightnessContrast:
+        brightnessContrast(image, e.brightness, e.contrast, amount);
+        return true;
+    case Effect::Median:
+        median(image, amount * ppu);
+        return true;
+    case Effect::Ripple:
+        // (Waves across the picture, as a shadow's offset: they do not turn with the layer.)
+        ripple(image, amount * ppu, e.direction * ppu, c.at);
+        return true;
+    case Effect::Glow:
+    case Effect::Shadow:
+        halo(image, e.color, amount * ppu, e.type == Effect::Shadow ? e.offset * (ppu / c.ratio) : QPointF());
+        return true;
+    case Effect::MatteGenerator:
+        matteGenerator(image, e.direction * ppu, amount * ppu, e.color);
+        return true;
+    case Effect::Bloom:
+        bloom(image, amount * ppu);
+        return true;
+    case Effect::Pixelate:
+        pixelate(image, amount * ppu);
+        return true;
+    case Effect::Turbulence:
+        turbulence(image, amount * ppu, e.direction * ppu, c.at);
+        return true;
+    case Effect::Gradient:
+        gradient(image, e.color, e.endColor, e.direction, e.invert, amount);
+        return true;
+    case Effect::MatteResize:
+        matteResize(image, amount * ppu, e.invert);
+        return true;
+    case Effect::ColourCurves:
+        colourCurves(image, e.curves, amount);
+        return true;
+    case Effect::ScaleOutput:
+        scaleOutput(image, amount);
+        return true;
+    case Effect::Script:
+        runScript(image, e.text, c.at, amount, ppu);
+        return true;
+    case Effect::External:
+        runExternal(image, e.text, c.at);
+        return true;
+    case Effect::ChannelSelector:
+        channelSelect(image, e.channel);
+        return true;
+    case Effect::Crop:
+        // (The area is in scene units: where it is in the picture.)
+        if (!e.area.isEmpty())
+            crop(image, QTransform::fromScale(c.ratio, c.ratio).mapRect(c.toDevice.mapRect(e.area)));
+        return true;
+    case Effect::RemoveTransparency:
+        removeTransparency(image, amount);
+        return true;
+    case Effect::MatteComposite:
+        matteComposite(image);
+        return true;
+    case Effect::ChromaKey:
+        chromaKey(image, e.color, amount, e.softness, e.clipBlack, e.clipWhite, e.spill, e.invert);
+        return true;
     case Effect::DirectionalBlur:
         directionalBlur(image, amount * ppu, e.direction, e.value("falloff"), int(e.value("trail")));
         if (e.flag("extraBlur"))

@@ -1,5 +1,6 @@
 // Eclipse - writing the parts of a scene to its file.
 #include "model/scene/SceneWriteParts.h"
+#include "model/scene/EffectKinds.h"
 #include "render/images/ImageFiles.h"
 
 #include "model/scene/TextureBank.h"
@@ -201,42 +202,9 @@ QJsonArray pairsJson(QVector<QPair<QString, QString>> const& pairs)
     return array;
 }
 
-char const* effectTypeName(Effect::Type type)
-{
-    static char const* const names[] = {"gaussianBlur", "boxBlur", "zoomBlur", "bokehBlur", "antiFlicker", "colourFade", "colourOverride", "channelSwap",
-                                        "colourLevels", "colourScreen", "contrast", "gamma", "colourBanding", "dither", "shine", "lensFlare", "burnIn",
-                                        "turbulentNoise", "grid", "refract", "shake", "quake", "unsharpMask", "increaseOpacity", "animatePencilTexture", "colourSpace", "lookUpTable",
-                                        "holdTiming", "holdTransformationTiming", "retime", "retimeTransformation", "loop", "loopTransformation", "shapeCurve", "normalMap", "lightShader"};
-    static_assert(sizeof(names) / sizeof(names[0]) == Effect::TypeCount - Effect::GaussianBlur);
-    return type >= Effect::GaussianBlur && type < Effect::TypeCount ? names[type - Effect::GaussianBlur] : "";
-}
-
 QJsonObject effectToJson(Effect const& e)
 {
-    QJsonObject one{{"type", e.type == Effect::Blur ? "blur" : e.type == Effect::Tint ? "tint" : e.type == Effect::Glow ? "glow"
-                             : e.type == Effect::Shadow ? "shadow" : e.type == Effect::Particles ? "particles"
-                             : e.type == Effect::Transparency ? "transparency" : e.type == Effect::DirectionalBlur ? "directionalBlur"
-                             : e.type == Effect::HueSaturation ? "hueSaturation" : e.type == Effect::BrightnessContrast ? "brightnessContrast"
-                             : e.type == Effect::Grain ? "grain" : e.type == Effect::RadialBlur ? "radialBlur" : e.type == Effect::ColourScale ? "colourScale"
-                             : e.type == Effect::Negate ? "negate" : e.type == Effect::Median ? "median" : e.type == Effect::Ripple ? "ripple"
-                             : e.type == Effect::Tone ? "tone" : e.type == Effect::Highlight ? "highlight"
-                             : e.type == Effect::Bloom ? "bloom" : e.type == Effect::Pixelate ? "pixelate" : e.type == Effect::Turbulence ? "turbulence"
-                             : e.type == Effect::MatteGenerator ? "matteGenerator"
-                             : e.type == Effect::BlackWhite ? "blackWhite" : e.type == Effect::MatteResize ? "matteResize"
-                             : e.type == Effect::MatteBlur ? "matteBlur" : e.type == Effect::Gradient ? "gradient"
-                             : e.type == Effect::ChannelSelector ? "channelSelector" : e.type == Effect::Crop ? "crop"
-                             : e.type == Effect::RemoveTransparency ? "removeTransparency" : e.type == Effect::MatteComposite ? "matteComposite"
-                             : e.type == Effect::Blending ? "blending" : e.type == Effect::VariableBlur ? "variableBlur"
-                             : e.type == Effect::MotionBlur ? "motionBlur" : e.type == Effect::FieldChart ? "fieldChart"
-                             : e.type == Effect::ColourCurves ? "colourCurves" : e.type == Effect::Focus ? "focus"
-                             : e.type == Effect::ApplyPeg ? "applyPeg" : e.type == Effect::ScaleOutput ? "scaleOutput" : e.type == Effect::Glue ? "glue"
-                             : e.type == Effect::Script ? "script" : e.type == Effect::External ? "external" : e.type == Effect::ApplyCamera ? "applyCamera"
-                             : e.type == Effect::GenericComposite ? "genericComposite" : e.type == Effect::LayerSelector ? "layerSelector"
-                             : e.type == Effect::ChromaKey ? "chromaKey" : e.type == Effect::DifferenceKeyer ? "differenceKeyer"
-                             : e.type == Effect::LuminanceThreshold ? "luminanceThreshold" : e.type == Effect::ImageSwitch ? "imageSwitch"
-                             : e.type == Effect::Visibility ? "visibility"
-                             : e.type >= Effect::GaussianBlur && e.type < Effect::TypeCount ? effectTypeName(e.type)
-                             : "cutter"},
+    QJsonObject one{{"type", QLatin1String(EffectKind::of(e.type).file)},
                     {"enabled", e.enabled}, {"amount", e.amount}, {"animated", e.animated},
                     {"color", e.color.name(QColor::HexArgb)}, {"dx", e.offset.x()}, {"dy", e.offset.y()},
                     {"matte", e.matte}, {"invert", e.invert}};

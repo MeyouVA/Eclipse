@@ -1,5 +1,6 @@
 // Eclipse - the effects of the current layer: the panel made, effects added, copied, pasted, removed, the list and the editors shown.
 #include "animation/ui/panels/EffectsPanel.h"
+#include "model/scene/EffectKinds.h"
 #include "animation/ui/panels/EffectsPanelEdit.h"
 #include "animation/ui/panels/EffectParamsEditor.h"
 
@@ -45,13 +46,7 @@ EffectsPanel::EffectsPanel(Document* document, QWidget* parent) : QWidget(parent
     addButton->setToolTip(tr("Add an effect to the layer"));
     addButton->setPopupMode(QToolButton::InstantPopup);
     QMenu* const menu = new QMenu(addButton);
-    connect(menu->addAction(tr("Blur")), &QAction::triggered, this, [this] { add(Effect::Blur); });
-    connect(menu->addAction(tr("Colour Tint")), &QAction::triggered, this, [this] { add(Effect::Tint); });
-    connect(menu->addAction(tr("Cutter")), &QAction::triggered, this, [this] { add(Effect::Cutter); });
-    connect(menu->addAction(tr("Glow")), &QAction::triggered, this, [this] { add(Effect::Glow); });
-    connect(menu->addAction(tr("Drop Shadow")), &QAction::triggered, this, [this] { add(Effect::Shadow); });
-    connect(menu->addAction(tr("Particles")), &QAction::triggered, this, [this] { add(Effect::Particles); });
-    {
+    auto const addPresets = [&] {
         // Particles made ready: Fire (rising, short-lived, turning red and small) and Rain (falling fast across a wide band, in the wind).
         QMenu* const presets = menu->addMenu(tr("Particle Presets"));
         connect(presets->addAction(tr("Fire")), &QAction::triggered, this, [this] {
@@ -81,60 +76,22 @@ EffectsPanel::EffectsPanel(Document* document, QWidget* parent) : QWidget(parent
             e.regionHeight = 10.0;
             addEffect(e);
         });
-    }
-    connect(menu->addAction(tr("Transparency")), &QAction::triggered, this, [this] { add(Effect::Transparency); });
-    connect(menu->addAction(tr("Directional Blur")), &QAction::triggered, this, [this] { add(Effect::DirectionalBlur); });
-    connect(menu->addAction(tr("Hue-Saturation")), &QAction::triggered, this, [this] { add(Effect::HueSaturation); });
-    connect(menu->addAction(tr("Brightness-Contrast")), &QAction::triggered, this, [this] { add(Effect::BrightnessContrast); });
-    connect(menu->addAction(tr("Grain")), &QAction::triggered, this, [this] { add(Effect::Grain); });
-    connect(menu->addAction(tr("Radial Blur")), &QAction::triggered, this, [this] { add(Effect::RadialBlur); });
-    connect(menu->addAction(tr("Colour-Scale")), &QAction::triggered, this, [this] { add(Effect::ColourScale); });
-    connect(menu->addAction(tr("Negate")), &QAction::triggered, this, [this] { add(Effect::Negate); });
-    connect(menu->addAction(tr("Median")), &QAction::triggered, this, [this] { add(Effect::Median); });
-    connect(menu->addAction(tr("Ripple")), &QAction::triggered, this, [this] { add(Effect::Ripple); });
-    connect(menu->addAction(tr("Tone")), &QAction::triggered, this, [this] { add(Effect::Tone); });
-    connect(menu->addAction(tr("Highlight")), &QAction::triggered, this, [this] { add(Effect::Highlight); });
-    connect(menu->addAction(tr("Bloom")), &QAction::triggered, this, [this] { add(Effect::Bloom); });
-    connect(menu->addAction(tr("Pixelate")), &QAction::triggered, this, [this] { add(Effect::Pixelate); });
-    connect(menu->addAction(tr("Turbulence")), &QAction::triggered, this, [this] { add(Effect::Turbulence); });
-    connect(menu->addAction(tr("Matte Generator")), &QAction::triggered, this, [this] { add(Effect::MatteGenerator); });
-    connect(menu->addAction(tr("Black & White")), &QAction::triggered, this, [this] { add(Effect::BlackWhite); });
-    connect(menu->addAction(tr("Matte Resize")), &QAction::triggered, this, [this] { add(Effect::MatteResize); });
-    connect(menu->addAction(tr("Matte Blur")), &QAction::triggered, this, [this] { add(Effect::MatteBlur); });
-    connect(menu->addAction(tr("Gradient")), &QAction::triggered, this, [this] { add(Effect::Gradient); });
-    connect(menu->addAction(tr("Channel Selector")), &QAction::triggered, this, [this] { add(Effect::ChannelSelector); });
-    connect(menu->addAction(tr("Crop")), &QAction::triggered, this, [this] { add(Effect::Crop); });
-    connect(menu->addAction(tr("Remove Transparency")), &QAction::triggered, this, [this] { add(Effect::RemoveTransparency); });
-    connect(menu->addAction(tr("Matte Composite")), &QAction::triggered, this, [this] { add(Effect::MatteComposite); });
-    connect(menu->addAction(tr("Variable Blur")), &QAction::triggered, this, [this] { add(Effect::VariableBlur); });
-    connect(menu->addAction(tr("Motion Blur")), &QAction::triggered, this, [this] { add(Effect::MotionBlur); });
-    connect(menu->addAction(tr("Field Chart")), &QAction::triggered, this, [this] { add(Effect::FieldChart); });
-    connect(menu->addAction(tr("Colour Curves")), &QAction::triggered, this, [this] { add(Effect::ColourCurves); });
-    connect(menu->addAction(tr("Focus")), &QAction::triggered, this, [this] { add(Effect::Focus); });
-    connect(menu->addAction(tr("Apply Peg Transformation")), &QAction::triggered, this, [this] { add(Effect::ApplyPeg); });
-    connect(menu->addAction(tr("Scale Output")), &QAction::triggered, this, [this] { add(Effect::ScaleOutput); });
-    connect(menu->addAction(tr("Script")), &QAction::triggered, this, [this] { add(Effect::Script); });
-    connect(menu->addAction(tr("External")), &QAction::triggered, this, [this] { add(Effect::External); });
-    connect(menu->addAction(tr("Apply Camera")), &QAction::triggered, this, [this] { add(Effect::ApplyCamera); });
-    connect(menu->addAction(tr("Chroma Keying")), &QAction::triggered, this, [this] { add(Effect::ChromaKey); });
-    connect(menu->addAction(tr("Luminance Threshold")), &QAction::triggered, this, [this] { add(Effect::LuminanceThreshold); });
-    // The newer kinds, by what they do.
-    struct Group {
-        char const* name;
-        QVector<Effect::Type> kinds;
     };
-    QVector<Group> const groups = {
-        {QT_TR_NOOP("More Blurs"), {Effect::GaussianBlur, Effect::BoxBlur, Effect::ZoomBlur, Effect::BokehBlur, Effect::AntiFlicker, Effect::UnsharpMask}},
-        {QT_TR_NOOP("More Colour Corrections"), {Effect::ColourFade, Effect::ChannelSwap, Effect::ColourLevels, Effect::ColourScreen, Effect::Contrast, Effect::Gamma,
-                                                 Effect::ColourBanding, Effect::Dither, Effect::IncreaseOpacity, Effect::ColourSpace, Effect::LookUpTable}},
-        {QT_TR_NOOP("Light"), {Effect::Shine, Effect::LensFlare, Effect::NormalMap, Effect::LightShader}},
-        {QT_TR_NOOP("Generate"), {Effect::TurbulentNoise, Effect::Grid, Effect::BurnIn, Effect::ShapeCurve}},
-        {QT_TR_NOOP("Move"), {Effect::Shake, Effect::Quake}},
-        {QT_TR_NOOP("Timing"), {Effect::HoldTiming, Effect::HoldTransformationTiming, Effect::Retime, Effect::RetimeTransformation, Effect::Loop, Effect::LoopTransformation}}};
-    for (Group const& group : groups) {
-        QMenu* const sub = menu->addMenu(tr(group.name));
-        for (Effect::Type kind : group.kinds)
-            connect(sub->addAction(Effects::kindName(kind)), &QAction::triggered, this, [this, kind] { add(kind); });
+    // The kinds themselves, in the order they came; those of a group of their own in a menu of it.
+    QVector<EffectKind const*> kinds;
+    for (EffectKind const& kind : EffectKind::all())
+        if (kind.menu)
+            kinds.push_back(&kind);
+    std::sort(kinds.begin(), kinds.end(), [](EffectKind const* a, EffectKind const* b) { return a->type < b->type; });
+    QHash<QString, QMenu*> groups;
+    for (EffectKind const* const kind : std::as_const(kinds)) {
+        QString const group = kind->shownMenu();
+        QMenu*& into = groups[group];
+        if (!into)
+            into = group.isEmpty() ? menu : menu->addMenu(group);
+        connect(into->addAction(kind->shownLabel()), &QAction::triggered, this, [this, type = kind->type] { add(type); });
+        if (kind->type == Effect::Particles)
+            addPresets();
     }
     addButton->setMenu(menu);
     QToolButton* const removeButton = new QToolButton(this);

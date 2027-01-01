@@ -34,7 +34,7 @@ struct Effect {
                                 // they bounce off (0: none)
     // Blurs: the radius grows and shrinks with how big depth makes the layer look through the camera.
     bool truckFactor = false;
-    static bool trucks(Type t) { return t == Blur || t == DirectionalBlur || t == MatteBlur || t == RadialBlur; }
+    static bool trucks(Type type);
     // Apply Camera: seen through the camera (off: moved with it as with a peg); in a graph, flattened first (off: each layer in its depth).
     bool cameraViewpoint = true;
     bool flattenDepth = false;
@@ -55,11 +55,7 @@ struct Effect {
     bool showInViews = true;    // visibility: whether what comes in shows in the Camera view, and in renders
     bool showInRender = true;
     // Works only as a node of a graph wired by hand (it takes more than one picture, or a layer's art layers).
-    static bool graphOnly(Type type)
-    {
-        return type == GenericComposite || type == LayerSelector || type == DifferenceKeyer || type == ImageSwitch || type == Visibility || type == ColourOverride
-               || type == Refract || type == AnimatePencilTexture;
-    }
+    static bool graphOnly(Type type);
     // A setting of a kind of effect, by name: what it is called, its range and where it starts (a colour: its 0xAARRGGBB).
     struct Param {
         enum Kind { Number, Whole, Toggle, Choice, Colour, Heading };
@@ -78,7 +74,7 @@ struct Effect {
     bool flag(char const* key) const { return value(key) != 0.0; }
     QColor colourValue(char const* key) const;
     void setValue(QString const& key, double value);
-    // The amount of the newer kinds: what it is called, how it is shown (0 not at all, 1 a percentage, 2 scene units, 3 a number), where it starts and its most.
+    // The amount of a kind: what it is called, how it is shown (-1 as the older kinds do, 0 not at all, 1 a percentage, 2 scene units, 3 a number), where it starts and its most.
     struct Amount {
         char const* label;
         int shown;

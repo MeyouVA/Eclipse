@@ -1,5 +1,6 @@
 // Eclipse - reading the parts of a scene from its file.
 #include "model/scene/SceneReadParts.h"
+#include "model/scene/EffectKinds.h"
 #include "render/images/ImageFiles.h"
 #include "model/scene/SceneWriteParts.h"
 
@@ -207,119 +208,12 @@ QVector<Backdrop> backdropsFromJson(QJsonArray const& array)
     return out;
 }
 
-int effectTypeOf(QString const& name)
-{
-    for (int t = Effect::GaussianBlur; t < Effect::TypeCount; ++t)
-        if (name == QLatin1String(scene_write::effectTypeName(Effect::Type(t))))
-            return t;
-    return -1;
-}
-
 bool effectFromJson(QJsonObject const& eo, Effect& e)
 {
-    QString const type = eo["type"].toString();
-    if (type == QLatin1String("blur"))
-        e.type = Effect::Blur;
-    else if (type == QLatin1String("tint"))
-        e.type = Effect::Tint;
-    else if (type == QLatin1String("cutter"))
-        e.type = Effect::Cutter;
-    else if (type == QLatin1String("glow"))
-        e.type = Effect::Glow;
-    else if (type == QLatin1String("shadow"))
-        e.type = Effect::Shadow;
-    else if (type == QLatin1String("particles"))
-        e.type = Effect::Particles;
-    else if (type == QLatin1String("transparency"))
-        e.type = Effect::Transparency;
-    else if (type == QLatin1String("directionalBlur"))
-        e.type = Effect::DirectionalBlur;
-    else if (type == QLatin1String("hueSaturation"))
-        e.type = Effect::HueSaturation;
-    else if (type == QLatin1String("brightnessContrast"))
-        e.type = Effect::BrightnessContrast;
-    else if (type == QLatin1String("grain"))
-        e.type = Effect::Grain;
-    else if (type == QLatin1String("radialBlur"))
-        e.type = Effect::RadialBlur;
-    else if (type == QLatin1String("colourScale"))
-        e.type = Effect::ColourScale;
-    else if (type == QLatin1String("negate"))
-        e.type = Effect::Negate;
-    else if (type == QLatin1String("median"))
-        e.type = Effect::Median;
-    else if (type == QLatin1String("ripple"))
-        e.type = Effect::Ripple;
-    else if (type == QLatin1String("tone"))
-        e.type = Effect::Tone;
-    else if (type == QLatin1String("highlight"))
-        e.type = Effect::Highlight;
-    else if (type == QLatin1String("bloom"))
-        e.type = Effect::Bloom;
-    else if (type == QLatin1String("pixelate"))
-        e.type = Effect::Pixelate;
-    else if (type == QLatin1String("turbulence"))
-        e.type = Effect::Turbulence;
-    else if (type == QLatin1String("matteGenerator"))
-        e.type = Effect::MatteGenerator;
-    else if (type == QLatin1String("blackWhite"))
-        e.type = Effect::BlackWhite;
-    else if (type == QLatin1String("matteResize"))
-        e.type = Effect::MatteResize;
-    else if (type == QLatin1String("matteBlur"))
-        e.type = Effect::MatteBlur;
-    else if (type == QLatin1String("gradient"))
-        e.type = Effect::Gradient;
-    else if (type == QLatin1String("channelSelector"))
-        e.type = Effect::ChannelSelector;
-    else if (type == QLatin1String("crop"))
-        e.type = Effect::Crop;
-    else if (type == QLatin1String("removeTransparency"))
-        e.type = Effect::RemoveTransparency;
-    else if (type == QLatin1String("matteComposite"))
-        e.type = Effect::MatteComposite;
-    else if (type == QLatin1String("blending"))
-        e.type = Effect::Blending;
-    else if (type == QLatin1String("variableBlur"))
-        e.type = Effect::VariableBlur;
-    else if (type == QLatin1String("motionBlur"))
-        e.type = Effect::MotionBlur;
-    else if (type == QLatin1String("fieldChart"))
-        e.type = Effect::FieldChart;
-    else if (type == QLatin1String("colourCurves"))
-        e.type = Effect::ColourCurves;
-    else if (type == QLatin1String("focus"))
-        e.type = Effect::Focus;
-    else if (type == QLatin1String("applyPeg"))
-        e.type = Effect::ApplyPeg;
-    else if (type == QLatin1String("scaleOutput"))
-        e.type = Effect::ScaleOutput;
-    else if (type == QLatin1String("glue"))
-        e.type = Effect::Glue;
-    else if (type == QLatin1String("script"))
-        e.type = Effect::Script;
-    else if (type == QLatin1String("external"))
-        e.type = Effect::External;
-    else if (type == QLatin1String("applyCamera"))
-        e.type = Effect::ApplyCamera;
-    else if (type == QLatin1String("genericComposite"))
-        e.type = Effect::GenericComposite;
-    else if (type == QLatin1String("layerSelector"))
-        e.type = Effect::LayerSelector;
-    else if (type == QLatin1String("chromaKey"))
-        e.type = Effect::ChromaKey;
-    else if (type == QLatin1String("differenceKeyer"))
-        e.type = Effect::DifferenceKeyer;
-    else if (type == QLatin1String("luminanceThreshold"))
-        e.type = Effect::LuminanceThreshold;
-    else if (type == QLatin1String("imageSwitch"))
-        e.type = Effect::ImageSwitch;
-    else if (type == QLatin1String("visibility"))
-        e.type = Effect::Visibility;
-    else if (int const newer = effectTypeOf(type); newer >= 0)
-        e.type = Effect::Type(newer);
-    else
+    int const type = EffectKind::typeOf(eo["type"].toString());
+    if (type < 0)
         return false;  // an effect of a newer version: left out rather than guessed at
+    e.type = Effect::Type(type);
     e.enabled = eo["enabled"].toBool(true);
     e.amount = std::max(0.0, eo["amount"].toDouble());
     e.animated = eo["animated"].toBool(false);

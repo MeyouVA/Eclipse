@@ -103,6 +103,8 @@ struct Context {
     double fps = 24.0;
     QImage second;                  // what comes in at a node's second input (none for a layer's effect)
     QString workingSpace;           // the scene's working colour space
+    QTransform toDevice;            // from the scene to the device, and the device's pixel ratio
+    double ratio = 1.0;
 };
 // Does `effect` to `image` when it is one of those; false when it is not (it is done where it is drawn).
 bool apply(QImage& image, Effect const& effect, Context const& context);

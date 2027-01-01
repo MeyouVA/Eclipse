@@ -1,5 +1,6 @@
 // Eclipse - the Timeline: the parameter rows of a layer, and typing a value into one.
 #include "animation/ui/timeline/Timeline.h"
+#include "model/scene/EffectKinds.h"
 
 #include <QKeyEvent>
 #include <algorithm>
@@ -105,9 +106,7 @@ QRect Timeline::parameterRowRect(int layer, Parameter which) const
 // An effect whose amount is a share (shown in percent).
 static bool inPercent(Effect const& e)
 {
-    return e.type == Effect::Tint || e.type == Effect::Transparency || e.type == Effect::HueSaturation || e.type == Effect::BrightnessContrast
-           || e.type == Effect::Grain || e.type == Effect::RadialBlur || e.type == Effect::ColourScale || e.type == Effect::Negate
-           || e.type == Effect::BlackWhite || e.type == Effect::Gradient;
+    return EffectKind::of(e.type).is(EffectKind::Percent);
 }
 
 QString Timeline::rowName(int layer, Parameter which) const
@@ -129,23 +128,7 @@ QString Timeline::rowName(int layer, Parameter which) const
     int const e = int(which) - ParameterCount;
     if (layer < 0 || layer >= scene.layers.size() || e >= scene.layers[layer].effects.size())
         return QString();
-    static char const* const kNames[Effect::TypeCount] = {QT_TR_NOOP("Blur"), QT_TR_NOOP("Tint"), QT_TR_NOOP("Cutter"), QT_TR_NOOP("Glow"),
-                                                          QT_TR_NOOP("Shadow"), QT_TR_NOOP("Particles"), QT_TR_NOOP("Transparency"),
-                                                          QT_TR_NOOP("Directional Blur"), QT_TR_NOOP("Hue-Saturation"), QT_TR_NOOP("Brightness-Contrast"),
-                                                          QT_TR_NOOP("Grain"), QT_TR_NOOP("Radial Blur"), QT_TR_NOOP("Colour-Scale"),
-                                                          QT_TR_NOOP("Negate"), QT_TR_NOOP("Median"), QT_TR_NOOP("Ripple"), QT_TR_NOOP("Tone"),
-                                                          QT_TR_NOOP("Highlight"), QT_TR_NOOP("Bloom"), QT_TR_NOOP("Pixelate"), QT_TR_NOOP("Turbulence"),
-                                                          QT_TR_NOOP("Matte Generator"), QT_TR_NOOP("Black & White"), QT_TR_NOOP("Matte Resize"),
-                                                          QT_TR_NOOP("Matte Blur"), QT_TR_NOOP("Gradient"), QT_TR_NOOP("Channel Selector"),
-                                                          QT_TR_NOOP("Crop"), QT_TR_NOOP("Remove Transparency"), QT_TR_NOOP("Matte Composite"),
-                                                          QT_TR_NOOP("Blending"), QT_TR_NOOP("Variable Blur"), QT_TR_NOOP("Motion Blur"),
-                                                          QT_TR_NOOP("Field Chart"), QT_TR_NOOP("Colour Curves"), QT_TR_NOOP("Focus"),
-                                                          QT_TR_NOOP("Apply Peg Transformation"), QT_TR_NOOP("Scale Output"),
-                                                          QT_TR_NOOP("Glue"), QT_TR_NOOP("Script"), QT_TR_NOOP("External"),
-                                                          QT_TR_NOOP("Apply Camera")};
-    Effect const& effect = scene.layers[layer].effects[e];
-    char const* const known = kNames[std::clamp(int(effect.type), 0, int(Effect::TypeCount) - 1)];
-    return tr("Effect: %1").arg(known ? tr(known) : Effects::name(effect, scene).section(QStringLiteral("  "), 0, 0));
+    return tr("Effect: %1").arg(EffectKind::of(scene.layers[layer].effects[e].type).shownName());
 }
 
 QRect Timeline::parameterValueRect(int layer, Parameter which) const

@@ -1,5 +1,6 @@
 // Eclipse - the scene: the node graph and controllers; drawings' joints and order; effects made.
 #include "model/scene/Scene.h"
+#include "model/scene/EffectKinds.h"
 #include <QRegularExpression>
 #include <QHash>
 
@@ -54,8 +55,7 @@ int GraphNode::inputs() const
     case EffectNode:
         if (effect.type == Effect::ImageSwitch)
             return std::max(1, ports);
-        return takesMatte(effect.type) || effect.type == Effect::GenericComposite || effect.type == Effect::DifferenceKeyer
-                       || effect.type == Effect::Refract ? 2 : 1;
+        return EffectKind::of(effect.type).is(EffectKind::TakesMatte | EffectKind::SecondInput) ? 2 : 1;
     case Display:
     case Waypoint:
         return 1;
@@ -94,8 +94,7 @@ bool GraphNode::accepts(int port, QString const& output) const
 
 bool GraphNode::takesMatte(Effect::Type type)
 {
-    return type == Effect::Cutter || type == Effect::Tone || type == Effect::Highlight || type == Effect::MatteBlur || type == Effect::Blending
-           || type == Effect::VariableBlur || type == Effect::Glue;
+    return EffectKind::of(type).is(EffectKind::TakesMatte);
 }
 
 int NodeGraph::nodeIndex(int id) const
@@ -403,14 +402,7 @@ Effect Effect::made(Type type)
 {
     Effect e;
     e.type = type;
-    e.amount = type == Tint ? 0.5 : type == Shadow ? 6.0 : type == Particles ? 2.0 : type == Transparency ? 0.5
-             : type == HueSaturation || type == BrightnessContrast || type == ColourScale ? 1.0 : type == DirectionalBlur ? 12.0
-             : type == Grain ? 0.3 : type == RadialBlur ? 0.15 : type == Negate ? 1.0 : type == Median ? 2.0 : type == Tone || type == Highlight ? 2.0
-             : type == Bloom ? 12.0 : type == Pixelate ? 10.0 : type == Turbulence ? 6.0 : type == MatteGenerator ? 30.0
-             : type == BlackWhite || type == Gradient ? 1.0 : type == MatteResize ? 4.0 : type == RemoveTransparency ? 0.5
-             : type == VariableBlur ? 12.0 : type == MotionBlur ? 4.0 : type == FieldChart ? 1.0 : type == ColourCurves ? 1.0 : type == Focus ? 4.0 : type == ApplyPeg ? 1.0 : type == ScaleOutput ? 0.5 : type == Glue ? 10.0 : type == Script || type == External || type == ApplyCamera ? 1.0
-             : type == GenericComposite || type == LayerSelector || type == Visibility ? 1.0 : type == ChromaKey ? 0.3 : type == DifferenceKeyer ? 0.1
-             : type == LuminanceThreshold ? 0.5 : type == ImageSwitch ? 0.0 : 8.0;
+    e.amount = amountOf(type).start;
     e.color = type == Shadow ? QColor(0, 0, 0, 150) : type == Glow ? QColor(255, 240, 160) : type == ColourScale ? QColor(255, 200, 150)
             : type == Tone ? QColor(120, 110, 170) : type == Highlight ? QColor(255, 245, 210) : type == MatteGenerator ? QColor(255, 255, 255)
             : type == FieldChart ? QColor(30, 30, 30)
@@ -445,8 +437,6 @@ Effect Effect::made(Type type)
     }
     if (type == DifferenceKeyer || type == LuminanceThreshold)
         e.softness = 0.05;
-    if (type >= GaussianBlur)
-        e.amount = amountOf(type).start;
     if (type == BurnIn)
         e.text = QStringLiteral("%s  %f  %t");
     return e;
