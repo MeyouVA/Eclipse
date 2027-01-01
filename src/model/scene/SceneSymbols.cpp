@@ -1,4 +1,5 @@
 // Eclipse - the scene: symbols - found, pictured, made, inserted, expanded, duplicated.
+#include "model/scene/LayerReferences.h"
 #include "model/scene/Scene.h"
 #include "model/geometry/Deform.h"
 #include "model/scene/SymbolTiming.h"
@@ -293,18 +294,12 @@ int Scene::expandSymbol(int layer, bool inGroup)
         if (!sameTiming || inner.kind == Layer::Sound)
             inner = SymbolTiming::expanded(source, inner, instance, m_frameCount);
         inner.id = renumbered.value(inner.id);
-        if (renumbered.contains(inner.parent)) {
-            inner.parent = renumbered.value(inner.parent);
-        } else {
+        bool const inside = renumbered.contains(inner.parent);
+        LayerReferences::renumber(inner, renumbered, LayerReferences::KeepOutside);
+        if (!inside) {
             inner.parent = peg.id;
             inner.parentBone = -1;
         }
-        for (Effect& effect : inner.effects)
-            if (renumbered.contains(effect.matte))
-                effect.matte = renumbered.value(effect.matte);
-        for (Driver& driver : inner.drivers)
-            if (renumbered.contains(driver.source))
-                driver.source = renumbered.value(driver.source);
         inner.cells.resize(m_frameCount, Layer::kNoDrawing);
         inner.name = uniqueLayerName(inner.name);
         layers.insert(at++, inner);

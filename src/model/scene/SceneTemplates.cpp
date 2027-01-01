@@ -1,4 +1,5 @@
 // Eclipse - the scene: templates - a piece of a scene taken out, and a piece brought in.
+#include "model/scene/LayerReferences.h"
 #include "model/scene/Scene.h"
 #include "model/scene/TemplateFunctions.h"
 
@@ -291,18 +292,9 @@ int Scene::insert(Scene const& piece, int frame)
         if (firstIndex < 0)
             firstIndex = int(layers.size()) - 1;
     }
-    // What was attached to what, among them; and the mattes their effects take from among them.
-    for (int index : std::as_const(added)) {
-        Layer& layer = layers[index];
-        layer.parent = idOf.value(layer.parent, 0);
-        if (layer.parent == 0)
-            layer.parentBone = -1;
-        for (Effect& effect : layer.effects)
-            if (idOf.contains(effect.matte))
-                effect.matte = idOf.value(effect.matte);
-        for (Driver& driver : layer.drivers)
-            driver.source = idOf.value(driver.source, 0);
-    }
+    // What refers to what, among them: to each other, not to the layers they were copied from.
+    for (int index : std::as_const(added))
+        LayerReferences::renumber(layers[index], idOf, LayerReferences::DropOutside);
     if (!symbolOf.isEmpty())
         refreshSymbolInstances();
     return firstIndex;
