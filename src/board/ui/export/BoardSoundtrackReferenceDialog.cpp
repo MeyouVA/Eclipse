@@ -1,7 +1,7 @@
 // Eclipse - explicitly review and save a frame-aligned Storyboard soundtrack reference.
 #include "board/ui/BoardWindow.h"
 
-#include "animation/ui/window/ElidedLabel.h"
+#include "actions/widgets/ElidedLabel.h"
 #include "board/model/BoardSoundtrackReference.h"
 #include "board/ui/BoardCameraCanvas.h"
 #include "board/ui/BoardCaptions.h"

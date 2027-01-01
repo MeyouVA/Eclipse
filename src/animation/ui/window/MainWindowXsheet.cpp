@@ -37,7 +37,7 @@
 #include "animation/ui/timeline/Timeline.h"
 #include "animation/ui/timeline/Xsheet.h"
 
-#include "animation/ui/window/ElidedLabel.h"
+#include "actions/widgets/ElidedLabel.h"
 #include "animation/ui/window/MainWindowPrivate.h"
 
 #include <utility>

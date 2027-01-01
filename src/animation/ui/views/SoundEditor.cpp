@@ -1,6 +1,6 @@
 // Eclipse - the Sound Editor: a sound layer's clips on its waveform, their times, loops, volume and envelope, the layer's effects, lip-sync.
 #include "animation/ui/views/SoundEditor.h"
-#include "animation/ui/window/ElidedLabel.h"
+#include "actions/widgets/ElidedLabel.h"
 
 #include <QCheckBox>
 #include <QComboBox>

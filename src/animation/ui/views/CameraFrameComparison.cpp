@@ -149,7 +149,7 @@ QString captureProblem(Scene const& scene, int frame)
             || layer.constraint.kind != Constraint::None || layer.pointDeformer.any() || !layer.morphs.isEmpty() || layer.glue)
             return MainWindow::tr("Camera comparison currently supports ordinary 2D artwork and pegs, without special layer rigs.");
         // Following several driven layers recursively can multiply the work within one frame.
-        if (!layer.drivers.isEmpty())
+        if (layer.followsLayers())
             return MainWindow::tr("Pose drivers are not supported by this Camera comparison.");
         if (!layer.effects.isEmpty() || layer.blend != Layer::BlendNormal || layer.antialiasing == Layer::AntialiasVeryHigh
             || layer.antialiasExponent != 1.0 || layer.tileHorizontal || layer.tileVertical)

@@ -1,7 +1,7 @@
 // Eclipse - the Node View controls and viewport geometry.
 #include "animation/ui/views/NodeView.h"
 #include "actions/theme/InterfaceColours.h"
-#include "animation/ui/window/ElidedLabel.h"
+#include "actions/widgets/ElidedLabel.h"
 #include "model/document/Commands.h"
 
 #include <QAction>

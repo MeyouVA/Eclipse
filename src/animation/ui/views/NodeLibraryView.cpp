@@ -1,7 +1,7 @@
 // Eclipse - the Node Library view: the kinds of layer and effect there are, to add from.
 #include "animation/ui/views/NodeLibraryView.h"
 #include "model/scene/EffectKinds.h"
-#include "animation/ui/window/ElidedLabel.h"
+#include "actions/widgets/ElidedLabel.h"
 
 #include <QDir>
 #include <QFileInfo>

@@ -1,7 +1,7 @@
 // Eclipse - the main window: title and status, which commands are on, undo and redo, choosing a tool.
 #include "animation/ui/window/MainWindow.h"
 #include "canvas/tools/ToolKinds.h"
-#include "animation/ui/window/ElidedLabel.h"
+#include "actions/widgets/ElidedLabel.h"
 
 #include <QDataStream>
 #include <QUndoStack>

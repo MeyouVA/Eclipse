@@ -3,7 +3,7 @@
 
 #include "animation/ui/timeline/Timeline.h"
 #include "animation/ui/timeline/Xsheet.h"
-#include "animation/ui/window/ElidedLabel.h"
+#include "actions/widgets/ElidedLabel.h"
 #include "animation/ui/window/ViewTitleBar.h"
 #include "canvas/Canvas.h"
 #include "model/document/Commands.h"

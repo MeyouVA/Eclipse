@@ -1,7 +1,7 @@
 // Eclipse - the main window: its views put in their panels; the Camera view and the Timeline with their toolbars.
 #include "animation/ui/window/MainWindow.h"
 #include "animation/ui/window/CameraRenderFooter.h"
-#include "animation/ui/window/ElidedLabel.h"
+#include "actions/widgets/ElidedLabel.h"
 #include "animation/ui/window/DrawingInputNotice.h"
 #include "colour/spaces/ColourConfig.h"
 #include <QMessageBox>

@@ -22,7 +22,7 @@
 #include <algorithm>
 #include <utility>
 
-#include "animation/ui/window/ElidedLabel.h"
+#include "actions/widgets/ElidedLabel.h"
 #include "board/ui/BoardCameraCanvas.h"
 #include "board/ui/BoardCaptions.h"
 #include "board/ui/BoardDockTitle.h"

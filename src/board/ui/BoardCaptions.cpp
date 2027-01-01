@@ -1,5 +1,5 @@
 #include "board/ui/BoardCaptions.h"
-#include "animation/ui/window/ElidedLabel.h"
+#include "actions/widgets/ElidedLabel.h"
 #include "board/model/BoardDocument.h"
 #include "actions/manager/ActionManager.h"
 #include "actions/theme/Theme.h"

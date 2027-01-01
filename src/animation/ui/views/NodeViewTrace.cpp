@@ -1,6 +1,6 @@
 // Eclipse - a read-only inspector for the selected drawing's routes to a Display.
 #include "animation/ui/views/NodeView.h"
-#include "animation/ui/window/ElidedLabel.h"
+#include "actions/widgets/ElidedLabel.h"
 
 #include "model/document/Commands.h"
 #include "model/scene/NodeImageTrace.h"

@@ -25,7 +25,7 @@
 #include "canvas/Canvas.h"
 #include "animation/ui/panels/LayerPanel.h"
 #include "animation/ui/timeline/Timeline.h"
-#include "animation/ui/window/ElidedLabel.h"
+#include "actions/widgets/ElidedLabel.h"
 #include "animation/ui/window/ViewTitleBar.h"
 #include "animation/ui/window/WelcomeDialog.h"
 #include "animation/ui/timeline/FunctionView.h"

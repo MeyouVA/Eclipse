@@ -1,6 +1,6 @@
 // Eclipse - the Node View's searches: Find and Insert Node (a list to add from, typed into), and Search For Nodes.
 #include "animation/ui/views/NodeView.h"
-#include "animation/ui/window/ElidedLabel.h"
+#include "actions/widgets/ElidedLabel.h"
 
 #include <QAccessible>
 #include <QApplication>

@@ -190,7 +190,7 @@ QString artworkProblem(Scene const& scene, int frame, QHash<int, int> const& pai
              && l.kind != Layer::ColourCard && l.kind != Layer::Group && l.kind != Layer::Annotation && l.kind != Layer::Sound)
             || l.symbolId || l.parentBone != -1 || !l.bones.isEmpty() || !l.warp.isEmpty() || !l.quad.isEmpty()
             || l.constraint.kind != Constraint::None || l.pointDeformer.kind != PointDeformer::None
-            || !l.drivers.isEmpty() || !l.links.isEmpty() || !l.morphs.isEmpty() || l.glue
+            || l.followsLayers() || !l.links.isEmpty() || !l.morphs.isEmpty() || l.glue
             || l.cloneGroup || l.loopType != Layer::LoopNone)
             return say("Compare Displays supports ordinary 2D layers and pegs, without rigs, clones, loops, or driven transforms.");
         if (!l.effects.isEmpty() || l.blend != Layer::BlendNormal || l.antialiasing == Layer::AntialiasVeryHigh

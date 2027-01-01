@@ -1,7 +1,7 @@
 // Eclipse - a read-only census of exact authored swatch bindings and exposure holds.
 #include "animation/ui/panels/PalettePanel.h"
 
-#include "animation/ui/window/ElidedLabel.h"
+#include "actions/widgets/ElidedLabel.h"
 #include "canvas/Canvas.h"
 #include "model/document/Commands.h"
 

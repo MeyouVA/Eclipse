@@ -106,7 +106,7 @@ Document::PegPositionCycle Document::inspectPegPositionCycle(int layerId, int fi
         Layer const& layer = scene.layers.at(i);
         if (layer.id <= 0 || byId.contains(layer.id))
             return deny(tr("The scene has ambiguous layer identities."));
-        if (!layer.drivers.isEmpty() || layer.constraint.kind != Constraint::None || !layer.constraint.anchors.isEmpty()
+        if (layer.followsLayers() || layer.constraint.kind != Constraint::None || !layer.constraint.anchors.isEmpty()
             || std::any_of(layer.effects.cbegin(), layer.effects.cend(), [](Effect const& effect) { return effect.enabled; }))
             return deny(tr("This scene uses effects, drivers or constraints that can change how motion is sampled."));
         byId.insert(layer.id, i);

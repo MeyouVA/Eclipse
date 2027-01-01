@@ -1,7 +1,7 @@
 // Eclipse - preview and slip the project soundtrack without moving the picture.
 #include "board/ui/BoardWindow.h"
 
-#include "animation/ui/window/ElidedLabel.h"
+#include "actions/widgets/ElidedLabel.h"
 #include "board/model/BoardSoundSlipSource.h"
 #include "board/ui/BoardCameraCanvas.h"
 #include "board/ui/BoardCaptions.h"

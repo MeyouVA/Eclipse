@@ -47,7 +47,7 @@ bool supportedPose(Pose const& pose)
 bool supportedLayer(Layer const& layer)
 {
     return layer.parent >= 0 && bounded(layer.pivot.x()) && bounded(layer.pivot.y()) && !layer.symbolId && !layer.cloneGroup && !layer.syncGroup
-        && layer.drivers.isEmpty() && layer.links.isEmpty() && layer.published.isEmpty() && layer.customAttributes.isEmpty()
+        && !layer.followsLayers() && layer.links.isEmpty() && layer.published.isEmpty() && layer.customAttributes.isEmpty()
         && layer.constraint.kind == Constraint::None && layer.loopType == Layer::LoopNone && layer.parentBone < 0
         && layer.bones.isEmpty() && layer.warp.isEmpty() && layer.quad.isEmpty() && layer.skin.isEmpty() && !layer.pointDeformer.any()
         && layer.trackers.isEmpty() && layer.morphs.isEmpty() && !layer.angleLimited && !layer.ignoreParentScale

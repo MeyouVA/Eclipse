@@ -1,7 +1,7 @@
 // Eclipse - reuse bounded Storyboard camera motion without copying a panel.
 #include "board/ui/BoardWindow.h"
 
-#include "animation/ui/window/ElidedLabel.h"
+#include "actions/widgets/ElidedLabel.h"
 #include "board/ui/BoardCameraCanvas.h"
 #include "board/ui/BoardCaptions.h"
 #include "board/ui/BoardFrameNumbers.h"

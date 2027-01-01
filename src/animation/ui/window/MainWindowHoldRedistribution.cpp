@@ -20,7 +20,7 @@
 #include <algorithm>
 
 #include "animation/ui/timeline/Timeline.h"
-#include "animation/ui/window/ElidedLabel.h"
+#include "actions/widgets/ElidedLabel.h"
 #include "canvas/Canvas.h"
 #include "model/document/Commands.h"
 

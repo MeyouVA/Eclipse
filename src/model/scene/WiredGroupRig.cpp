@@ -24,7 +24,7 @@ bool readyLayer(Layer const& layer)
         && !layer.showsSymbol() && !layer.bitmap && !layer.bitmapArt && !layer.cloneGroup && !layer.syncGroup
         && !layer.solo && !layer.glue && layer.ink.isEmpty() && layer.soundEffects.isEmpty() && layer.parentBone < 0 && layer.cameraAlignment == Layer::AlignNormal
         && layer.paletteOverrides.isEmpty() && layer.effects.isEmpty() && layer.links.isEmpty()
-        && layer.drivers.isEmpty() && layer.constraint.kind == Constraint::None
+        && !layer.followsLayers() && layer.constraint.kind == Constraint::None
         && layer.customAttributes.isEmpty() && layer.published.isEmpty()
         && layer.bones.isEmpty() && layer.warp.isEmpty() && layer.quad.isEmpty()
         && layer.pointDeformer.kind == PointDeformer::None && layer.trackers.isEmpty()

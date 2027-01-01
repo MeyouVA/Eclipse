@@ -1,6 +1,6 @@
 // Eclipse - the Objects view: the list, kept in step with the drawing and with the selection of the view.
 #include "canvas/ObjectsPanel.h"
-#include "animation/ui/window/ElidedLabel.h"
+#include "actions/widgets/ElidedLabel.h"
 #include "canvas/Canvas.h"
 #include "model/document/Commands.h"
 #include "actions/manager/ActionManager.h"

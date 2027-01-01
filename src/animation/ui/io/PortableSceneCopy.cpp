@@ -170,7 +170,7 @@ QString validate(Scene const& scene, Content& measured)
             return budget;
         if (layer.kind < Layer::DrawingLayer || layer.kind > Layer::Group || layer.symbolId || !layer.bones.isEmpty() || layer.hasWarp()
             || !layer.quad.isEmpty() || layer.pointDeformer.any() || layer.constraint.kind != Constraint::None || !layer.morphs.isEmpty()
-            || !layer.drivers.isEmpty() || !layer.customAttributes.isEmpty() || !layer.published.isEmpty() || layer.glue
+            || layer.followsLayers() || !layer.customAttributes.isEmpty() || !layer.published.isEmpty() || layer.glue
             || !layer.notes.isEmpty() || !layer.ink.isEmpty() || !layer.pictures.isEmpty() || !layer.trackers.isEmpty()
             || !layer.skin.isEmpty() || !layer.influences.isEmpty())
             return problem(tr("a special rig, drawing mode, or annotation is not supported."));

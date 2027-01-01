@@ -1,7 +1,7 @@
 // Eclipse - the main window: how it is put together and how its parts are wired to each other.
 #include "animation/ui/window/MainWindow.h"
 #include "canvas/tools/ToolKinds.h"
-#include "animation/ui/window/ElidedLabel.h"
+#include "actions/widgets/ElidedLabel.h"
 #include "animation/ui/window/WorkAreaPopup.h"
 #include "model/geometry/Deform.h"
 

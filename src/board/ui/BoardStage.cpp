@@ -1,5 +1,5 @@
 #include "board/ui/BoardStage.h"
-#include "animation/ui/window/ElidedLabel.h"
+#include "actions/widgets/ElidedLabel.h"
 #include "board/ui/BoardCameraCanvas.h"
 #include "board/ui/BoardFrameNumbers.h"
 #include "board/ui/BoardPreview.h"

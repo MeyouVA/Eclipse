@@ -46,7 +46,7 @@ bool preparedShape(Layer const& layer, QSize size, int length)
         || !layer.ink.isEmpty() || !layer.pictures.isEmpty() || !layer.influences.isEmpty()
         || !layer.trackers.isEmpty() || !layer.pointDeformer.points.isEmpty() || !layer.pointDeformer.groups.isEmpty()
         || !layer.constraint.anchors.isEmpty() || !layer.constraint.rest.isEmpty()
-        || !layer.skin.isEmpty() || !layer.links.isEmpty() || !layer.drivers.isEmpty())
+        || !layer.skin.isEmpty() || !layer.links.isEmpty() || layer.followsLayers())
         return false;
     Layer ordinary;
     ordinary.bitmap = true;
@@ -176,7 +176,7 @@ Document::StoryboardReferenceTarget Document::inspectStoryboardReference(int lay
         // No rendering or dependency loading. References used as a matte, a transform
         // parent or part of a custom rig are not standalone prepared pictures.
         if (layer.parent == layerId || !layer.effects.isEmpty()
-            || !layer.constraint.anchors.isEmpty() || !layer.drivers.isEmpty())
+            || !layer.constraint.anchors.isEmpty() || layer.followsLayers())
             return refuse(tr("This scene has layer or effect dependencies outside the supported standalone reference."));
         if (preparedShape(layer, size, count)) {
             ++candidates;

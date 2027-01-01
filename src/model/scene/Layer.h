@@ -496,6 +496,8 @@ struct Layer {
     QVector<SkinDab> skin;
     // Values of its pose that follow other layers' (attribute controls): these take the place of its keyframes for them.
     QVector<Driver> drivers;
+    // Whether any of its pose is read from other layers: what cannot carry that along asks here, not each way there is.
+    bool followsLayers() const { return !drivers.isEmpty(); }
     // Values linked to function columns (one link a value at most).
     QVector<ValueLink> links;
     // Its function columns hidden in the Xsheet (a bit for each Driver::Value).

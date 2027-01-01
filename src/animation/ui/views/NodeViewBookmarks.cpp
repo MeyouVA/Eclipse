@@ -1,6 +1,6 @@
 // Eclipse - named Node View viewpoints, saved with the scene's view state.
 #include "animation/ui/views/NodeView.h"
-#include "animation/ui/window/ElidedLabel.h"
+#include "actions/widgets/ElidedLabel.h"
 #include "model/document/Commands.h"
 
 #include <QDialog>

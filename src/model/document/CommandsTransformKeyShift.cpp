@@ -24,7 +24,7 @@ bool changesTime(Effect const& effect)
 
 bool specialLayer(Layer const& layer)
 {
-    return layer.symbolId || layer.syncGroup || layer.cloneGroup || !layer.drivers.isEmpty() || !layer.links.isEmpty()
+    return layer.symbolId || layer.syncGroup || layer.cloneGroup || layer.followsLayers() || !layer.links.isEmpty()
         || layer.constraint.kind != Constraint::None || layer.loopType != Layer::LoopNone
         || !layer.bones.isEmpty() || !layer.warp.isEmpty() || !layer.skin.isEmpty() || layer.pointDeformer.any()
         || layer.parentBone >= 0 || !layer.trackers.isEmpty() || layer.embeddedPivot == Layer::PivotOnParentPeg
