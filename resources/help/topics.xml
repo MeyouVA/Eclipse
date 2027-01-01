@@ -13,6 +13,7 @@
  <topic id="ScriptDock PythonDock" page="effects.html#scripts"/>
  <topic id="FunctionDock" page="animation.html#keyframes"/>
  <topic id="ControllerDock" page="animation.html#pose-controllers"/>
+ <topic id="ReactionsDock ReactionsView" page="animation.html#reactions"/>
  <topic id="Graph3DDock TopViewDock SideViewDock PerspectiveViewDock" page="animation.html#depth"/>
  <topic id="GuidesDock" page="drawing.html#guides"/>
  <topic id="OnionSkinDock" page="drawing.html#changing-what-is-drawn"/>

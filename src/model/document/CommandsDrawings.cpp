@@ -392,7 +392,7 @@ int Document::bakeDrivers(QVector<int> const& layers)
 {
     QVector<QPair<int, QVector<Pose>>> baked;
     for (int l : layers) {
-        if (l < 0 || l >= m_scene.layers.size() || m_scene.layers[l].drivers.isEmpty())
+        if (l < 0 || l >= m_scene.layers.size() || !m_scene.layers[l].followsLayers())
             continue;
         QVector<Pose> poses;
         for (int f = 0; f < m_scene.frameCount(); ++f)
@@ -405,6 +405,12 @@ int Document::bakeDrivers(QVector<int> const& layers)
         for (auto const& b : baked) {
             Layer& layer = s.layers[b.first];
             layer.drivers.clear();
+            if (!layer.reactions.isEmpty()) {
+                // (The keyframes say it all now: neither a column nor a loop may go over them.)
+                layer.reactions.clear();
+                layer.links.clear();
+                layer.loopType = Layer::LoopNone;
+            }
             for (int f = 0; f < b.second.size(); ++f)
                 layer.setKey(f, b.second[f]);
         }

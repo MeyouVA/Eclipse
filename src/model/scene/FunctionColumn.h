@@ -46,6 +46,12 @@ struct FunctionColumn {
     QVector3D pathAt(double frame, int lastFrame) const;
     // The value a linked value (Driver::Value) of a layer takes: a 3D path gives its across, down or depth.
     double valueFor(int value, double frame, Scene const& scene) const;
+    // Whether both go the same way on every frame.
+    bool sameValues(FunctionColumn const& other) const
+    {
+        return kind == other.kind && curve.keys == other.curve.keys && velocity.keys == other.velocity.keys && path == other.path
+            && expression == other.expression && constantZ == other.constantZ;
+    }
     // Points to edit in the Function view (bezier and ease columns).
     bool hasPoints() const { return kind == Bezier || kind == Ease || kind == VeloBased; }
     static QString kindName(int kind);

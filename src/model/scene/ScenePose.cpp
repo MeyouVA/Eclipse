@@ -1,11 +1,15 @@
 // Eclipse - the pose a layer is shown in, stage by stage.
 #include "model/scene/ScenePose.h"
 
+#include <QVarLengthArray>
+
 #include <algorithm>
+#include <cmath>
 
 namespace {
 
 using ScenePose::Asked;
+using ScenePose::Stage;
 
 // A layer that is not to turn in space lies flat.
 void flatten(Asked const& asked, Pose& pose)
@@ -45,12 +49,54 @@ void followers(Asked const& asked, Pose& pose)
     --depth;
 }
 
-// Each has the last word over those above it.
-constexpr ScenePose::Stage kStages[] = {flatten, columns, followers};
+// The layers whose reactions are being worked out: one met again, round in a ring, is taken as it is without them.
+struct Reacting {
+    Scene const* scene;
+    int layer, frame;
+    bool operator==(Reacting const&) const = default;
+};
+thread_local QVarLengthArray<Reacting, 16> s_reacting;
 
+Pose changeOf(Scene const& scene, Layer const& layer, int index, int frame, PoseOverride const* over)
+{
+    Pose total;
+    Reacting const here{&scene, index, frame};
+    if (layer.reactions.isEmpty() || s_reacting.size() >= 16 || s_reacting.contains(here))
+        return total;
+    s_reacting.push_back(here);
+    int read = 0;       // (several values of one layer: its pose worked out once)
+    Pose theirs;
+    for (Reaction const& r : layer.reactions) {
+        int const from = scene.layerIndex(r.source);
+        if (from < 0 || from == index)
+            continue;
+        if (read != r.source) {
+            theirs = ScenePose::at(scene, from, frame, over);
+            read = r.source;
+        }
+        Pose const change = r.changeAt(Driver::read(theirs, r.value));
+        Reaction::eachValue([&](char const*, double Pose::* field) {
+            if (Reaction::multiplies(field))
+                total.*field *= change.*field;
+            else
+                total.*field += change.*field;
+        });
+    }
+    s_reacting.pop_back();
+    return total;
 }
 
-Pose ScenePose::at(Scene const& scene, int layer, int frame, PoseOverride const* over)
+// What other layers' values make it do, on top of all that.  (A dragged pose is as shown: it has that in it.)
+void reactions(Asked const& asked, Pose& pose)
+{
+    if (!asked.dragged && !asked.layer.reactions.isEmpty())
+        pose = Reaction::added(pose, changeOf(asked.scene, asked.layer, asked.index, asked.frame, asked.over));
+}
+
+// Each has the last word over those above it.
+constexpr Stage kStages[] = {flatten, columns, followers, reactions};
+
+Pose shownAt(Scene const& scene, int layer, int frame, PoseOverride const* over, bool reacting)
 {
     Layer const& l = scene.layers[layer];
     Pose const* const other = over ? over->otherPose(layer, frame) : nullptr;
@@ -58,6 +104,49 @@ Pose ScenePose::at(Scene const& scene, int layer, int frame, PoseOverride const*
     Pose pose = main ? over->pose : other ? *other : l.poseAt(l.loopedFrame(frame));
     Asked const asked{scene, l, layer, frame, over, main || other != nullptr};
     for (Stage const stage : kStages)
-        stage(asked, pose);
+        if (reacting || stage != reactions)
+            stage(asked, pose);
     return pose;
+}
+
+}
+
+Pose ScenePose::at(Scene const& scene, int layer, int frame, PoseOverride const* over)
+{
+    return shownAt(scene, layer, frame, over, true);
+}
+
+Pose ScenePose::reactionChange(Scene const& scene, int layer, int frame, PoseOverride const* over)
+{
+    return changeOf(scene, scene.layers[layer], layer, frame, over);
+}
+
+Pose ScenePose::asShown(Scene const& scene, int layer, int frame, Pose const& own)
+{
+    return scene.layers[layer].reactions.isEmpty() ? own : Reaction::added(own, reactionChange(scene, layer, frame));
+}
+
+ScenePose::Edit ScenePose::ownEdit(Scene const& scene, int layer, int frame, Pose const& from, Pose const& to)
+{
+    if (scene.layers[layer].reactions.isEmpty())
+        return {from, to};
+    Pose const own = shownAt(scene, layer, frame, nullptr, false);
+    return {own, Reaction::stepped(own, from, to)};
+}
+
+double ScenePose::ownValue(Scene const& scene, int layer, int frame, double Pose::* field, double shown)
+{
+    Pose const change = reactionChange(scene, layer, frame);
+    if (!Reaction::multiplies(field))
+        return shown - change.*field;
+    double const own = std::abs(change.*field) > 1e-9 ? shown / change.*field : shown;
+    return field == &Pose::opacity ? std::clamp(own, 0.0, 1.0) : own;
+}
+
+double ScenePose::ownValue(Scene const& scene, int layer, int frame, int value, double shown)
+{
+    Pose pose;
+    Driver::write(pose, value, shown);
+    Reaction::eachValue([&](char const*, double Pose::* field) { pose.*field = ownValue(scene, layer, frame, field, pose.*field); });
+    return Driver::read(pose, value);
 }

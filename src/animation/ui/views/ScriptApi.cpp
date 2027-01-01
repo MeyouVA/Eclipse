@@ -28,6 +28,7 @@
 #include <QVBoxLayout>
 
 #include "model/document/Commands.h"
+#include "model/scene/ScenePose.h"
 #include "animation/ui/timeline/Timeline.h"
 #include "canvas/Canvas.h"
 #include <QDockWidget>
@@ -244,20 +245,21 @@ void ScriptLayers::setKeyframe(int layer, int frame, QJSValue const& values)
 {
     if (!has(layer) || frame < 1 || frame > m_document->scene().frameCount())
         return;
-    Pose p = m_document->scene().layers[layer].poseAt(frame - 1);
-    auto take = [&values](char const* name, double& into) {
+    Scene const& scene = m_document->scene();
+    Pose p = scene.layers[layer].poseAt(frame - 1);
+    auto take = [&](char const* name, double Pose::* field) {
         QJSValue const v = values.property(QLatin1String(name));
         if (v.isNumber())
-            into = v.toNumber();
+            p.*field = ScenePose::ownValue(scene, layer, frame - 1, field, v.toNumber());
     };
-    take("x", p.x);
-    take("y", p.y);
-    take("z", p.z);
-    take("scaleX", p.scaleX);
-    take("scaleY", p.scaleY);
-    take("angle", p.rotation);
-    take("skew", p.skew);
-    take("opacity", p.opacity);
+    take("x", &Pose::x);
+    take("y", &Pose::y);
+    take("z", &Pose::z);
+    take("scaleX", &Pose::scaleX);
+    take("scaleY", &Pose::scaleY);
+    take("angle", &Pose::rotation);
+    take("skew", &Pose::skew);
+    take("opacity", &Pose::opacity);
     m_document->setKeyframe(layer, frame - 1, p, tr("Set Keyframe"));
 }
 
@@ -576,7 +578,7 @@ bool ScriptLayers::setAttribute(QString const& path, int frame, double v)
     Scene const& scene = m_document->scene();
     if (int const value = attributeValue(name); value >= 0) {
         Pose pose = scene.layers[layer].poseAt(frame - 1);
-        Driver::write(pose, value, v);
+        Driver::write(pose, value, ScenePose::ownValue(scene, layer, frame - 1, value, v));
         m_document->setKeyframe(layer, std::max(0, frame - 1), pose, tr("Set Attribute Value"));
         return true;
     }

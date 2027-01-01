@@ -38,6 +38,7 @@ Layer SymbolTiming::expanded(Scene const& source, Layer layer, Layer const& inst
     layer.keys = poses;
     layer.links.clear();
     layer.drivers.clear();
+    layer.reactions.clear();
     layer.morphs.clear();
     if (layer.kind == Layer::Sound) {
         layer.soundFrames = audio;

@@ -9,6 +9,7 @@
 #include <numeric>
 
 #include "model/document/Commands.h"
+#include "model/scene/ScenePose.h"
 
 void Canvas::penDown(QPointF widgetPos, float pressure, bool panning, Qt::KeyboardModifiers modifiers)
 {
@@ -86,7 +87,7 @@ void Canvas::penDownTool(QPointF widgetPos, float pressure, bool panning, Qt::Ke
     if (m_tool == Turn3D) {
         Scene const& scene = m_document->scene();
         if (m_layer >= 0 && m_layer < scene.layers.size() && !m_drawingView && !scene.layers[m_layer].locked) {
-            m_poseStart = m_dragPose = scene.layers[m_layer].poseAt(m_frame);
+            m_poseStart = m_dragPose = ScenePose::asShown(scene, m_layer, m_frame, scene.layers[m_layer].poseAt(m_frame));
             m_turnFrom = widgetPos;
             m_drag = DragPoseTurn;
         }

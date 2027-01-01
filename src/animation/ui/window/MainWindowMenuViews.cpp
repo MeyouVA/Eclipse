@@ -23,6 +23,7 @@
 #include "animation/ui/views/PythonConsole.h"
 #include "animation/ui/views/ScriptView.h"
 #include "animation/ui/views/ControllerView.h"
+#include "animation/ui/views/ReactionsView.h"
 #include "animation/ui/views/Graph3DView.h"
 #include "animation/ui/views/PreviewManagerView.h"
 #include "animation/ui/views/PerspectiveView.h"
@@ -175,6 +176,12 @@ void MainWindow::createWindowsMenuViews()
         view->setCameraHost(m_canvas);
         view->setObjectName(QStringLiteral("ControllerView"));
         addView(tr("Pose Controllers"), QStringLiteral("ControllerDock"), view, Qt::RightDockWidgetArea)->hide();
+    }
+    {
+        ReactionsView* const view = new ReactionsView(m_document, m_timeline, m_actions, this);
+        QDockWidget* const dock = addView(tr("Reactions"), QStringLiteral("ReactionsDock"), view, Qt::RightDockWidgetArea);
+        connect(view, &ReactionsView::wanted, this, [this, dock] { showView(dock); });
+        dock->hide();
     }
     // Script Editor: scripts written, kept and run on the scene.
     {

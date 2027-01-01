@@ -20,6 +20,7 @@
 
 #include "actions/theme/InterfaceColours.h"
 #include "model/document/Commands.h"
+#include "model/scene/ScenePose.h"
 #include "animation/ui/panels/ColourSpaceBox.h"
 
 QString LayerPanel::valueName(int value)
@@ -419,7 +420,8 @@ void LayerPanel::refreshAttributeSections(Layer const& layer)
             if (at < 0)
                 return;
             Pose pose = m_document->scene().layers[at].poseAt(m_frame);
-            Driver::write(pose, value, value == Driver::Opacity ? std::clamp(v / 100.0, 0.0, 1.0) : v);
+            double const shown = value == Driver::Opacity ? std::clamp(v / 100.0, 0.0, 1.0) : v;
+            Driver::write(pose, value, ScenePose::ownValue(m_document->scene(), at, m_frame, value, shown));
             m_document->setKeyframe(at, m_frame, pose, tr("Set Published Attribute"));
         });
         published->addRow(scene.layers[inner].name + QStringLiteral(": ") + valueName(p.value), box);

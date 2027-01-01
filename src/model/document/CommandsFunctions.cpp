@@ -1,5 +1,6 @@
 // Eclipse - the document: function columns - made, changed, taken away, linked to layers' values, converted.
 #include "model/document/Commands.h"
+#include "model/scene/ScenePose.h"
 
 #include <algorithm>
 
@@ -160,7 +161,8 @@ int Document::storeAsFunction(int layer, int value, int kind)
     for (int k : through) {
         Keyframe const& key = l.keys[k];
         if (path) {
-            Pose const p = m_scene.poseOf(layer, key.frame);
+            Pose const shown = m_scene.poseOf(layer, key.frame);
+            Pose const p = ScenePose::ownEdit(m_scene, layer, key.frame, shown, shown).to;
             column.path.push_back({p.x, p.y, p.z, key.frame, 0.0, 0.0, 0.0});
             continue;
         }
@@ -178,13 +180,13 @@ int Document::storeAsFunction(int layer, int value, int kind)
         }
         column.curve.keys.push_back(point);
     }
-    double const resolved = Driver::read(m_scene.poseOf(layer, 0), value);
+    Pose const first = m_scene.poseOf(layer, 0), start = ScenePose::ownEdit(m_scene, layer, 0, first, first).to;
+    double const resolved = Driver::read(start, value);
     double const now = value == Driver::Fov && resolved <= 0.0 ? l.fovAt(0) : resolved;
     if (kind == FunctionColumn::Expression)
         column.expression = QString::number(now, 'g', 10);
     if (path && column.path.isEmpty()) {
-        Pose const p = m_scene.poseOf(layer, 0);
-        column.path.push_back({p.x, p.y, p.z, 0, 0.0, 0.0, 0.0});
+        column.path.push_back({start.x, start.y, start.z, 0, 0.0, 0.0, 0.0});
     }
     if (!path && kind != FunctionColumn::Expression && column.curve.keys.isEmpty())
         column.curve.keys.push_back(pointKey(0, now));

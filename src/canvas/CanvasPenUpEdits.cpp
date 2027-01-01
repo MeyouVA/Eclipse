@@ -355,6 +355,26 @@ bool Canvas::penUpPose(Drag drag)
         else
             keyHere(other, was, pose);
     }
+    // Layers that react to others dragged along with them: put where they were let go, now that all have moved.
+    if (!others.isEmpty())
+        for (int round = 0; round <= others.size(); ++round) {
+            bool settled = true;
+            auto settle = [&](int layer, Pose const& wanted) {
+                Scene const& now = m_document->scene();
+                if (now.layers[layer].reactions.isEmpty())
+                    return;
+                Pose const was = now.poseOf(layer, m_frame);
+                if (Reaction::nothing(Reaction::between(was, wanted)))
+                    return;
+                settled = false;
+                m_document->animatePose(layer, m_frame, was, wanted, text, Keyframe::AllParts, !m_animate, first, last);
+            };
+            settle(m_layer, m_dragPose);
+            for (auto const& [other, pose] : others)
+                settle(other, pose);
+            if (settled)
+                break;
+        }
     m_document->endMacro();
     return false;
 }

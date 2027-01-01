@@ -87,6 +87,8 @@ struct Keyframe {
     QVector<QPointF> pathLine(QPointF from, QPointF to, QVector<double>* controlsAt = nullptr) const;
     // The place `along` (0..1) of the way.
     QPointF pathPoint(QPointF from, QPointF to, double along) const;
+
+    bool operator==(Keyframe const&) const = default;
 };
 
 double easedProgress(double t, double easeOut, double easeIn, double liftOut = 0.0, double liftIn = 0.0);

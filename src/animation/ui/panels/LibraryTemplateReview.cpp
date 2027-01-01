@@ -1,5 +1,6 @@
 #include "animation/ui/panels/LibraryView.h"
 #include "model/document/Commands.h"
+#include "model/scene/LayerReferences.h"
 
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -126,9 +127,10 @@ void LibraryView::reviewTemplateInsertion(int frame)
             for (Effect const& effect : layer.effects)
                 if (effect.matte > 0 && !broughtIds.contains(effect.matte))
                     ++unmappedMattes;
-            for (Driver const& driver : layer.drivers)
-                if (driver.source > 0 && !broughtIds.contains(driver.source))
+            LayerReferences::each(layer, [&](LayerReferences::Kind kind, int id) {
+                if ((kind == LayerReferences::DriverSource || kind == LayerReferences::ReactionSource) && id > 0 && !broughtIds.contains(id))
                     ++unmappedDrivers;
+            });
         }
         auto* const item = new QTreeWidgetItem(list,
             {tr("%1. %2").arg(i + 1).arg(name), layerKind(layer), outcome});

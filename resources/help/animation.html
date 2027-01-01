@@ -63,6 +63,18 @@ only change into shapes of the same group.</p>
 <h2 id="pose-controllers">Pose Controllers</h2>
 <p>The <b>Pose Controllers</b> view (Windows menu) keeps named poses of several layers - a hand open, a hand closed - and a
 slider that blends between them, or a pad with the poses as dots to drag a point among. The slider and the point can be keyframed: their keyframes have a row of their own in the Timeline.</p>
+<h2 id="reactions">Reactions</h2>
+<p>A reaction makes layers do something by themselves when another layer changes: an elbow bends and the sleeve folds, a head
+turns and the ears shift. You show it rather than write it. In the <b>Reactions</b> view (Windows menu):</p>
+<ol>
+<li>Pick the layer that leads in the Timeline, choose which of its values matters (its angle, say), and press <b>Record Reaction</b>.</li>
+<li>Change that layer, then pose the others as they should look when it is like that.</li>
+<li>Press <b>Keep Reaction</b>. Every keyframe goes back to how it was; the poses are now what those layers do.</li>
+</ol>
+<p>In between, the layers go part of the way; past the last place they stay as they are there. Record again with the layer
+somewhere else to add another place. Your own keyframes still count: a reaction goes on top of them, so a layer that reacts can be
+animated as usual. <b>Cancel</b> puts everything back. To turn what layers do in reaction into ordinary keyframes, use
+<b>Bake Attribute Controls</b>.</p>
 <h2 id="3d-models">3D models</h2>
 <p>A layer made by <b>File &gt; Import &gt; 3D Models</b> shows the model turned as the layer is turned in space.
 <b>Animation &gt; 3D</b> has <b>Set 3D Animation Timing</b> (a run of model files played from a frame, so many frames each),

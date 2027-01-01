@@ -1,5 +1,6 @@
 // Eclipse - session rig poses for an exact ordinary 2D peg branch.
 #include "model/document/CommandsPrivate.h"
+#include "model/scene/LayerReferences.h"
 
 #include <QDataStream>
 #include <QIODevice>
@@ -160,7 +161,7 @@ RigScope inspect(Scene const& scene, QVector<int> const& ids, int frame, bool in
 
     for (int i = 0; i < scene.layers.size(); ++i) {
         Layer const& layer = scene.layers[i];
-        if (std::any_of(layer.drivers.cbegin(), layer.drivers.cend(), [&](Driver const& d) { return affected.contains(d.source); })
+        if (std::any_of(affected.cbegin(), affected.cend(), [&](int id) { return LayerReferences::follows(layer, id); })
             || std::any_of(layer.constraint.anchors.cbegin(), layer.constraint.anchors.cend(), [&](int id) { return affected.contains(id); })
             || std::any_of(layer.published.cbegin(), layer.published.cend(), [&](PublishedAttribute const& value) { return affected.contains(value.layer); }))
             return refuse(Document::tr("%1 is driven by the selected branch. Its motion was not changed.").arg(label(layer, i)));

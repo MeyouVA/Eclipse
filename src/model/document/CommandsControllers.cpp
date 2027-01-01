@@ -1,5 +1,6 @@
 // Eclipse - the document: motion-path control points, controllers and their states, the node graph, offsets.
 #include "model/document/Commands.h"
+#include "model/scene/ScenePose.h"
 
 #include "model/document/CommandsPrivate.h"
 
@@ -159,7 +160,9 @@ static Scene::Controller::State stateAt(Scene const& scene, Scene::Controller co
     Scene::Controller::State state;
     for (int id : c.layers) {
         int const l = scene.layerIndex(id);
-        state.poses.push_back(l >= 0 ? scene.poseOf(l, frame) : Pose());
+        // (Its own pose: what it does in reaction to others goes on by itself.)
+        Pose const shown = l >= 0 ? scene.poseOf(l, frame) : Pose();
+        state.poses.push_back(l >= 0 ? ScenePose::ownEdit(scene, l, frame, shown, shown).to : shown);
         state.drawings.push_back(l >= 0 && scene.layers[l].holdsDrawings() ? scene.layers[l].drawingAt(frame) : -1);
     }
     return state;

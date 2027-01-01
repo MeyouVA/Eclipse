@@ -22,6 +22,7 @@
 #include "actions/dialogs/ShortcutsDialog.h"
 #include "audio/sound/Sound.h"
 #include "model/document/Commands.h"
+#include "model/scene/ScenePose.h"
 #include "canvas/Canvas.h"
 #include "animation/ui/panels/LayerPanel.h"
 #include "animation/ui/io/MovieExport.h"
@@ -164,6 +165,8 @@ void MainWindow::onActionResetAll()
     Pose rest;
     Pose const was = scene.poseOf(layer(), frame());
     rest.fx = was.fx;
+    // (What it does in reaction to other layers is not undone by a pose of its own.)
+    rest = ScenePose::asShown(scene, layer(), frame(), rest);
     if (was == rest)
         return;
     m_document->animatePose(layer(), frame(), was, rest, tr("Reset All"));

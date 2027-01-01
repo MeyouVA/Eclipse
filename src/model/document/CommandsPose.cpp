@@ -1,15 +1,17 @@
 // Eclipse - animation tools writing a visible pose into local values and linked curves.
 #include "model/document/Commands.h"
+#include "model/scene/ScenePose.h"
 
 #include <cmath>
 
-bool Document::animatePose(int layer, int frame, Pose const& from, Pose const& to, QString const& text,
+bool Document::animatePose(int layer, int frame, Pose const& shownFrom, Pose const& shownTo, QString const& text,
                            int parts, bool offset, int first, int last)
 {
     if (layer < 0 || layer >= m_scene.layers.size() || frame < 0 || frame >= m_scene.frameCount())
         return false;
     Layer const before = m_scene.layers[layer];
     Pose const local = before.poseAt(frame);
+    auto const [from, to] = ScenePose::ownEdit(m_scene, layer, frame, shownFrom, shownTo);
     QMap<int, QVector<ValueChange>> columns;
     QMap<int, double> scales;
     Pose localFrom = from, localTo = to;

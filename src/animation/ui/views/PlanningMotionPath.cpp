@@ -1,5 +1,6 @@
 #include "animation/ui/views/PlanningMotionPath.h"
 #include "model/scene/Scene.h"
+#include "model/scene/ScenePose.h"
 
 #include <QSet>
 #include <algorithm>
@@ -42,6 +43,8 @@ PlanningMotionPath planningMotionPath(Scene const& scene, int index)
                 if (point.timeLocked())
                     include(point.frame, current == index);
         }
+        if (!layer.reactions.isEmpty())
+            allFrames();
         for (Driver const& driver : layer.drivers)
             if (driver.value == Driver::X || driver.value == Driver::Y || driver.value == Driver::Z)
                 allFrames();
@@ -91,8 +94,11 @@ PlanningMotionPath planningMotionPath(Scene const& scene, int index)
             over.pose.y = layer.keys[k].controls[c].y();
             over.pose.z = c < firstKey.controlsZ.size() ? firstKey.controlsZ[c]
                                                        : firstKey.pose.z + (nextKey.pose.z - firstKey.pose.z) * positions.value(c, 0.0);
+            // (Control points are the layer's own; what it does in reaction to others goes on top.)
+            Pose const reacts = ScenePose::reactionChange(scene, index, frame);
+            over.pose.x += reacts.x; over.pose.y += reacts.y; over.pose.z += reacts.z;
             PlanningPathPoint point = pointAt(frame, &over, false);
-            point.keyIndex = k; point.controlIndex = c; point.localDepth = over.pose.z;
+            point.keyIndex = k; point.controlIndex = c; point.localDepth = over.pose.z - reacts.z;
             over.pose.z += 1.0;
             PlanningPathPoint const shifted = pointAt(frame, &over, false);
             point.depthX = shifted.x - point.x; point.depthY = shifted.y - point.y; point.depthZ = shifted.z - point.z;

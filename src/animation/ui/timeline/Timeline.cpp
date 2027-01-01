@@ -12,6 +12,7 @@
 
 #include "audio/sound/Sound.h"
 #include "model/document/Commands.h"
+#include "model/scene/LayerReferences.h"
 
 namespace {
 
@@ -134,13 +135,8 @@ bool Timeline::controlled(int layer) const
     for (Scene::Controller const& c : scene.controllers)
         if (c.layers.contains(id))
             return true;
-    if (!scene.layers[layer].drivers.isEmpty())
-        return true;
-    for (Layer const& other : scene.layers)
-        for (Driver const& d : other.drivers)
-            if (d.source == id)
-                return true;
-    return false;
+    return scene.layers[layer].followsLayers()
+        || std::any_of(scene.layers.cbegin(), scene.layers.cend(), [id](Layer const& other) { return LayerReferences::follows(other, id); });
 }
 
 void Timeline::rebuildRows()

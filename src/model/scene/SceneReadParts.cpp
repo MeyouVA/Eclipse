@@ -623,6 +623,21 @@ Layer layerFromJson(QJsonObject const& lo, QString const& folder, QHash<QString,
         if (driver.value >= 0 && driver.value < Driver::ValueCount && driver.sourceValue >= 0 && driver.sourceValue < Driver::ValueCount)
             layer.drivers.push_back(driver);
     }
+    for (QJsonValue const& rv : lo["reactions"].toArray()) {
+        QJsonObject const r = rv.toObject();
+        Reaction reaction;
+        reaction.source = r["source"].toInt(0);
+        reaction.value = r["value"].toInt(-1);
+        reaction.rest = numberFrom(r["rest"]);
+        for (QJsonValue const& sv : r["stops"].toArray()) {
+            QJsonObject const one = sv.toObject();
+            Pose change;
+            Reaction::eachValue([&](char const* name, double Pose::* field) { change.*field = numberFrom(one[QLatin1String(name)], change.*field); });
+            reaction.put(numberFrom(one["at"]), change);
+        }
+        if (reaction.value >= 0 && reaction.value < Driver::ValueCount && !reaction.stops.isEmpty())
+            layer.reactions.push_back(reaction);
+    }
     for (QJsonValue const& dv : lo["skin"].toArray()) {
         QJsonArray const d = dv.toArray();
         if (d.size() != 5 || d[0].toInt(-1) < 0 || d[3].toDouble() <= 0.0)

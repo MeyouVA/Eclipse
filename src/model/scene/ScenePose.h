@@ -1,4 +1,5 @@
 // Eclipse - the pose a layer is shown in: its keyframes, then everything else that has a say in it, in a fixed order.
+// A pose being dragged is one as shown, whatever the layer reacts to.
 // A picture is always made from this (or Scene::poseOf); Layer::poseAt is the keyframes alone, for editing them.
 #pragma once
 
@@ -20,5 +21,18 @@ struct Asked {
 using Stage = void (*)(Asked const&, Pose&);
 
 Pose at(Scene const& scene, int layer, int frame, PoseOverride const* over = nullptr);
+
+// What the layer's reactions add to its own pose on a frame (Reaction::added); nothing where there are none.
+Pose reactionChange(Scene const& scene, int layer, int frame, PoseOverride const* over = nullptr);
+// A pose of the layer's own, as it is shown once the layer reacts.
+Pose asShown(Scene const& scene, int layer, int frame, Pose const& own);
+// An edit of the pose as shown, made one of the layer's own: what its reactions add is never written into a keyframe.
+struct Edit {
+    Pose from, to;
+};
+Edit ownEdit(Scene const& scene, int layer, int frame, Pose const& from, Pose const& to);
+// The same for one value: what to key for it to be shown as `shown`.
+double ownValue(Scene const& scene, int layer, int frame, double Pose::* field, double shown);
+double ownValue(Scene const& scene, int layer, int frame, int value, double shown);
 
 }

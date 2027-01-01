@@ -961,6 +961,22 @@ QJsonObject layerToJson(Layer const& layer, QString const& folder, QJsonObject& 
             drivers.append(QJsonObject{{"value", d.value}, {"source", d.source}, {"sourceValue", d.sourceValue}, {"factor", d.factor}, {"offset", d.offset}});
         layerObject["drivers"] = drivers;
     }
+    if (!layer.reactions.isEmpty()) {
+        QJsonArray reactions;
+        for (Reaction const& r : layer.reactions) {
+            QJsonArray stops;
+            for (Reaction::Stop const& stop : r.stops) {
+                QJsonObject one{{"at", stop.at}};
+                Reaction::eachValue([&](char const* name, double Pose::* field) {
+                    if (stop.change.*field != Pose().*field)
+                        one[QLatin1String(name)] = stop.change.*field;
+                });
+                stops.append(one);
+            }
+            reactions.append(QJsonObject{{"source", r.source}, {"value", r.value}, {"rest", r.rest}, {"stops", stops}});
+        }
+        layerObject["reactions"] = reactions;
+    }
     if (!layer.skin.isEmpty()) {
         QJsonArray dabs;
         for (SkinDab const& d : layer.skin)

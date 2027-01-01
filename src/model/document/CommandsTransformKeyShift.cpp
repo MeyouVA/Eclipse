@@ -1,5 +1,6 @@
 // Eclipse - atomically move a reviewed block of ordinary transform keys.
 #include "model/document/CommandsPrivate.h"
+#include "model/scene/LayerReferences.h"
 
 #include <QLocale>
 
@@ -142,7 +143,7 @@ Document::TransformKeyShift Document::inspectTransformKeyShift(QVector<int> cons
     }
     for (int i = 0; i < scene.layers.size(); ++i) {
         Layer const& layer = scene.layers[i];
-        if (std::any_of(layer.drivers.cbegin(), layer.drivers.cend(), [&](Driver const& driver) { return affected.contains(driver.source); })
+        if (std::any_of(affected.cbegin(), affected.cend(), [&](int id) { return LayerReferences::follows(layer, id); })
             || std::any_of(layer.constraint.anchors.cbegin(), layer.constraint.anchors.cend(), [&](int id) { return affected.contains(id); }))
             return deny(tr("%1 is driven by one of these transforms. Its timing was not changed.").arg(layerLabel(layer, i)));
     }

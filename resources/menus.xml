@@ -761,6 +761,11 @@
    <item id="ShowAttributeInformation" text="Attribute &amp;Information..." responder="window" slot="onActionShowAttributeInformation()"/>
    <item id="ConvertToSplitPosition" text="Convert to Split Positio&amp;n..." responder="window" slot="onActionConvertToSplitPosition()" tooltip="The selected layers' positions split into X, Y and Z, each going its own way, with their paths kept."/>
    <item id="ConvertToPathPosition" text="Remove Split Position" responder="window" slot="onActionConvertToPathPosition()" tooltip="The selected layers' positions put back on a path through their keyframes, that control points can bend."/>
+   <menu id="AnimationReactions" text="Reacti&amp;ons">
+    <item id="RecordReaction" icon="anim/reaction" text="&amp;Record Reaction" checkable="true" responder="reactionsView" slot="onActionRecordReaction(bool)" tooltip="Change the current layer and pose others as they should follow; picked again, that is kept and the keyframes go back"/>
+    <item id="CancelReaction" text="&amp;Cancel Recording" responder="reactionsView" slot="onActionCancelReaction()" tooltip="Every layer back where it was, nothing kept"/>
+    <item id="RemoveReaction" text="Re&amp;move Reaction" responder="reactionsView" slot="onActionRemoveReaction()" tooltip="The reaction picked in the Reactions view"/>
+   </menu>
    <menu id="AnimationControllers" text="&amp;Controllers">
     <item id="ReassignTargetAttributes" text="&amp;Reassign Target Attributes..." responder="window" slot="onActionReassignTargetAttributes()"/>
     <item id="RemoveAttributeBinding" text="Remove Attribute &amp;Binding..." responder="window" slot="onActionRemoveAttributeBinding()"/>

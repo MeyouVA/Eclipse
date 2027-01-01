@@ -10,6 +10,7 @@
 
 #include "model/document/Commands.h"
 #include "model/geometry/Deform.h"
+#include "model/scene/ScenePose.h"
 #include "render/effects/Effects.h"
 
 bool Canvas::gradientValid() const
@@ -307,7 +308,7 @@ void Canvas::ikDown(QPointF widgetPos)
             return;
     }
     Layer const& layer = m_document->scene().layers[m_layer];
-    m_poseStart = m_dragPose = layer.poseAt(m_frame);
+    m_poseStart = m_dragPose = ScenePose::asShown(m_document->scene(), m_layer, m_frame, layer.poseAt(m_frame));
     m_world0 = m_document->scene().worldTransform(m_layer, m_frame);
     m_dragStartScene = toScene(widgetPos);
     if (grabbed < 0) {

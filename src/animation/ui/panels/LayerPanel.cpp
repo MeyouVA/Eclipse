@@ -26,6 +26,7 @@
 #include <algorithm>
 
 #include "model/document/Commands.h"
+#include "model/scene/ScenePose.h"
 #include "animation/ui/panels/EffectsPanel.h"
 
 QDoubleSpinBox* LayerPanel::number(double min, double max, double step, int decimals)
@@ -686,20 +687,20 @@ void LayerPanel::applyPose()
     // (Compared with what the boxes were showing - the pose as the scene has it, values that follow other layers' too.)
     Pose const seen = scene.poseOf(m_layer, m_frame);
     Pose pose = now;
-    auto take = [](double& field, double was, double shown, double step) {
-        if (std::abs(shown - was) > step)
-            field = shown;
+    auto take = [&](double Pose::* field, double shown, double step) {
+        if (std::abs(shown - seen.*field) > step)
+            pose.*field = ScenePose::ownValue(scene, m_layer, m_frame, field, shown);
     };
-    take(pose.x, seen.x, m_x->value(), 0.006);
-    take(pose.y, seen.y, m_y->value(), 0.006);
-    take(pose.z, seen.z, m_z->value(), 0.006);
-    take(pose.rotX, seen.rotX, m_rotX->value(), 0.006);
-    take(pose.rotY, seen.rotY, m_rotY->value(), 0.006);
-    take(pose.scaleX, seen.scaleX, keep(m_scaleX->value()), 0.0006);
-    take(pose.scaleY, seen.scaleY, keep(m_scaleY->value()), 0.0006);
-    take(pose.rotation, seen.rotation, m_angle->value(), 0.006);
-    take(pose.skew, seen.skew, m_skew->value(), 0.006);
-    take(pose.opacity, seen.opacity, m_opacity->value() / 100.0, 0.006);
+    take(&Pose::x, m_x->value(), 0.006);
+    take(&Pose::y, m_y->value(), 0.006);
+    take(&Pose::z, m_z->value(), 0.006);
+    take(&Pose::rotX, m_rotX->value(), 0.006);
+    take(&Pose::rotY, m_rotY->value(), 0.006);
+    take(&Pose::scaleX, keep(m_scaleX->value()), 0.0006);
+    take(&Pose::scaleY, keep(m_scaleY->value()), 0.0006);
+    take(&Pose::rotation, m_angle->value(), 0.006);
+    take(&Pose::skew, m_skew->value(), 0.006);
+    take(&Pose::opacity, m_opacity->value() / 100.0, 0.006);
     Layer const& layer = scene.layers[m_layer];
     if (!layer.separateScale && pose.scaleX != now.scaleX)
         pose.scaleY = now.scaleY * pose.scaleX / now.scaleX;    // locked: in proportion

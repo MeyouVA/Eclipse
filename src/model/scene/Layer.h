@@ -2,6 +2,7 @@
 #pragma once
 
 #include "model/scene/Effect.h"
+#include "model/scene/Reaction.h"
 
 #include <QPointF>
 #include <QPolygonF>
@@ -496,8 +497,10 @@ struct Layer {
     QVector<SkinDab> skin;
     // Values of its pose that follow other layers' (attribute controls): these take the place of its keyframes for them.
     QVector<Driver> drivers;
+    // What it does when a value of another layer changes, on top of its own pose.
+    QVector<Reaction> reactions;
     // Whether any of its pose is read from other layers: what cannot carry that along asks here, not each way there is.
-    bool followsLayers() const { return !drivers.isEmpty(); }
+    bool followsLayers() const { return !drivers.isEmpty() || !reactions.isEmpty(); }
     // Values linked to function columns (one link a value at most).
     QVector<ValueLink> links;
     // Its function columns hidden in the Xsheet (a bit for each Driver::Value).

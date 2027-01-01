@@ -2,6 +2,7 @@
 #include "canvas/tools/Tools.h"
 
 #include "model/document/Commands.h"
+#include "model/scene/ScenePose.h"
 
 #include <QLineF>
 
@@ -32,7 +33,8 @@ void SplineOffsetTool::preview(PoseOverride& over) const
     // The layer where its moved path has it on this frame.
     over.layer = layer();
     over.frame = frame();
-    over.pose = document().scene().layers[layer()].poseAt(frame());
+    Scene const& scene = document().scene();
+    over.pose = ScenePose::asShown(scene, layer(), frame(), scene.layers[layer()].poseAt(frame()));
     QPointF const by = offset();
     over.pose.x += by.x();
     over.pose.y += by.y();
