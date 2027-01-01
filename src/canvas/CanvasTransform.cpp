@@ -44,7 +44,7 @@ QRectF Canvas::layerBounds(int layerIndex) const
         QTransform const toSubject = scene.worldTransform(l, m_frame) * inv;
         // (As a deformer shows it: bent along its bones, pulled by its curve or envelope.)
         Layer const& sub = scene.layers[l];
-        QRectF const own = sub.bonesAt(m_frame).size() >= 2 || sub.hasWarp() ? Deform::shown(sub.drawings[index], sub, sub.poseAt(m_frame)).bounds() : sub.drawings[index].bounds();
+        QRectF const own = sub.bonesAt(m_frame).size() >= 2 || sub.hasWarp() ? Deform::shown(sub.drawings[index], sub, scene.poseOf(l, m_frame)).bounds() : sub.drawings[index].bounds();
         QRectF const b = toSubject.map(QPolygonF(own)).boundingRect();
         r = r.isNull() ? b : r.united(b);
     }

@@ -1,5 +1,6 @@
 // Eclipse - the scene: cameras, depth and turning in space - where each layer is seen.
 #include "model/scene/Scene.h"
+#include "model/scene/ScenePose.h"
 
 #include "model/geometry/Deform.h"
 
@@ -87,47 +88,12 @@ struct Mat4 {
     }
 };
 
-Pose poseFor(Scene const& scene, int layer, int frame, PoseOverride const* over)
-{
-    Pose const* const other = over ? over->otherPose(layer, frame) : nullptr;
-    Pose pose = over && over->layer == layer && over->frame == frame && !over->hasMatrix ? over->pose : other ? *other
-                                                                                                          : scene.layers[layer].poseAt(scene.layers[layer].loopedFrame(frame));
-    Layer const& l = scene.layers[layer];
-    if (!l.enable3d) {
-        pose.rotX = 0.0;
-        pose.rotY = 0.0;
-    }
-    // The values linked to function columns: as the columns have them.
-    for (ValueLink const& link : (other || (over && over->layer == layer && over->frame == frame && !over->hasMatrix)) ? QVector<ValueLink>() : l.links)
-        if (FunctionColumn const* column = scene.function(link.function)) {
-            double v = column->valueFor(link.value, frame, scene);
-            if (link.value == Driver::Opacity)
-                v = std::clamp(v, 0.0, 1.0);
-            Driver::write(pose, link.value, v);
-        }
-    if (l.drivers.isEmpty())
-        return pose;
-    // The values that follow other layers.  (A loop of layers following one another goes no deeper than a few rounds.)
-    static thread_local int depth = 0;
-    if (depth >= 8)
-        return pose;
-    ++depth;
-    for (Driver const& d : l.drivers) {
-        int const from = scene.layerIndex(d.source);
-        if (from < 0 || from == layer)
-            continue;
-        Driver::write(pose, d.value, Driver::read(poseFor(scene, from, frame, over), d.sourceValue) * d.factor + d.offset);
-    }
-    --depth;
-    return pose;
-}
-
 // From a layer to what it hangs under, on the flat sheet.
 QTransform localFor(Scene const& scene, int layer, int frame, PoseOverride const* over)
 {
     if (over && over->layer == layer && over->frame == frame && over->hasMatrix)
         return over->matrix;
-    return scene.layers[layer].matrixFor(poseFor(scene, layer, frame, over), scene.pivotOf(layer, frame));
+    return scene.layers[layer].matrixFor(ScenePose::at(scene, layer, frame, over), scene.pivotOf(layer, frame));
 }
 
 // A parent's matrix without its scaling: turned and moved only.
@@ -350,7 +316,7 @@ bool constrainedParent(Scene const& scene, int layer, int frame, PoseOverride co
         return true;
     }
     case Constraint::Limit: {
-        double const amount = std::clamp(poseFor(scene, layer, frame, over).constraint, 0.0, 1.0);
+        double const amount = std::clamp(ScenePose::at(scene, layer, frame, over).constraint, 0.0, 1.0);
         Parts const full = partsOf(chainOf(parent, frame));
         Parts limited = full;
         Parts const none;
@@ -376,7 +342,7 @@ bool constrainedParent(Scene const& scene, int layer, int frame, PoseOverride co
         if (anchors.isEmpty())
             return false;
         int const a = anchors.size() >= 2 ? anchors[0] : parent, b = anchors.size() >= 2 ? anchors[1] : anchors[0];
-        double const amount = std::clamp(poseFor(scene, layer, frame, over).constraint, 0.0, 1.0);
+        double const amount = std::clamp(ScenePose::at(scene, layer, frame, over).constraint, 0.0, 1.0);
         out = fromParts(mixed(partsOf(chainOf(a, frame)), partsOf(chainOf(b, frame)), amount));
         return true;
     }
@@ -425,9 +391,9 @@ QTransform flatChain(Scene const& scene, int layer, int frame, PoseOverride cons
             return t * held;
         int const parent = scene.parentIndex(layer);
         if (parent >= 0 && scene.layers[layer].parentBone >= 0)
-            t = t * Deform::boneTransform(scene.layers[parent].bonesAt(frame), poseFor(scene, parent, frame, over).bend, scene.layers[layer].parentBone);
+            t = t * Deform::boneTransform(scene.layers[parent].bonesAt(frame), ScenePose::at(scene, parent, frame, over).bend, scene.layers[layer].parentBone);
         else if (parent >= 0 && !scene.layers[layer].trackers.isEmpty())
-            t = t * Deform::trackerTransform(scene.layers[parent], poseFor(scene, parent, frame, over), scene.layers[layer].trackers, scene.layers[layer].trackerSampling);
+            t = t * Deform::trackerTransform(scene.layers[parent], ScenePose::at(scene, parent, frame, over), scene.layers[layer].trackers, scene.layers[layer].trackerSampling);
         if (parent >= 0 && scene.layers[layer].ignoreParentScale)
             return t * withoutScale(flatChain(scene, parent, frame, over));
     }
@@ -438,7 +404,7 @@ QTransform flatChain(Scene const& scene, int layer, int frame, PoseOverride cons
 Mat4 cameraTurn(Scene const& scene, int frame, PoseOverride const* over, double x, double y, double z, bool back)
 {
     int const camera = scene.cameraIndex();
-    Pose const pose = camera >= 0 ? poseFor(scene, camera, frame, over) : Pose();
+    Pose const pose = camera >= 0 ? ScenePose::at(scene, camera, frame, over) : Pose();
     if (pose.rotX == 0.0 && pose.rotY == 0.0)
         return Mat4();
     if (back)
@@ -481,7 +447,7 @@ Mat4 spaceChain(Scene const& scene, int layer, int frame, PoseOverride const* ov
     Mat4 t;
     for (int guard = 0; layer >= 0 && layer < scene.layers.size() && guard < 256; ++guard, layer = scene.parentIndex(layer)) {
         Layer const& l = scene.layers[layer];
-        Pose const pose = poseFor(scene, layer, frame, over);
+        Pose const pose = ScenePose::at(scene, layer, frame, over);
         t = t * Mat4::flat(localFor(scene, layer, frame, over));
         // (A 3D model turns in its own picture: the sheet of it stays flat.)
         if ((pose.rotX != 0.0 || pose.rotY != 0.0) && !l.modelAt(frame)) {
@@ -496,9 +462,9 @@ Mat4 spaceChain(Scene const& scene, int layer, int frame, PoseOverride const* ov
             return t * Mat4::flat(held);
         int const parent = scene.parentIndex(layer);
         if (parent >= 0 && l.parentBone >= 0)
-            t = t * Mat4::flat(Deform::boneTransform(scene.layers[parent].bonesAt(frame), poseFor(scene, parent, frame, over).bend, l.parentBone));
+            t = t * Mat4::flat(Deform::boneTransform(scene.layers[parent].bonesAt(frame), ScenePose::at(scene, parent, frame, over).bend, l.parentBone));
         else if (parent >= 0 && !l.trackers.isEmpty())
-            t = t * Mat4::flat(Deform::trackerTransform(scene.layers[parent], poseFor(scene, parent, frame, over), l.trackers, l.trackerSampling));
+            t = t * Mat4::flat(Deform::trackerTransform(scene.layers[parent], ScenePose::at(scene, parent, frame, over), l.trackers, l.trackerSampling));
     }
     return t;
 }
@@ -531,7 +497,7 @@ double Layer::fovAt(int frame) const
 bool Scene::turned(int layer, int frame, PoseOverride const* over) const
 {
     for (int guard = 0; layer >= 0 && layer < layers.size() && guard < 256; ++guard, layer = parentIndex(layer)) {
-        Pose const pose = poseFor(*this, layer, frame, over);
+        Pose const pose = ScenePose::at(*this, layer, frame, over);
         if ((pose.rotX != 0.0 || pose.rotY != 0.0) && !layers[layer].modelAt(frame))
             return true;
     }
@@ -555,7 +521,7 @@ void Scene::depthPlane(int layer, int frame, double& a, double& b, double& c) co
         return;
     Mat4 space = spaceOf(*this, layer, frame, nullptr);
     int const camera = cameraIndex();
-    Pose const cameraPose = camera >= 0 ? poseFor(*this, camera, frame, nullptr) : Pose();
+    Pose const cameraPose = camera >= 0 ? ScenePose::at(*this, camera, frame, nullptr) : Pose();
     QTransform const lens = cameraTransform(frame);
     if ((cameraPose.rotX != 0.0 || cameraPose.rotY != 0.0) && lens.isInvertible()) {
         // As worldTransform() has it: what a turned camera sees is turned the other way.
@@ -585,7 +551,7 @@ double Scene::depthOf(int layer, int frame, PoseOverride const* over) const
     double z = 0.0;
     bool const pinned = layers[layer].kind != Layer::Camera && cameraAlignmentOf(layer) == Layer::PinToCamera && cameraIndex() >= 0;
     for (int guard = 0; layer >= 0 && layer < layers.size() && guard < 256; ++guard, layer = parentIndex(layer))
-        z += poseFor(*this, layer, frame, over).z;
+        z += ScenePose::at(*this, layer, frame, over).z;
     return pinned ? z + depthOf(cameraIndex(), frame, over) : z;
 }
 
@@ -760,7 +726,7 @@ QTransform Scene::spaceTransform(int layer, int frame, PoseOverride const* over)
     if (layers[layer].kind == Layer::Camera)
         return flatTransform(layer, frame, over);
     int const camera = cameraIndex();
-    Pose const cameraPose = camera >= 0 ? poseFor(*this, camera, frame, over) : Pose();
+    Pose const cameraPose = camera >= 0 ? ScenePose::at(*this, camera, frame, over) : Pose();
     bool const cameraTurned = cameraPose.rotX != 0.0 || cameraPose.rotY != 0.0;
     if (turned(layer, frame, over) || cameraTurned) {
         QTransform const lens = cameraTransform(frame);
@@ -818,7 +784,7 @@ QPointF Scene::pivotOf(int layer, int frame) const
         // A drawing hung right on the peg that gives it its pivot: where that is, in the peg's own space.
         for (int c = 0; c < layers.size(); ++c)
             if (layers[c].parent == l.id && layers[c].embeddedPivot == Layer::PivotOnParentPeg && drawingPivot(c, &p))
-                return layers[c].matrixFor(layers[c].poseAt(frame), layers[c].pivot).map(p);
+                return layers[c].matrixFor(ScenePose::at(*this, c, frame), layers[c].pivot).map(p);
     }
     return l.pivot;
 }
@@ -859,7 +825,7 @@ Pose Scene::poseOf(int layer, int frame, PoseOverride const* over) const
 {
     if (layer < 0 || layer >= layers.size())
         return Pose();
-    return poseFor(*this, layer, frame, over);
+    return ScenePose::at(*this, layer, frame, over);
 }
 
 Constraint Scene::bakedConstraint(int layer, int frame, bool immediateOnly) const

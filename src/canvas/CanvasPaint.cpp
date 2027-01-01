@@ -602,7 +602,7 @@ void Canvas::paintLayerDrawingScoped(QPainter& painter, Scene const& scene, int 
             picture();
         } else {
             Effect const& emitter = layer.effects[thrown];
-            double const rate = layer.effectAmount(thrown, layer.poseAt(frame));
+            double const rate = layer.effectAmount(thrown, scene.poseOf(l, frame));
             QTransform const now = scene.worldTransform(l, frame);
             QTransform const base = off.transform();
             QImage plain;
@@ -672,7 +672,7 @@ void Canvas::paintLayerDrawingScoped(QPainter& painter, Scene const& scene, int 
             if (wall >= 0 && wall != l) {
                 int const index = scene.layers[wall].drawingAt(frame);
                 if (index != Layer::kNoDrawing) {
-                    Drawing const shown = Deform::shown(scene.layers[wall].drawings[index], scene.layers[wall], scene.layers[wall].poseAt(frame));
+                    Drawing const shown = Deform::shown(scene.layers[wall].drawings[index], scene.layers[wall], scene.poseOf(wall, frame));
                     obstacle.setFillRule(Qt::WindingFill);
                     for (Fill const& f : shown.fills)
                         for (QPolygonF const& outline : f.outlines)
@@ -701,7 +701,7 @@ void Canvas::paintLayerDrawingScoped(QPainter& painter, Scene const& scene, int 
                     return nullptr;
                 auto found = cycleDrawings.find(k);
                 if (found == cycleDrawings.end())
-                    found = cycleDrawings.insert(k, Deform::shown(layer.drawings[(shownIndex + k) % layer.drawings.size()], layer, layer.poseAt(frame)));
+                    found = cycleDrawings.insert(k, Deform::shown(layer.drawings[(shownIndex + k) % layer.drawings.size()], layer, scene.poseOf(l, frame)));
                 return &*found;
             };
             QColor dotColour = Qt::black;
@@ -769,7 +769,7 @@ void Canvas::paintLayerDrawingScoped(QPainter& painter, Scene const& scene, int 
         bool generated = false;
         for (Effect const& me : matteLayer.effects)
             generated = generated || (me.enabled && me.type == Effect::MatteGenerator);
-        Drawing const shownMatte = Deform::shown(matteLayer.drawings[index], matteLayer, matteLayer.poseAt(frame));
+        Drawing const shownMatte = Deform::shown(matteLayer.drawings[index], matteLayer, scene.poseOf(m, frame));
         if (!generated || tMatteDepth >= 2) {
             paintDrawingOpaque(mp, scene, shownMatte, nullptr);
             return;

@@ -98,7 +98,7 @@ void Scene::timedFrames(int l, int frame, int* drawingFrame, int* transformFrame
                     return std::clamp(e.value("resume") > 0.5 ? at : looped(outTo) + (at - outTo), 0, last);
                 }
                 if (e.value("useTarget") > 0.5)
-                    return std::clamp(int(std::lround(layer.effectAmount(i, layer.poseAt(frame)))) - 1, 0, last);
+                    return std::clamp(int(std::lround(layer.effectAmount(i, poseOf(l, frame)))) - 1, 0, last);
                 return std::clamp(at + int(std::lround(e.value("offset"))), 0, last);
             };
             if (e.type == Effect::HoldTiming || e.type == Effect::HoldTransformationTiming || e.type == Effect::Retime || e.type == Effect::RetimeTransformation

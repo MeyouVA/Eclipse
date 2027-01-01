@@ -559,7 +559,7 @@ void Graph3DView::rebuild()
         if (!item)
             continue;
         Layer const& layer = scene.layers[l];
-        Pose const pose = layer.poseAt(m_frame);
+        Pose const pose = scene.poseOf(l, m_frame);
         item->setText(0, tr("%1  (%2)").arg(layer.name, tr(kKinds[layer.kind])));
         if (item->checkState(0) != (layer.visible ? Qt::Checked : Qt::Unchecked))
             item->setCheckState(0, layer.visible ? Qt::Checked : Qt::Unchecked);

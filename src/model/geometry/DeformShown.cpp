@@ -39,7 +39,7 @@ bool gameChain(Scene const& scene, int layer, int frame, QVector<int>& chain, QV
     if (chain.isEmpty())
         return false;
     std::reverse(chain.begin(), chain.end());      // from the first bone to the last
-    auto local = [&scene](int l, int f) { return scene.layers[l].matrixFor(scene.layers[l].poseAt(f)); };
+    auto local = [&scene](int l, int f) { return scene.layers[l].matrixFor(scene.poseOf(l, f)); };
     QVector<QTransform> toRoot(chain.size());
     for (int i = 0; i < chain.size(); ++i)
         toRoot[i] = i == 0 ? QTransform() : local(chain[i], 0) * toRoot[i - 1];
@@ -47,7 +47,7 @@ bool gameChain(Scene const& scene, int layer, int frame, QVector<int>& chain, QV
     for (int i = 0; i < chain.size(); ++i) {
         Layer const& bone = scene.layers[chain[i]];
         joints.push_back(toRoot[i].map(bone.pivot));
-        bend.push_back(bone.poseAt(frame).rotation - bone.poseAt(0).rotation);
+        bend.push_back(scene.poseOf(chain[i], frame).rotation - scene.poseOf(chain[i], 0).rotation);
     }
     Layer const& last = scene.layers[chain.last()];
     joints.push_back(toRoot.last().map(last.pivot + QPointF(last.boneLength, 0.0)));
@@ -92,8 +92,10 @@ Drawing bentOnBones(Scene const& scene, int layer, int frame, Drawing const& dra
     PoseOverride over;
     over.layer = root;
     over.frame = frame;
-    over.pose = scene.layers[root].poseAt(frame);
-    over.pose.rotation = scene.layers[root].poseAt(0).rotation;
+    Pose held = scene.poseOf(root, frame);
+    held.rotation = scene.poseOf(root, 0).rotation;
+    over.hasMatrix = true;      // (so that nothing the bone follows turns it again)
+    over.matrix = scene.layers[root].matrixFor(held, scene.pivotOf(root, frame));
     QTransform const rootNow = scene.worldTransform(root, frame, &over), here = scene.worldTransform(layer, frame);
     if (!here.isInvertible())
         return drawing;
@@ -115,7 +117,7 @@ Drawing ridden(Scene const& scene, int layer, int frame, Drawing const& drawing)
         Layer const& up = scene.layers[a];
         if (!up.hasWarp())
             continue;
-        Pose const pose = up.poseAt(frame);
+        Pose const pose = scene.poseOf(a, frame);
         if (!isWarped(up.warp, up.warpClosed, pose.warp))
             continue;
         // Into the coordinates of that layer, where its deformer lies; reshaped there; and back.
