@@ -148,9 +148,12 @@ struct Stroke {
     // The index of the point after which a new point at `p` would go.
     int segmentAt(QPointF p) const;
     void fit(double tolerance, double cornerDegrees = 50.0);
+    // The same for a line from the pen, whose samples say where its corners are.
+    void fitDrawn(double tolerance);
     void setCorner(int index, bool corner);
     // Whether the line turns sharply at a point (always, on a line of straight pieces).
     bool isCorner(int index) const;
+    void fitSamples(double tolerance, double cornerDegrees, bool drawn);
     void handlesAt(int index, QPointF& in, QPointF& out) const;
     // Gives a point its handles; the stroke becomes a curve if it was not one.
     void setHandles(int index, QPointF in, QPointF out);

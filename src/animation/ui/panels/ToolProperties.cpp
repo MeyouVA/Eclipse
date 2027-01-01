@@ -52,11 +52,17 @@ QPixmap ToolProperties::strokePicture(QSize size, double thickness, bool taper)
         // A brush swells in the middle and thins at its ends.
         p.setPen(Qt::NoPen);
         p.setBrush(QColor(20, 20, 20));
-        for (int i = 0; i <= 120; ++i) {
-            double const t = i / 120.0;
-            double const r = std::max(0.5, shown / 2.0 * std::sin(t * 3.14159265358979323846));
-            p.drawEllipse(wave.pointAtPercent(t), r, r);
+        int const steps = std::clamp(int(w / 3.0), 24, 400);
+        QPolygonF above, below;
+        for (int i = 0; i <= steps; ++i) {
+            double const t = double(i) / steps;
+            double const half = std::max(0.4, shown / 2.0 * std::sin(t * 3.14159265358979323846));
+            double const angle = wave.angleAtPercent(t) * 3.14159265358979323846 / 180.0;
+            QPointF const side(std::sin(angle) * half, std::cos(angle) * half), at = wave.pointAtPercent(t);
+            above << at - side;
+            below.prepend(at + side);
         }
+        p.drawPolygon(above + below, Qt::WindingFill);
     }
     return pixmap;
 }

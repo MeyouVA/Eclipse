@@ -49,19 +49,18 @@ bool keepContourWithinOutline(Stroke& fitted, QPolygonF const& outline, int star
     for (int i = 0; i < spans; ++i)
         for (int edge = source[i] - 1; edge <= source[i + 1] && !checkSpan[i]; ++edge)
             checkSpan[i] = sparseEdge(edge);
-    if (!checkSpan.contains(true))
-        return true;
-
     QVector<bool> straighten(spans, false);
     QVector<int> segmentOf;
     QVector<StrokePoint> const samples = fitted.path(&segmentOf);
     for (int i = 0; i < samples.size(); ++i) {
         int const span = segmentOf[i];
-        if (!checkSpan[span] || straighten[span])
+        if (straighten[span])
             continue;
+        // (Elsewhere only a curve that strays well off: one that runs past a tip, or bulges between two far samples.)
+        double const allowed = checkSpan[span] ? reach : reach * 3.0;
         bool withinLimit = false;
         for (int j = source[span]; j < source[span + 1] && !withinLimit; ++j)
-            withinLimit = distanceToSegment(samples[i].pos, original(j), original(j + 1)) <= reach;
+            withinLimit = distanceToSegment(samples[i].pos, original(j), original(j + 1)) <= allowed;
         straighten[span] = !withinLimit;
     }
     if (!straighten.contains(true))

@@ -10,6 +10,16 @@
 
 void Stroke::fit(double tolerance, double cornerDegrees)
 {
+    fitSamples(tolerance, cornerDegrees, false);
+}
+
+void Stroke::fitDrawn(double tolerance)
+{
+    fitSamples(tolerance, 180.0, true);
+}
+
+void Stroke::fitSamples(double tolerance, double cornerDegrees, bool drawn)
+{
     // Samples on top of one another say nothing and upset the arithmetic.
     QVector<StrokePoint> d;
     for (StrokePoint const& sample : std::as_const(points))
@@ -49,7 +59,13 @@ void Stroke::fit(double tolerance, double cornerDegrees)
     double const cornerCosine = std::cos(std::clamp(cornerDegrees, 0.0, 180.0) * 3.14159265358979323846 / 180.0);
     QVector<int> anchors{0};
     QVector<bool> isCorner{false};
-    for (int k = 1; k + 1 < kept.size(); ++k) {
+    // (A pen line has its corners marked already.)
+    for (int i = 1; drawn && i + 1 < n; ++i)
+        if (d[i].corner) {
+            anchors.push_back(i);
+            isCorner.push_back(true);
+        }
+    for (int k = 1; !drawn && k + 1 < kept.size(); ++k) {
         QPointF const in = d[kept[k]].pos - d[kept[k - 1]].pos, out = d[kept[k + 1]].pos - d[kept[k]].pos;
         double const lengths = length(in) * length(out);
         if (lengths > 0.0 && dot(in, out) / lengths < cornerCosine) {
@@ -107,8 +123,8 @@ void Stroke::fit(double tolerance, double cornerDegrees)
             if (i < last && i > back)
                 back = i;
         }
-        QPointF t1 = unit(d[towards].pos - d[first].pos);
-        QPointF t2 = unit(d[back].pos - d[last].pos);
+        QPointF t1 = drawn ? endDirection(d, first, towards) : unit(d[towards].pos - d[first].pos);
+        QPointF t2 = drawn ? endDirection(d, last, back) : unit(d[back].pos - d[last].pos);
         if (t1.isNull())
             t1 = directionFrom(d, first, last, reach);
         if (t2.isNull())

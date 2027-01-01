@@ -70,6 +70,28 @@ QPointF directionThrough(QVector<StrokePoint> const& d, int at, int low, int hig
     return unit(d[after].pos - d[before].pos);
 }
 
+// The direction in which the line leaves an end: that of the curve there, not of the chord to the next place kept.
+QPointF endDirection(QVector<StrokePoint> const& d, int from, int to)
+{
+    QPointF const chord = d[to].pos - d[from].pos;
+    QPointF const whole = unit(chord);
+    double const half = length(chord) / 2.0;
+    int const step = to > from ? 1 : -1;
+    for (int i = from + step; i != to; i += step) {
+        QPointF const way = d[i].pos - d[from].pos;
+        double const gone = length(way);
+        if (gone < half)
+            continue;
+        // (On an arc the chord turns evenly with its length: carried back to no length at all.)
+        double const share = gone / (half * 2.0);
+        if (share > 0.8)
+            break;
+        QPointF const near = unit(way);
+        return unit(near + (near - whole) * (share / (1.0 - share)));
+    }
+    return whole;
+}
+
 Piece shape(QVector<StrokePoint> const& d, int first, int last, QVector<double> const& u, QPointF t1, QPointF t2)
 {
     QPointF const p0 = d[first].pos, p3 = d[last].pos;

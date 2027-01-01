@@ -240,14 +240,9 @@ bool Canvas::penUpDraw(Drag drag)
         update();
         return true;
     }
-    double pressed = 1.0;
-    if (!m_rawPressure.isEmpty()) {
-        pressed = 0.0;
-        for (float p : std::as_const(m_rawPressure))
-            pressed += p;
-        pressed /= m_rawPressure.size();
-    }
-    double const tolerance = (0.2 + smoothingFor(pressed) * 0.038) / m_zoom;
+    settlePenLine(m_stroke);
+    int const smoothing = smoothingFor(meanPressure());
+    double const tolerance = (0.2 + smoothing * 0.01) / m_zoom;
     if (m_tool == Pencil && m_pencilMinOpacity < 100)
         smoothOpacity(m_stroke, m_opacitySmoothing);
     bool const ownThick = (m_tool == Pencil || m_tool == Brush) && m_stroke.width > 0.0f && !bitmapNow();
@@ -292,7 +287,11 @@ bool Canvas::penUpDraw(Drag drag)
             point.pressure = 1.0f;
             point.lean = 0.0f;
         }
-    m_stroke.fit(tolerance, m_cornerAngle);
+    // (With no smoothing every tremble is wanted as it is.)
+    if (smoothing > 0)
+        m_stroke.fitDrawn(tolerance);
+    else
+        m_stroke.fit(tolerance, m_cornerAngle);
     if (ownThick)
         m_stroke.takeThicknessFrom(drawnSamples);
     if (m_tool == StrokeTool && m_lineOptions.straight) {

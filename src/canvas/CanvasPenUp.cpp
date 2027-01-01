@@ -19,6 +19,15 @@
 
 #include "model/document/Commands.h"
 
+// How near a brush shape's edge keeps to the line's own: a part of a pixel, and never much of a thin line.
+static double edgeTolerance(Stroke const& line, double zoom)
+{
+    double thickest = 0.0;
+    for (StrokePoint const& point : line.path())
+        thickest = std::max(thickest, double(line.width) * point.pressure);
+    return std::clamp(std::min(0.2 / std::max(zoom, 1e-6), thickest * 0.025), 0.02, 0.5);
+}
+
 void Canvas::commitPenStroke(Stroke const& drawn, double tolerance)
 {
     // Independent Bitmap Colour: on a bitmap layer the stroke is in the bitmap colour.
@@ -52,7 +61,7 @@ void Canvas::commitPenStroke(Stroke const& drawn, double tolerance)
         bool const asShape = m_tool == Brush && m_brushShapes;
         Fill shape;
         if (asShape) {
-            shape = Fill::fromStroke(stroke, std::max(tolerance * 0.5, 0.05));
+            shape = Fill::fromStroke(stroke, edgeTolerance(stroke, m_zoom));
             brushTextureOn(shape);
             if (shape.outlines.isEmpty())
                 return;
@@ -73,7 +82,7 @@ void Canvas::commitPenStroke(Stroke const& drawn, double tolerance)
             if (share < 1.0) {
                 Stroke thinner = stroke;
                 thinner.width = float(stroke.width * share);
-                piece = Fill::fromStroke(thinner, std::max(tolerance * 0.5, 0.05));
+                piece = Fill::fromStroke(thinner, edgeTolerance(thinner, m_zoom));
                 piece.texture = shape.texture;
                 piece.textureAmount = shape.textureAmount;
                 piece.textureCrisp = shape.textureCrisp;
@@ -150,7 +159,7 @@ void Canvas::commitPenStroke(Stroke const& drawn, double tolerance)
         return;
     }
     if (m_tool == Brush && m_brushShapes) {
-        double const fine = std::max(tolerance * 0.5, 0.05);
+        double const fine = edgeTolerance(stroke, m_zoom);
         Fill shape = Fill::fromStroke(stroke, fine);
         brushTextureOn(shape);
         if (!shape.outlines.isEmpty()) {

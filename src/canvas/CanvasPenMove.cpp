@@ -369,8 +369,12 @@ void Canvas::penMove(QPointF widgetPos, float pressure, Qt::KeyboardModifiers mo
         // With the stabiliser the line follows the pen at a distance.
         QPointF at = p;
         if (m_stabiliser != StabiliserOff && (m_tool == Brush || m_tool == Pencil)) {
+            // (A quick move goes in short steps, so that the line keeps as near to a fast pen as to a slow one.)
+            QPointF const was = m_stabiliserPen;
+            int const steps = std::clamp(int(std::ceil(QLineF(was, p).length() * m_zoom / 20.0)), 1, 200);
+            for (int i = 1; i <= steps; ++i)
+                m_stabiliserLine = stabilised(m_stabiliserLine, was + (p - was) * (double(i) / steps), m_stabiliserStrength);
             m_stabiliserPen = p;
-            m_stabiliserLine = stabilised(m_stabiliserLine, p, m_stabiliserStrength);
             at = m_stabiliserLine;
         }
         // Skip samples that did not move: they add weight to the file and nothing to the line.

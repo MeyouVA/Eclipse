@@ -460,6 +460,13 @@ public:
         return int(std::lround(m_smoothing * share));
     }
     static void smoothOpacity(Stroke& line, int percent);
+    // The pen's line: its corners marked, its tremble smoothed between them, and the line as it is shown while it is drawn.
+    static void markCorners(QVector<StrokePoint>& points, double degrees, double pixel);
+    static void smoothSamples(QVector<StrokePoint>& points, double spread);
+    static void easeThickness(QVector<StrokePoint>& points, double width);
+    void settlePenLine(Stroke& line) const;
+    double meanPressure() const;
+    Stroke penLineNow() const;
     static QVector<StrokePoint> evenlySampled(QVector<StrokePoint> const& samples, double step);
     // The artwork of those layers on this frame, on the current layer (empty with none).
     QPainterPath overlayMask() const;
