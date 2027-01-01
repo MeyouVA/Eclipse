@@ -11,6 +11,7 @@
 #include "formats/flash/SwfExportPrivate.h"
 #include "model/geometry/Deform.h"
 #include "model/scene/Scene.h"
+#include "model/scene/ScenePose.h"
 #include "render/effects/Effects.h"
 
 using namespace swfout;
@@ -138,6 +139,7 @@ QByteArray encode(Scene const& scene, Options const& options, Report* report)
     QHash<QByteArray, int> rigidShapes;     // a layer's drawing, as it is: its shape
     QMap<int, Placement> before;            // by depth, on the frame before
     for (int f = first; f <= last; ++f) {
+        ScenePose::Kept const poses(scene);
         QTransform const camera = scene.cameraTransform(f);
         // The shape of what a layer shows on this frame, and where it goes.
         auto shapeOf = [&](int l, Placement& p) {

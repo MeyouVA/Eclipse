@@ -201,7 +201,7 @@ void Canvas::penMove(QPointF widgetPos, float pressure, Qt::KeyboardModifiers mo
     case DragQuad: {
         Scene const& scene = m_document->scene();
         Layer const& layer = scene.layers[m_layer];
-        QTransform const after = Layer::matrix(layer.poseAt(m_frame), layer.pivot) * parentSeen();
+        QTransform const after = Layer::matrix(scene.poseOf(m_layer, m_frame), layer.pivot) * parentSeen();
         if (m_quadCorner >= 0 && m_quadCorner < m_dragQuad.size())
             m_dragQuad[m_quadCorner] = onMoveGrid(after.inverted().map(toScene(widgetPos)), modifiers);
         update();

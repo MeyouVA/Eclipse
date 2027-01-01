@@ -1234,7 +1234,7 @@ private:
     QPointer<MorphInspector> m_morphInspector;
     QWidget* m_symbolTrail = nullptr;
     std::shared_ptr<struct TemplateEditing> m_templateEdit;
-    std::shared_ptr<Pose> m_copiedDeformation;
+    std::shared_ptr<Pose> m_copiedDeformation, m_copiedOwnDeformation;
     int m_ikKeyframe = 0;           // IK Keyframe: where Apply IK Constraints starts from     // Copy (the Deform tool): the deformers' pose kept to paste
     void setTemplateEditBorder(QColor const& colour);
 public:

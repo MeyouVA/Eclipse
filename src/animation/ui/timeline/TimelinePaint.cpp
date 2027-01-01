@@ -11,6 +11,7 @@
 
 #include "audio/sound/Sound.h"
 #include "model/document/Commands.h"
+#include "model/scene/ScenePose.h"
 #include <QScrollBar>
 #include "animation/ui/timeline/TimelinePaintHeadersShared.h"
 
@@ -18,6 +19,7 @@ using namespace timeline_paint_headers_shared;
 
 void Timeline::paintEvent(QPaintEvent*)
 {
+    ScenePose::Kept const poses(m_document->scene());
     QPainter p(viewport());
     TimelinePaintSpace const space = paintSpace();
     p.fillRect(0, 0, space.w, space.h, space.bg);

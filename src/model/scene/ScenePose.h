@@ -25,7 +25,7 @@ Pose at(Scene const& scene, int layer, int frame, PoseOverride const* over = nul
 // While one of these stands, poses that take many frames to work out are kept: for drawing a frame.  The scene must not change meanwhile.
 class Kept {
 public:
-    explicit Kept(Scene const& scene);
+    explicit Kept(Scene const& scene, PoseOverride const* over = nullptr);
     ~Kept();
     Kept(Kept const&) = delete;
     Kept& operator=(Kept const&) = delete;

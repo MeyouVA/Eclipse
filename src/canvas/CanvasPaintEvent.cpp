@@ -1,5 +1,6 @@
 // Eclipse - the Camera view painted: onion skin, snapshots and view modes, the layers of the frame.
 #include "canvas/Canvas.h"
+#include "model/scene/ScenePose.h"
 #include "canvas/tools/ToolKinds.h"
 #include "canvas/CanvasPaintPrivate.h"
 #include "canvas/CanvasPaintShared.h"
@@ -184,6 +185,14 @@ void Canvas::paintEvent(QPaintEvent*)
         working.setDevicePixelRatio(dpr);
         m_viewTarget = &working;
     }
+    PoseOverride const drag = dragged();
+    m_paintedDrag = drag.layer >= 0 ? &drag : nullptr;
+    m_painting = true;
+    auto const painted = qScopeGuard([this] {
+        m_painting = false;
+        m_paintedDrag = nullptr;
+    });
+    ScenePose::Kept const poses(m_document->scene(), m_paintedDrag);
     paintView();
     if (m_viewTarget) {
         m_viewTarget = nullptr;

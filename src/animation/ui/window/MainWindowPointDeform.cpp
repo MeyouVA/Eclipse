@@ -190,6 +190,12 @@ void MainWindow::onActionCopyDeformation()
     kept.warp = pose.warp;
     kept.handles = pose.handles;
     m_copiedDeformation = std::make_shared<Pose>(kept);
+    // (Put into drawings it is only what the layer itself does: what it reacts with is added to those as well.)
+    Pose const own = scene.layers[layer()].poseAt(frame());
+    kept.bend = own.bend;
+    kept.warp = own.warp;
+    kept.handles = own.handles;
+    m_copiedOwnDeformation = std::make_shared<Pose>(kept);
     statusBar()->showMessage(tr("Deformation copied: Paste Deformation keys it on another frame; Paste on Next Drawings puts it into the drawings that follow."), 6000);
 }
 
@@ -211,7 +217,7 @@ bool MainWindow::pasteDeformationNext(int count, double easeInPercent, double ea
 {
     if (!m_copiedDeformation)
         return false;
-    int const done = m_document->pasteDeformationOnNext(layer(), frame(), *m_copiedDeformation, count, easeInPercent / 100.0, easeOutPercent / 100.0);
+    int const done = m_document->pasteDeformationOnNext(layer(), frame(), *m_copiedOwnDeformation, count, easeInPercent / 100.0, easeOutPercent / 100.0);
     statusBar()->showMessage(done > 0 ? tr("The deformation put into %n drawing(s) after this frame.", nullptr, done)
                                       : tr("There are no other drawings after this frame to paste on."), 6000);
     return done > 0;

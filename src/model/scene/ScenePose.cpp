@@ -256,13 +256,13 @@ Pose ScenePose::at(Scene const& scene, int layer, int frame, PoseOverride const*
     return pose;
 }
 
-ScenePose::Kept::Kept(Scene const& scene)
+ScenePose::Kept::Kept(Scene const& scene, PoseOverride const* over)
 {
     bool const any = std::any_of(scene.layers.cbegin(), scene.layers.cend(), [](Layer const& layer) { return !layer.reactions.isEmpty(); });
-    if (!any || (s_remembered && s_remembered->scene == &scene))
+    if (!any || (s_remembered && s_remembered->scene == &scene && (!over || s_remembered->over == over)))
         return;
     m_before = s_remembered;
-    m_mine = s_remembered = new Remembered{&scene, nullptr, {}, {}};
+    m_mine = s_remembered = new Remembered{&scene, over, {}, {}};
 }
 
 ScenePose::Kept::~Kept()

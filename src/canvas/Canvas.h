@@ -997,6 +997,16 @@ private:
     QTransform worldOf(int layer, int frame) const;
     // What is being dragged, for the scene to work with in place of what it has stored.
     PoseOverride dragged() const;
+    // The same while a picture of the view is made: worked out once for all of it (nothing dragged: none).
+    bool m_painting = false;
+    PoseOverride const* m_paintedDrag = nullptr;
+    template <typename Ask> auto withDragged(Ask ask) const
+    {
+        if (m_painting)
+            return ask(m_paintedDrag);
+        PoseOverride const over = dragged();
+        return ask(over.layer >= 0 ? &over : nullptr);
+    }
     QTransform parentSeen() const;
     // From the coordinates of the current layer to those of the widget.
     QTransform layerViewTransform() const;

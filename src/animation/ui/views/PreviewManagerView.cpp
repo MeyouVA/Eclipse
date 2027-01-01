@@ -18,6 +18,7 @@
 #include "audio/sound/Sound.h"
 #include "model/document/Commands.h"
 #include "model/scene/Scene.h"
+#include "model/scene/ScenePose.h"
 #include "canvas/Canvas.h"
 #include "canvas/FrameRender.h"
 
@@ -84,6 +85,7 @@ PreviewManagerView::PreviewManagerView(Document* document, Canvas* canvas, QWidg
 
 quint64 PreviewManagerView::fingerprint(Scene const& scene, int frame)
 {
+    ScenePose::Kept const poses(scene);
     quint64 h = 1469598103934665603ull;
     auto mix = [&h](void const* at, size_t bytes) {
         unsigned char const* p = static_cast<unsigned char const*>(at);

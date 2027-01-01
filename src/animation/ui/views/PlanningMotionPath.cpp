@@ -51,6 +51,7 @@ PlanningMotionPath planningMotionPath(Scene const& scene, int index)
     }
     if (last <= first)
         return result;
+    ScenePose::Kept const poses(scene);
     Layer const& layer = scene.layers[index];
     auto pointAt = [&](int frame, PoseOverride const* over, bool key) {
         PlanningPathPoint point;

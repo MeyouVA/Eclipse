@@ -1,5 +1,6 @@
 // Eclipse - the Camera view: how the scene is looked at - zoom, turn, onion skin, from layer to view and back.
 #include "canvas/Canvas.h"
+#include "model/scene/ScenePose.h"
 #include "canvas/tools/ToolHandler.h"
 
 #include <cmath>
@@ -264,8 +265,7 @@ QTransform Canvas::worldOf(int layer, int frame) const
 {
     if (m_drawingView)
         return QTransform();            // flat: no layer, peg or bone moves the sheet
-    PoseOverride const over = dragged();
-    return m_document->scene().worldTransform(layer, frame, &over);
+    return withDragged([&](PoseOverride const* over) { return m_document->scene().worldTransform(layer, frame, over); });
 }
 
 QTransform Canvas::parentSeen() const
@@ -297,7 +297,7 @@ Pose Canvas::poseOf(int layer, int frame) const
 {
     if (layer == m_layer && frame == m_frame && posing())
         return m_dragPose;
-    return m_document->scene().poseOf(layer, frame);
+    return withDragged([&](PoseOverride const* over) { return ScenePose::at(m_document->scene(), layer, frame, over); });
 }
 
 bool Canvas::showsRest(int layer) const
