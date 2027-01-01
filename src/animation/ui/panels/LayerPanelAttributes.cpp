@@ -1,6 +1,7 @@
 // Eclipse - the Layer Properties view: drawing settings (3D, alignment, flips, clipping), attributes published on a group,
 // attributes of the user's own, and the commands of an attribute's button (offset, publish, information, bindings).
 #include "animation/ui/panels/LayerPanel.h"
+#include "actions/widgets/FlowRow.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -146,7 +147,7 @@ void LayerPanel::buildAttributeSections()
         });
     });
     drawing->addRow(tr("Alignment Rule"), m_alignment);
-    QHBoxLayout* const flips = new QHBoxLayout;
+    FlowRow* const flips = new FlowRow;
     struct Switch {
         QCheckBox** box;
         char const* text;
@@ -169,7 +170,7 @@ void LayerPanel::buildAttributeSections()
     }
     m_turnBefore->setToolTip(tr("What the layer shows is turned a quarter about the middle of the frame."));
     drawing->addRow(flips);
-    QHBoxLayout* const clip = new QHBoxLayout;
+    FlowRow* const clip = new FlowRow;
     m_clipping = new QCheckBox(tr("Clip"), m_drawingBox);
     m_clipping->setObjectName(QStringLiteral("LayerClipping"));
     m_clipping->setToolTip(tr("Only what lies in the frame shows (made larger or smaller by the factors), in the layer's own space."));
@@ -198,7 +199,7 @@ void LayerPanel::buildAttributeSections()
     connect(m_clipY, &QDoubleSpinBox::valueChanged, this, clipped);
     drawing->addRow(tr("Clipping"), clip);
     // Vector render options: how smooth its edges are, how hard their soft edge is, how its pictures are scaled.
-    QHBoxLayout* const smooth = new QHBoxLayout;
+    FlowRow* const smooth = new FlowRow;
     m_antialiasing = new QComboBox(m_drawingBox);
     m_antialiasing->setObjectName(QStringLiteral("LayerAntialiasing"));
     m_antialiasing->addItems({tr("Low"), tr("Medium"), tr("High"), tr("Very High")});
@@ -241,7 +242,7 @@ void LayerPanel::buildAttributeSections()
     });
     drawing->addRow(tr("Colour Space"), m_colourSpace);
     // Line Thickness: its vector lines' thickness multiplied, added to, and kept between a least and a most (0: no limit).
-    QHBoxLayout* const lines = new QHBoxLayout;
+    FlowRow* const lines = new FlowRow;
     m_lineMultiply = number(0.0, 100.0, 0.1, 2);
     m_lineMultiply->setObjectName(QStringLiteral("LayerLineMultiply"));
     m_lineAdd = number(-1000.0, 1000.0, 0.5, 2);
@@ -257,7 +258,7 @@ void LayerPanel::buildAttributeSections()
     lines->addWidget(m_lineMultiply, 1);
     lines->addWidget(new QLabel(tr("Add"), m_drawingBox));
     lines->addWidget(m_lineAdd, 1);
-    QHBoxLayout* const limits = new QHBoxLayout;
+    FlowRow* const limits = new FlowRow;
     limits->addWidget(new QLabel(tr("Min"), m_drawingBox));
     limits->addWidget(m_lineMin, 1);
     limits->addWidget(new QLabel(tr("Max"), m_drawingBox));
@@ -282,7 +283,7 @@ void LayerPanel::buildAttributeSections()
     drawing->addRow(tr("Line Thickness"), lines);
     drawing->addRow(QString(), limits);
     // Bitmap file options: its pictures' colours read or only their shape, and the pictures repeated across or down.
-    QHBoxLayout* const pictureRow = new QHBoxLayout;
+    FlowRow* const pictureRow = new FlowRow;
     Switch const pictureSwitches[] = {{&m_readColour, QT_TR_NOOP("Read Colour"), "LayerReadColour", &Layer::readColour},
                                       {&m_tileH, QT_TR_NOOP("Tile Horizontally"), "LayerTileHorizontal", &Layer::tileHorizontal},
                                       {&m_tileV, QT_TR_NOOP("Tile Vertically"), "LayerTileVertical", &Layer::tileVertical}};

@@ -307,7 +307,7 @@ void BoardThumbnails::setVertical(bool vertical)
     int const strip = gridSize().height() + viewportMargins().top() + viewportMargins().bottom()
         + style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, this) + 2 * frameWidth();
     setMinimumSize(vertical ? QSize(gridSize().width() + 16, 100) : QSize(0, strip));
-    setHorizontalScrollBarPolicy(vertical || grid ? Qt::ScrollBarAlwaysOff : Qt::ScrollBarAlwaysOn);
+    setHorizontalScrollBarPolicy(vertical || grid ? Qt::ScrollBarAlwaysOff : Qt::ScrollBarAsNeeded);
     setVerticalScrollBarPolicy(vertical || grid ? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOff);
     setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
 }

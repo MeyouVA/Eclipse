@@ -1,4 +1,5 @@
 #include "animation/ui/views/PerspectiveView.h"
+#include "animation/ui/views/ViewLabels.h"
 #include <QScopeGuard>
 
 #include <QMouseEvent>
@@ -159,6 +160,7 @@ void PerspectiveView::paintEvent(QPaintEvent*)
 
     QFont small = font();
     small.setPointSizeF(std::max(7.0, small.pointSizeF() - 1.0));
+    QVector<ViewLabel> names;
     for (Item const& item : std::as_const(items)) {
         painter.resetTransform();
         if (item.layer < 0) {
@@ -190,10 +192,11 @@ void PerspectiveView::paintEvent(QPaintEvent*)
         painter.setBrush(Qt::NoBrush);
         painter.setPen(QPen(current ? QColor(255, 190, 70) : QColor(150, 150, 150, 150), current ? 1.6 : 1.0, current ? Qt::SolidLine : Qt::DotLine));
         painter.drawPolygon(outline);
-        painter.setFont(small);
-        painter.setPen(current ? QColor(255, 220, 150) : QColor(190, 190, 190));
-        painter.drawText(outline[0] + QPointF(2, -4), layer.name);
+        names.push_back({layer.name, outline[0] + QPointF(2, -4), current ? QColor(255, 220, 150) : QColor(190, 190, 190), current});
     }
+    painter.resetTransform();
+    painter.setFont(small);
+    paintViewLabels(painter, names, rect());
 
     // The cone, over everything, so that the camera is always found.
     painter.resetTransform();

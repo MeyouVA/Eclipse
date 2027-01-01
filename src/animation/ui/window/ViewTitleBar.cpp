@@ -662,9 +662,22 @@ void ViewTitleBar::updateTabWidths()
         m_tabOverflow->setText(QString::number(count));
         m_tabOverflow->setAccessibleName(tr("Panel tabs (%1)").arg(count));
     }
+    // The tab in front shows its whole name when the others stay readable beside it.
+    QList<int> least;
+    int needed = qMax(0, count - 1) * m_tabs->spacing();
+    for (int i = 0; i < count; ++i)
+        if (auto const* const tab = qobject_cast<QToolButton*>(m_tabs->itemAt(i)->widget())) {
+            int const width = tab->sizeHint().width();
+            least << (tab->isChecked() ? width : qMin(width, readableTabWidth(*tab, width)));
+            needed += least.last();
+        } else {
+            least << 0;
+        }
+    bool const room = !compact && needed <= available;
     for (int i = 0; i < count; ++i)
         if (auto* const tab = qobject_cast<QToolButton*>(m_tabs->itemAt(i)->widget())) {
             bool const show = !compact || tab->isChecked();
+            tab->setMinimumWidth(room ? least[i] : 0);
             tab->setMaximumWidth(compact && show ? remaining : QWIDGETSIZE_MAX);
             if (tab->isHidden() == show)
                 tab->setVisible(show);

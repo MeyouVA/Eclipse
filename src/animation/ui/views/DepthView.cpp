@@ -1,4 +1,5 @@
 #include "animation/ui/views/DepthView.h"
+#include "animation/ui/views/ViewLabels.h"
 #include <QScopeGuard>
 
 #include <QMouseEvent>
@@ -270,6 +271,7 @@ void DepthView::paintEvent(QPaintEvent*)
     QFont small = font();
     small.setPointSizeF(std::max(7.0, small.pointSizeF() - 1.0));
     painter.setFont(small);
+    QVector<ViewLabel> names;
     for (Mark const& mark : all) {
         if (mark.camera)
             continue;
@@ -296,19 +298,19 @@ void DepthView::paintEvent(QPaintEvent*)
             painter.setBrush(Qt::NoBrush);
             painter.drawRect(box);
         }
-        painter.setPen(current ? QColor(255, 220, 150) : QColor(190, 190, 190));
+        QColor const ink = current ? QColor(255, 220, 150) : QColor(190, 190, 190);
         QString const label = depth == 0.0 ? scene.layers[mark.layer].name
                                             : tr("%1  (%2 %3)").arg(scene.layers[mark.layer].name).arg(QString::number(std::abs(depth), 'f', 0), depth > 0 ? tr("F") : tr("B"));
         if (m_mode == Top)
-            painter.drawText(QPointF(std::max(a.x(), b.x()) + 6, a.y() + 4), label);
-        else
-{
+            names.push_back({label, QPointF(std::max(a.x(), b.x()) + 6, a.y() + 4), ink, current});
+        else {
             // Kept inside the view: to the left of the line when there is no room to its right.
             int const wide = painter.fontMetrics().horizontalAdvance(label);
             double const x = a.x() + 6 + wide > width() - 2 ? a.x() - 6 - wide : a.x() + 6;
-            painter.drawText(QPointF(x, std::min(a.y(), b.y()) - 4), label);
+            names.push_back({label, QPointF(x, std::min(a.y(), b.y()) - 4), ink, current});
         }
     }
+    paintViewLabels(painter, names, rect());
     paintMotionPath(painter, back, front);
     painter.setPen(QColor(140, 140, 140));
     painter.drawText(QRectF(4, 2, width() - 8, 16), Qt::AlignLeft | Qt::AlignVCenter, m_mode == Top ? tr("Top") : tr("Side"));

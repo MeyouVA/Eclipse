@@ -510,7 +510,7 @@ void MainWindow::applyBuiltinWorkspace(QString const& name)
         place(timeline, Qt::BottomDockWidgetArea);
         tab(tool, layerProps);
         tool->raise();
-        resizeDocks({xsheet, tool}, {330, 300}, Qt::Horizontal);
+        resizeDocks({xsheet, tool}, {330, 340}, Qt::Horizontal);
         resizeDocks({timeline}, {150}, Qt::Vertical);
     } else if (name == QLatin1String("Compositing")) {
         QDockWidget* const nodeView = dockOf("NodeViewDock");
@@ -537,7 +537,9 @@ void MainWindow::applyBuiltinWorkspace(QString const& name)
         tab(timeline, xsheet);
         colour->raise();
         timeline->raise();
-        resizeDocks({layerProps}, {270}, Qt::Horizontal);
+        // (Wide enough for both numbers of a pair, where the window has the room.)
+        QSize const size = isVisible() && !isMinimized() ? this->size() : screen()->availableGeometry().size();
+        resizeDocks({layerProps}, {std::max(270, size.width() * 430 / 1920)}, Qt::Horizontal);
         resizeDocks({timeline}, {300}, Qt::Vertical);
     } else {
         place(objects, Qt::RightDockWidgetArea);

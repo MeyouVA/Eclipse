@@ -24,6 +24,17 @@
 
 namespace canvas_paint_shared {
 
+// How much bigger things are on the screen than in the drawing, at a place of it: on a plane turned in space it is not
+// the same all over.
+inline double scaleAt(QTransform const& onto, QPointF place)
+{
+    double const whole = std::abs(onto.determinant());
+    if (onto.isAffine())
+        return std::sqrt(whole);
+    double const away = std::max(std::abs(onto.m13() * place.x() + onto.m23() * place.y() + onto.m33()), 1e-9);
+    return std::sqrt(whole / (away * away * away));
+}
+
 inline std::atomic<bool> gBlurs{true};
 // Painting for the Camera view (not a render): a Visibility node then goes by its Camera view switch.
 inline thread_local bool gViewing = false;

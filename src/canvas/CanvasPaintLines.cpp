@@ -31,7 +31,7 @@ static void paintTexturedFill(QPainter& painter, QPainterPath const& path, Fill 
                                               : QPointF((fill.textureSeed & 0xffff) / 65535.0, ((fill.textureSeed >> 16) & 0xffff) / 65535.0) * (bit * 256.0);
     QTransform const world = painter.combinedTransform();
     double const ratio = painter.device() ? painter.device()->devicePixelRatioF() : 1.0;
-    double const zoom = std::sqrt(std::abs(world.determinant())) * ratio;
+    double const zoom = scaleAt(world, path.boundingRect().center()) * ratio;
     // How far in from the edge the grain thins out: a few units of the scene, in pixels.
     int const soft = std::clamp(int(std::lround(3.0 * zoom)), 1, 24);
     QRectF const covers = path.boundingRect().adjusted(-2, -2, 2, 2);
@@ -172,7 +172,8 @@ static void paintTexturedStroke(QPainter& painter, Stroke const& stroke, QBrush 
     double const ratio = painter.device() ? painter.device()->devicePixelRatioF() : 1.0;
     int const wide = int(std::ceil(seen.width() * ratio)), high = int(std::ceil(seen.height() * ratio));
     // How much bigger the line is on the screen than in the scene.
-    double const zoom = std::sqrt(std::abs(world.determinant())) * ratio;
+    bool const flat = world.isAffine();
+    double const even = flat ? scaleAt(world, QPointF()) * ratio : 0.0;
     double const width = std::max(0.3, double(stroke.width));
 
     bool const crisp = stroke.textureCrisp;
@@ -231,7 +232,9 @@ static void paintTexturedStroke(QPainter& painter, Stroke const& stroke, QBrush 
             continue;
         }
         double const onScreen = std::sqrt(squared);
-        double const halfA = std::max(0.15, width * from.pressure / 2.0) * zoom, halfB = std::max(0.15, width * to.pressure / 2.0) * zoom;
+        double const zoomA = flat ? even : scaleAt(world, from.pos) * ratio, zoomB = flat ? even : scaleAt(world, to.pos) * ratio;
+        double const zoom = flat ? even : (zoomA + zoomB) / 2.0;
+        double const halfA = std::max(0.15, width * from.pressure / 2.0) * zoomA, halfB = std::max(0.15, width * to.pressure / 2.0) * zoomB;
         double const most = std::max(halfA, halfB) + 1.5;
         int const left = std::max(0, int(std::floor(std::min(a.x(), b.x()) - most))), right = std::min(wide - 1, int(std::ceil(std::max(a.x(), b.x()) + most)));
         int const top = std::max(0, int(std::floor(std::min(a.y(), b.y()) - most))), bottom = std::min(high - 1, int(std::ceil(std::max(a.y(), b.y()) + most)));
@@ -508,9 +511,9 @@ void Canvas::paintFadingStroke(QPainter& painter, Stroke const& stroke, QBrush c
         double most = 0.0;
         for (StrokePoint const& point : run)
             most = std::max(most, double(stroke.width) * point.pressure);
-        QPen pen(Qt::black, most * 1.6 + 2.0 / std::max(std::sqrt(std::abs(toDevice.determinant())), 1e-6), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+        double const scale = scaleAt(toDevice, stroke.bounds().center());
+        QPen pen(Qt::black, most * 1.6 + 2.0 / std::max(scale, 1e-6), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
         // Each stretch in short steps (a couple of pixels where it is painted), each as solid as the line is there.
-        double const scale = std::sqrt(std::abs(toDevice.determinant()));
         for (int k = 0; k + 1 < run.size(); ++k) {
             double const length = QLineF(run[k].pos, run[k + 1].pos).length() * scale;
             int const steps = std::clamp(int(std::ceil(length / 2.0)), 1, 2000);

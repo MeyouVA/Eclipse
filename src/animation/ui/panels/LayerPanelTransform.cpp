@@ -1,5 +1,6 @@
 // Eclipse - the Layer Properties view: how a layer may be animated (separate or locked values, angle limits, pivots).
 #include "animation/ui/panels/LayerPanel.h"
+#include "actions/widgets/FlowRow.h"
 
 #include "actions/widgets/FormGroups.h"
 #include <QCheckBox>
@@ -36,7 +37,7 @@ void LayerPanel::buildTransformOptions()
                                 tr("The layer moves and turns with what it is attached to, but is not scaled with it."));
     m_animatable = check("LayerAnimatable", tr("Animate Using Animation Tools"),
                          tr("Off, the Transform tool passes this layer by and moves the peg it is attached to instead."));
-    QHBoxLayout* const angles = new QHBoxLayout;
+    FlowRow* const angles = new FlowRow;
     m_angleLimited = new QCheckBox(tr("Enable Min/Max Angle"), m_transformRow);
     m_angleLimited->setObjectName(QStringLiteral("LayerAngleLimited"));
     m_angleLimited->setToolTip(tr("The layer turns no further than these two angles."));
@@ -55,6 +56,8 @@ void LayerPanel::buildTransformOptions()
     m_embeddedPivot->setObjectName(QStringLiteral("LayerEmbeddedPivot"));
     m_embeddedPivot->addItems({tr("Don't Use Embedded Pivot"), tr("Apply Embedded Pivot on Drawing Layer"), tr("Apply Embedded Pivot on Parent Peg")});
     m_embeddedPivot->setToolTip(tr("Drawing Pivot: whether the pivots set on the drawings (Drawing Pivot tool) are used, by this layer or by the peg it is attached to."));
+    m_embeddedPivot->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_embeddedPivot->setMinimumContentsLength(12);
     column->addWidget(m_embeddedPivot);
     m_cameraAlignment = new QComboBox(m_transformRow);
     m_cameraAlignment->setObjectName(QStringLiteral("LayerCameraAlignment"));
@@ -63,6 +66,8 @@ void LayerPanel::buildTransformOptions()
                                      "Face Camera: however it is turned in space, it stays square to the camera.\n"
                                      "Pin To Camera: it moves, turns and zooms with the camera, so it holds still in the picture.\n"
                                      "Project on Camera Plane: its depth only sets what is in front; it is not made bigger or smaller by it."));
+    m_cameraAlignment->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_cameraAlignment->setMinimumContentsLength(12);
     column->addWidget(m_cameraAlignment);
     // Glue: the crack at the joint filled (see Layer::glue).
     QHBoxLayout* const glue = new QHBoxLayout;
