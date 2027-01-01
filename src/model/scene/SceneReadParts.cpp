@@ -633,6 +633,15 @@ Layer layerFromJson(QJsonObject const& lo, QString const& folder, QHash<QString,
             QJsonObject const one = sv.toObject();
             Pose change;
             Reaction::eachValue([&](char const* name, double Pose::* field) { change.*field = numberFrom(one[QLatin1String(name)], change.*field); });
+            Reaction::eachList([&](char const* name, auto const list) {
+                QJsonArray const numbers = one[QLatin1String(name)].toArray();
+                if constexpr (std::is_same_v<decltype(change.*list), QVector<double>&>)
+                    for (QJsonValue const& number : numbers)
+                        (change.*list).push_back(numberFrom(number));
+                else
+                    for (int i = 0; i + 1 < numbers.size(); i += 2)
+                        (change.*list).push_back(pointFrom(numbers[i], numbers[i + 1]));
+            });
             reaction.put(numberFrom(one["at"]), change);
         }
         if (reaction.value >= 0 && reaction.value < Driver::ValueCount && !reaction.stops.isEmpty())

@@ -249,7 +249,7 @@ PoseOverride Canvas::dragged() const
         over.layer = m_layer;
         over.frame = m_frame;
         over.hasMatrix = true;
-        over.matrix = Layer::quadWarp(l.quadSize, m_dragQuad) * Layer::matrix(l.poseAt(m_frame), l.pivot);
+        over.matrix = Layer::quadWarp(l.quadSize, m_dragQuad) * Layer::matrix(scene.poseOf(m_layer, m_frame), l.pivot);
     }
     return over;
 }

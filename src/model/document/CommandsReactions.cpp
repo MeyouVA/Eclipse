@@ -48,7 +48,7 @@ QString Document::recordReaction(Scene const& before, int sourceId, int value, d
         without.layers[l].reactions.removeIf([&](Reaction const& r) { return r.source == sourceId && r.value == value; });
         Pose const from = without.poseOf(l, frame), to = posed.poseOf(l, frame);
         if (!Reaction::sameOtherwise(from, to))
-            return tr("A reaction moves, turns, scales, leans and fades a layer. %1 was also bent or reshaped, or its effects or view changed: undo that first.")
+            return tr("A reaction moves, turns, scales, leans, fades, bends and warps a layer. %1 also had points of its drawing moved, or its effects or view changed: undo that first.")
                 .arg(posed.layers[l].name);
         Pose const change = Reaction::between(from, to);
         changes.push_back({l, change});

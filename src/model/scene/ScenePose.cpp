@@ -74,13 +74,7 @@ Pose changeOf(Scene const& scene, Layer const& layer, int index, int frame, Pose
             theirs = ScenePose::at(scene, from, frame, over);
             read = r.source;
         }
-        Pose const change = r.changeAt(Driver::read(theirs, r.value));
-        Reaction::eachValue([&](char const*, double Pose::* field) {
-            if (Reaction::multiplies(field))
-                total.*field *= change.*field;
-            else
-                total.*field += change.*field;
-        });
+        total = Reaction::together(total, r.changeAt(Driver::read(theirs, r.value)));
     }
     s_reacting.pop_back();
     return total;
@@ -132,6 +126,12 @@ ScenePose::Edit ScenePose::ownEdit(Scene const& scene, int layer, int frame, Pos
         return {from, to};
     Pose const own = shownAt(scene, layer, frame, nullptr, false);
     return {own, Reaction::stepped(own, from, to)};
+}
+
+Pose ScenePose::ownFor(Scene const& scene, int layer, int frame, Pose const& shown)
+{
+    Pose const own = scene.layers[layer].poseAt(frame);
+    return scene.layers[layer].reactions.isEmpty() ? shown : Reaction::stepped(own, asShown(scene, layer, frame, own), shown);
 }
 
 double ScenePose::ownValue(Scene const& scene, int layer, int frame, double Pose::* field, double shown)

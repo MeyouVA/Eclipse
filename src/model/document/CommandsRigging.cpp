@@ -3,6 +3,7 @@
 #include "model/geometry/Deform.h"
 
 #include "model/document/CommandsPrivate.h"
+#include "model/scene/ScenePose.h"
 
 void Document::setParentBone(int layer, int bone)
 {
@@ -37,9 +38,10 @@ void Document::setBones(int layer, QVector<QPointF> const& joints, QString const
         l.bones = joints;
         // A bone that is gone takes its angles with it.
         int const count = std::max(0, int(joints.size()) - 1);
-        for (Keyframe& k : l.keys)
-            if (k.pose.bend.size() > count)
-                k.pose.bend.resize(count);
+        eachPose(l, [count](Pose& pose) {
+            if (pose.bend.size() > count)
+                pose.bend.resize(count);
+        });
         // What rode on a bone that is gone follows the layer only.
         for (Layer& child : s.layers)
             if (child.parent == l.id && child.parentBone >= count)
@@ -61,12 +63,12 @@ void Document::setWarp(int layer, QVector<QPointF> const& points, bool closed, Q
         l.warp = points;
         l.warpClosed = closed;
         // A point that is gone takes with it what the keyframes did to it.
-        for (Keyframe& k : l.keys) {
+        eachPose(l, [&](Pose& pose) {
             if (another)
-                k.pose.warp.clear();
-            else if (k.pose.warp.size() > points.size())
-                k.pose.warp.resize(points.size());
-        }
+                pose.warp.clear();
+            else if (pose.warp.size() > points.size())
+                pose.warp.resize(points.size());
+        });
     });
 }
 
@@ -140,15 +142,15 @@ void Document::insertWarpPoint(int layer, QVector<QPointF> const& points, int in
     apply(tr("Insert Deformer Point"), [&](Scene& s) {
         Layer& l = s.layers[layer];
         l.warp = points;
-        for (Keyframe& k : l.keys) {
-            if (k.pose.warp.isEmpty())
-                continue;
-            k.pose.warp.resize(before * 3);
+        eachPose(l, [&](Pose& pose) {
+            if (pose.warp.isEmpty())
+                return;
+            pose.warp.resize(before * 3);
             // The new point goes along with its two neighbours, as far as it lies between them.
-            QPointF const a = k.pose.warp[(index - 1) * 3], b = k.pose.warp[(index % before) * 3];
-            k.pose.warp.insert(index * 3, 3, QPointF());
-            k.pose.warp[index * 3] = a + (b - a) * along;
-        }
+            QPointF const a = pose.warp[(index - 1) * 3], b = pose.warp[(index % before) * 3];
+            pose.warp.insert(index * 3, 3, QPointF());
+            pose.warp[index * 3] = a + (b - a) * along;
+        });
     });
 }
 
@@ -178,7 +180,7 @@ bool Document::convertDeformed(int layer)
             if (source < 0 || source >= l.drawings.size())
                 continue;
             used[source] = true;
-            Pose const pose = l.poseAt(f);
+            Pose const pose = ScenePose::asShown(s, layer, f, l.poseAt(f));
             QVector<QPointF> const moved = l.hasWarp() && Deform::isWarped(l.warp, l.warpClosed, pose.warp) ? pose.warp : QVector<QPointF>();
             QVector<PointMove> points;
             for (PointMove const& m : pose.points)
@@ -204,10 +206,10 @@ bool Document::convertDeformed(int layer)
         l.cells = cells;
         l.warp.clear();
         l.warpClosed = false;
-        for (Keyframe& k : l.keys) {
-            k.pose.warp.clear();
-            k.pose.points.clear();
-        }
+        eachPose(l, [](Pose& pose) {
+            pose.warp.clear();
+            pose.points.clear();
+        });
     });
     return true;
 }

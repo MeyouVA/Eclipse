@@ -40,13 +40,22 @@ struct Reaction {
         visit("scaleY", &Pose::scaleY);
         visit("opacity", &Pose::opacity);
     }
+    // The same for the lists of a pose: what its bones and the points of its deformers are moved by.
+    template <typename Visit> static void eachList(Visit&& visit)
+    {
+        visit("bend", &Pose::bend);
+        visit("warp", &Pose::warp);
+        visit("handles", &Pose::handles);
+    }
 
     static Pose added(Pose const& own, Pose const& change);
+    // Two changes as one.
+    static Pose together(Pose const& a, Pose const& b);
     // The change that makes one pose into another.
     static Pose between(Pose const& from, Pose const& to);
     // The same step as from `from` to `to`, taken from `own`.
     static Pose stepped(Pose const& own, Pose const& from, Pose const& to);
     static bool nothing(Pose const& change);
-    // Whether two poses are the same in all that a reaction cannot change: bends, warps, moved points, effects ...
+    // Whether two poses are the same in all that a reaction cannot change: moved drawing points, effects, quadmap corners ...
     static bool sameOtherwise(Pose const& a, Pose const& b);
 };

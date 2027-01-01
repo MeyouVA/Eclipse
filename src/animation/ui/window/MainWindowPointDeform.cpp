@@ -12,6 +12,7 @@
 
 #include "model/document/Commands.h"
 #include "model/geometry/Deform.h"
+#include "model/scene/ScenePose.h"
 
 namespace {
 
@@ -182,7 +183,8 @@ void MainWindow::onActionApplyDeformation()
 void MainWindow::onActionCopyDeformation()
 {
     // Copy Curve Position: the deformers as posed on this frame.
-    Pose const pose = m_document->scene().layers[layer()].poseAt(frame());
+    Scene const& scene = m_document->scene();
+    Pose const pose = ScenePose::asShown(scene, layer(), frame(), scene.layers[layer()].poseAt(frame()));
     Pose kept;
     kept.bend = pose.bend;
     kept.warp = pose.warp;
@@ -197,11 +199,12 @@ void MainWindow::onActionPasteDeformation()
         statusBar()->showMessage(tr("Copy a deformation first (Rigging > Deformation > Copy Deformation)."), 5000);
         return;
     }
-    Pose pose = m_document->scene().layers[layer()].poseAt(frame());
+    Scene const& scene = m_document->scene();
+    Pose pose = ScenePose::asShown(scene, layer(), frame(), scene.layers[layer()].poseAt(frame()));
     pose.bend = m_copiedDeformation->bend;
     pose.warp = m_copiedDeformation->warp;
     pose.handles = m_copiedDeformation->handles;
-    m_document->setKeyframe(layer(), frame(), pose, tr("Paste Deformation"));
+    m_document->setKeyframe(layer(), frame(), ScenePose::ownFor(scene, layer(), frame(), pose), tr("Paste Deformation"));
 }
 
 bool MainWindow::pasteDeformationNext(int count, double easeInPercent, double easeOutPercent)

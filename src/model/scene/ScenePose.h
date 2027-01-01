@@ -31,6 +31,8 @@ struct Edit {
     Pose from, to;
 };
 Edit ownEdit(Scene const& scene, int layer, int frame, Pose const& from, Pose const& to);
+// The layer's own pose for it to be shown as `shown` (one made from asShown of its keyframes' pose).
+Pose ownFor(Scene const& scene, int layer, int frame, Pose const& shown);
 // The same for one value: what to key for it to be shown as `shown`.
 double ownValue(Scene const& scene, int layer, int frame, double Pose::* field, double shown);
 double ownValue(Scene const& scene, int layer, int frame, int value, double shown);

@@ -100,13 +100,17 @@ quint64 PreviewManagerView::fingerprint(Scene const& scene, int frame)
             number(v);
     };
     auto pose = [&](Pose const& p) {
-        for (double v : {p.x, p.y, p.scaleX, p.scaleY, p.rotation, p.skew, p.z, p.rotX, p.rotY, p.fov, p.opacity})
+        for (double v : {p.x, p.y, p.scaleX, p.scaleY, p.rotation, p.skew, p.z, p.rotX, p.rotY, p.fov, p.opacity, p.deform})
             number(v);
         for (double v : p.fx)
             number(v);
         for (double v : p.bend)
             number(v);
         for (QPointF const& q : p.warp) {
+            number(q.x());
+            number(q.y());
+        }
+        for (QPointF const& q : p.handles) {
             number(q.x());
             number(q.y());
         }

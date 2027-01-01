@@ -384,16 +384,16 @@ void Document::shiftPoses(int layer, int frame, Pose const& from, Pose const& to
                 curve.out.ry() *= scale;
             }
             p.opacity = std::clamp(p.opacity + to.opacity - from.opacity, 0.0, 1.0);
-            for (int i = 0; i < to.bend.size(); ++i) {
-                if (p.bend.size() <= i)
-                    p.bend.resize(i + 1);
-                p.bend[i] += to.bend[i] - (i < from.bend.size() ? from.bend[i] : 0.0);
-            }
-            for (int i = 0; i < to.warp.size(); ++i) {
-                if (p.warp.size() <= i)
-                    p.warp.resize(i + 1);
-                p.warp[i] += to.warp[i] - (i < from.warp.size() ? from.warp[i] : QPointF());
-            }
+            auto shift = [](auto& list, auto const& was, auto const& now) {
+                if (was == now)
+                    return;
+                list.resize(std::max({list.size(), was.size(), now.size()}));
+                for (int i = 0; i < list.size(); ++i)
+                    list[i] += now.value(i) - was.value(i);
+            };
+            shift(p.bend, from.bend, to.bend);
+            shift(p.warp, from.warp, to.warp);
+            shift(p.handles, from.handles, to.handles);
         }
     });
 }

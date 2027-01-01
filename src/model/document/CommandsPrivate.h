@@ -37,6 +37,16 @@ template <class Edit> void Document::apply(QString const& text, Edit edit)
     pushUndo(new SceneStateCommand(this, m_scene, std::move(after), text));
 }
 
+// Every pose of a layer that counts its bones and its deformers' points: its keyframes', and what its reactions do.
+template <typename Change> void eachPose(Layer& layer, Change change)
+{
+    for (Keyframe& k : layer.keys)
+        change(k.pose);
+    for (Reaction& r : layer.reactions)
+        for (Reaction::Stop& stop : r.stops)
+            change(stop.change);
+}
+
 // The points a curve command works on: a layer's (0 and up), or a function column's (-1 the first column, -2 the next ...).
 inline bool hasCurve(Scene const& scene, int layer)
 {

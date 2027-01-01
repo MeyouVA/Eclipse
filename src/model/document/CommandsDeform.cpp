@@ -3,6 +3,7 @@
 #include "model/document/CommandsPrivate.h"
 
 #include "model/geometry/Deform.h"
+#include "model/scene/ScenePose.h"
 
 bool Document::copyPoseToRest(int layer, int frame)
 {
@@ -192,14 +193,14 @@ void Document::setPointDeformer(int layer, PointDeformer const& deformer, QStrin
         bool const reshaped = l.pointDeformer.kind != deformer.kind || l.pointDeformer.cols != deformer.cols || l.pointDeformer.rows != deformer.rows
                               || l.pointDeformer.area != deformer.area;
         l.pointDeformer = deformer;
-        for (Keyframe& k : l.keys) {
+        eachPose(l, [&](Pose& pose) {
             if (reshaped || !deformer.any())
-                k.pose.handles.clear();      // (another grid: the moves of the old one mean nothing to it)
-            else if (removed >= 0 && removed < k.pose.handles.size())
-                k.pose.handles.removeAt(removed);
-            if (k.pose.handles.size() > deformer.points.size())
-                k.pose.handles.resize(deformer.points.size());
-        }
+                pose.handles.clear();        // (another grid: the moves of the old one mean nothing to it)
+            else if (removed >= 0 && removed < pose.handles.size())
+                pose.handles.removeAt(removed);
+            if (pose.handles.size() > deformer.points.size())
+                pose.handles.resize(deformer.points.size());
+        });
     });
 }
 
@@ -277,7 +278,7 @@ bool Document::transformWarpPose(int layer, int frame, double degrees, QPointF b
     if (layer < 0 || layer >= m_scene.layers.size() || !m_scene.layers[layer].hasWarp())
         return false;
     Layer const& l = m_scene.layers[layer];
-    Pose pose = l.poseAt(frame);
+    Pose pose = ScenePose::asShown(m_scene, layer, frame, l.poseAt(frame));
     QVector<QPointF> const posed = Deform::posedWarp(l.warp, pose.warp);
     // About the middle of its points as posed: each point turned and moved, its handles turned with it.
     QPointF centre;
@@ -295,6 +296,6 @@ bool Document::transformWarpPose(int layer, int frame, double degrees, QPointF b
             moved[i * 3 + h] = turn.map(posed[i * 3 + h]) - l.warp[i * 3 + h];
     }
     pose.warp = moved;
-    setKeyframe(layer, frame, pose, degrees != 0.0 ? tr("Changed Deformation Path Rotation") : tr("Changed Deformation Path Translation"));
+    setKeyframe(layer, frame, ScenePose::ownFor(m_scene, layer, frame, pose), degrees != 0.0 ? tr("Changed Deformation Path Rotation") : tr("Changed Deformation Path Translation"));
     return true;
 }

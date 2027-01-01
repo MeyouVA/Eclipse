@@ -971,6 +971,18 @@ QJsonObject layerToJson(Layer const& layer, QString const& folder, QJsonObject& 
                     if (stop.change.*field != Pose().*field)
                         one[QLatin1String(name)] = stop.change.*field;
                 });
+                Reaction::eachList([&](char const* name, auto const list) {
+                    QJsonArray numbers;
+                    for (auto const& value : stop.change.*list)
+                        if constexpr (std::is_same_v<decltype(stop.change.*list), QVector<double> const&>)
+                            numbers.append(value);
+                        else {
+                            numbers.append(value.x());
+                            numbers.append(value.y());
+                        }
+                    if (!numbers.isEmpty())
+                        one[QLatin1String(name)] = numbers;
+                });
                 stops.append(one);
             }
             reactions.append(QJsonObject{{"source", r.source}, {"value", r.value}, {"rest", r.rest}, {"stops", stops}});
