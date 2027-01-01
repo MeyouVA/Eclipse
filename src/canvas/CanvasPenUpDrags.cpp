@@ -242,7 +242,7 @@ bool Canvas::penUpDraw(Drag drag)
     }
     settlePenLine(m_stroke);
     int const smoothing = smoothingFor(meanPressure());
-    double const tolerance = (0.2 + smoothing * 0.01) / m_zoom;
+    double const tolerance = penTolerance() / m_zoom;
     if (m_tool == Pencil && m_pencilMinOpacity < 100)
         smoothOpacity(m_stroke, m_opacitySmoothing);
     bool const ownThick = (m_tool == Pencil || m_tool == Brush) && m_stroke.width > 0.0f && !bitmapNow();
@@ -287,8 +287,8 @@ bool Canvas::penUpDraw(Drag drag)
             point.pressure = 1.0f;
             point.lean = 0.0f;
         }
-    // (With no smoothing every tremble is wanted as it is.)
-    if (smoothing > 0)
+    // (With next to no smoothing every tremble is wanted as it is, and curves through all of them are slow.)
+    if (smoothing >= kFitFrom)
         m_stroke.fitDrawn(tolerance);
     else
         m_stroke.fit(tolerance, m_cornerAngle);

@@ -466,6 +466,11 @@ public:
     static void easeThickness(QVector<StrokePoint>& points, double width);
     void settlePenLine(Stroke& line) const;
     double meanPressure() const;
+    double penTolerance() const;
+    // How quick the line is, 0 to 1, by how far apart its samples are.
+    double penHaste() const;
+    // From this much Smoothing on, a pen line is fitted between its marked corners.
+    static constexpr int kFitFrom = 10;
     Stroke penLineNow() const;
     static QVector<StrokePoint> evenlySampled(QVector<StrokePoint> const& samples, double step);
     // The artwork of those layers on this frame, on the current layer (empty with none).
