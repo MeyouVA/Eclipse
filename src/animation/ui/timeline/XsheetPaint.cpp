@@ -19,11 +19,11 @@ QColor mixed(QColor const& under, QColor const& over, double amount)
                             under.blueF() + (over.blueF() - under.blueF()) * amount);
 }
 
-QColor sheetText() { return InterfaceColours::either(QColor(210, 210, 210), QColor(32, 32, 32)); }
-QColor sheetLine() { return InterfaceColours::either(QColor(28, 28, 28), QColor(192, 192, 192)); }
-QColor sheetHeader() { return InterfaceColours::either(QColor(43, 43, 43), QColor(220, 220, 220)); }
-QColor sheetPegColumn() { return InterfaceColours::either(QColor(42, 42, 42), QColor(232, 232, 232)); }
-QColor sheetCurrentRow() { return InterfaceColours::either(QColor(58, 76, 94), QColor(178, 205, 230)); }
+QColor sheetText() { return InterfaceColours::either(QColor(205, 209, 218), QColor(32, 32, 32)); }
+QColor sheetLine() { return InterfaceColours::either(QColor(25, 26, 31), QColor(192, 192, 192)); }
+QColor sheetHeader() { return InterfaceColours::either(QColor(34, 36, 42), QColor(220, 220, 220)); }
+QColor sheetPegColumn() { return InterfaceColours::either(QColor(38, 41, 49), QColor(232, 232, 232)); }
+QColor sheetCurrentRow() { return InterfaceColours::either(QColor(58, 72, 88), QColor(176, 212, 219)); }
 
 }  // namespace
 
@@ -487,7 +487,7 @@ void Xsheet::paintHeaders(QPainter& p)
             while (end < m_columns.size() && groupOf(m_columns[end].layer) == name)
                 ++end;
             QRect const span(kRowHeaderWidth + m_columns[c].x - sx, 0, m_columns[end - 1].x + m_columns[end - 1].width - m_columns[c].x, band);
-            p.fillRect(span.adjusted(0, 0, -1, -1), sheetCurrentRow());
+            p.fillRect(span.adjusted(0, 0, -1, -1), InterfaceColours::either(QColor(31, 56, 66), QColor(176, 212, 219)));
             p.setPen(sheetText());
             p.setFont(small);
             p.drawText(span.adjusted(4, 0, -4, 0), Qt::AlignVCenter | Qt::AlignLeft, p.fontMetrics().elidedText(name, Qt::ElideRight, span.width() - 8));
@@ -504,7 +504,7 @@ void Xsheet::paintHeaders(QPainter& p)
         if (c == m_column)
             p.fillRect(box, sheetCurrentRow());
         else if (column.layer == m_layer)
-            p.fillRect(box, InterfaceColours::either(QColor(56, 56, 56), QColor(206, 206, 206)));
+            p.fillRect(box, InterfaceColours::either(QColor(46, 52, 63), QColor(206, 206, 206)));
         p.fillRect(x, band, column.width - 1, 4, columnColour(layer, column.function));
         if (!layer.columnCollapsed) {
             int const nameHeight = m_minimal ? hh - band - 4 : 16;
@@ -536,7 +536,7 @@ void Xsheet::paintHeaders(QPainter& p)
                     if (d != Layer::kNoDrawing && d < layer.drawings.size() && pic.width() > 8)
                         p.drawPixmap(pic.topLeft(), headerPicture(scene, layer.drawings[d], pic.size()));
                     else
-                        p.fillRect(pic, InterfaceColours::either(QColor(31, 31, 31), QColor(246, 246, 246)));
+                        p.fillRect(pic, InterfaceColours::either(QColor(23, 24, 29), QColor(246, 246, 246)));
                     p.setPen(QColor(40, 40, 40));
                     p.drawRect(pic.adjusted(0, 0, -1, -1));
                 }

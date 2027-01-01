@@ -14,8 +14,11 @@ inline void addCards(QVBoxLayout* outer, QWidget* page, QWidget* create, QWidget
     auto* cards = new QHBoxLayout(content);
     cards->setContentsMargins(0, 0, 0, 0);
     cards->setSpacing(16);
-    cards->addWidget(create, 2, Qt::AlignTop);
-    cards->addWidget(recent, 1, Qt::AlignTop);
+    // Two cards of one height, each drawn with its edge (EclipseStyle).
+    create->setProperty("card", true);
+    recent->setProperty("card", true);
+    cards->addWidget(create, 2);
+    cards->addWidget(recent, 1);
 
     auto* centered = new QHBoxLayout;
     centered->setContentsMargins(12, 14, 12, 12);

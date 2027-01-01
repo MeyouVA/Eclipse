@@ -207,7 +207,7 @@ void DepthView::paintEvent(QPaintEvent*)
 {
     Scene const& scene = m_document->scene();
     QPainter painter(this);
-    painter.fillRect(rect(), QColor(31, 31, 31));
+    painter.fillRect(rect(), QColor(27, 28, 34));
     // (Preferences > Colours > Scene Planning > Border Colour: round the view, over all else.)
     auto const border = qScopeGuard([&painter, this] {
         painter.resetTransform();

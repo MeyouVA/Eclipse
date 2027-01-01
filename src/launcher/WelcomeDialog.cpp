@@ -5,7 +5,6 @@
 #include "actions/theme/AppSettings.h"
 
 #include "actions/theme/Theme.h"
-#include <QCoreApplication>
 #include <QComboBox>
 #include <QDir>
 #include <QGridLayout>
@@ -25,37 +24,84 @@
 namespace {
 class Banner : public QWidget {
 public:
-    explicit Banner(QWidget* parent) : QWidget(parent) { setFixedHeight(64); }
+    explicit Banner(QWidget* parent) : QWidget(parent) { setFixedHeight(104); }
 
 protected:
     void paintEvent(QPaintEvent*) override
     {
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
-        // The mark: a disc with another before it, flat, in the colour of the text.
-        QColor const ground = palette().color(QPalette::Window).darker(118), ink = palette().color(QPalette::WindowText);
-        painter.fillRect(rect(), ground);
-        double const radius = 13.0;
-        QPointF const sun(24 + radius, height() / 2.0);
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(ink);
-        painter.drawEllipse(sun, radius, radius);
-        painter.setBrush(ground);
-        painter.drawEllipse(sun + QPointF(4.0, -2.5), radius - 3.0, radius - 3.0);
-        painter.setBrush(Qt::NoBrush);
-        painter.setPen(QPen(ink, 1.2));
-        painter.drawEllipse(sun, radius, radius);
+        QLinearGradient sky(0, 0, width(), 0);
+        sky.setColorAt(0.0, QColor(0x0e, 0x0f, 0x13));
+        sky.setColorAt(0.5, QColor(0x1b, 0x1e, 0x25));
+        sky.setColorAt(1.0, QColor(0x0e, 0x0f, 0x13));
+        painter.fillRect(rect(), sky);
+
         QFont font = painter.font();
-        font.setPixelSize(22);
-        font.setWeight(QFont::DemiBold);
+        font.setPixelSize(40);
+        font.setBold(true);
+        double const spacing = 7.0;
+        font.setLetterSpacing(QFont::AbsoluteSpacing, spacing);
         painter.setFont(font);
-        painter.setPen(ink);
-        painter.drawText(rect().adjusted(64, 0, -24, 0), Qt::AlignVCenter | Qt::AlignLeft, QStringLiteral("Eclipse"));
-        font.setPixelSize(12);
-        font.setWeight(QFont::Normal);
-        painter.setFont(font);
-        painter.setPen(palette().color(QPalette::PlaceholderText));
-        painter.drawText(rect().adjusted(64, 0, -24, 0), Qt::AlignVCenter | Qt::AlignRight, QCoreApplication::applicationVersion());
+        QString const name = QStringLiteral("ECLIPSE");
+        // (The space after the last letter is not part of the name's width.)
+        double const textWidth = painter.fontMetrics().horizontalAdvance(name) - spacing;
+        double const radius = 28.0, gap = 26.0;
+        double const left = (width() - (2 * radius + gap + textWidth)) / 2.0;
+        QPointF const sun(left + radius, height() / 2.0);
+        QRectF const title(left + 2 * radius + gap, 0, textWidth + 2 * spacing, height());
+
+        // A wide teal haze over the sky.
+        QRadialGradient haze(sun, radius * 6.0);
+        haze.setColorAt(0.0, QColor(69, 196, 214, 72));
+        haze.setColorAt(0.5, QColor(69, 196, 214, 22));
+        haze.setColorAt(1.0, QColor(69, 196, 214, 0));
+        painter.fillRect(rect(), haze);
+
+        // Stars: always the same ones, for a given width; none behind the name or in the glow.
+        painter.setPen(Qt::NoPen);
+        QRectF const clear = title.adjusted(-2 * radius - gap - 14, 18, 8, -18);
+        quint32 seed = 0x9e3779b9u;
+        auto next = [&seed] { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return double(seed % 10000u) / 10000.0; };
+        for (int i = 0; i < width() / 8; ++i) {
+            QPointF const at(next() * width(), next() * (height() - 4));
+            double const bright = next();
+            if (clear.contains(at))
+                continue;
+            double const size = 0.4 + bright * bright * 1.0;
+            painter.setBrush(QColor(214, 226, 240, 45 + int(bright * 150)));
+            painter.drawEllipse(at, size, size);
+        }
+
+        // The light round the edge, then the dark disc that hides the rest.
+        QRadialGradient glow(sun, radius * 1.8);
+        glow.setColorAt(0.52, QColor(255, 226, 168, 245));
+        glow.setColorAt(0.60, QColor(255, 197, 107, 150));
+        glow.setColorAt(0.76, QColor(255, 170, 80, 48));
+        glow.setColorAt(1.0, QColor(255, 170, 80, 0));
+        painter.setBrush(glow);
+        painter.drawEllipse(sun, radius * 1.8, radius * 1.8);
+        painter.setBrush(QColor(0x0c, 0x0e, 0x16));
+        painter.drawEllipse(sun + QPointF(1.8, -1.1), radius, radius);
+        // The last of the sun at the edge, where the disc leaves it.
+        QPointF const bead = sun + QPointF(-0.854, 0.52) * (radius + 1.0);
+        QRadialGradient spark(bead, 8.0);
+        spark.setColorAt(0.0, QColor(255, 252, 240, 255));
+        spark.setColorAt(0.25, QColor(255, 244, 214, 235));
+        spark.setColorAt(0.5, QColor(255, 214, 140, 90));
+        spark.setColorAt(1.0, QColor(255, 197, 107, 0));
+        painter.setBrush(spark);
+        painter.drawEllipse(bead, 8.0, 8.0);
+
+        painter.setPen(QColor(0xf2, 0xf4, 0xf8));
+        painter.drawText(title, Qt::AlignVCenter | Qt::AlignLeft, name);
+
+        // The same gold-to-teal lane as over a tab in front.
+        QLinearGradient lane(0, 0, width(), 0);
+        lane.setColorAt(0.0, QColor(0xff, 0xc5, 0x6b));
+        lane.setColorAt(0.55, QColor(0x45, 0xc4, 0xd6));
+        lane.setColorAt(1.0, QColor(0x45, 0xc4, 0xd6));
+        painter.fillRect(QRectF(0, height() - 2, width(), 2), lane);
     }
 };
 }  // namespace
@@ -233,6 +279,7 @@ WelcomeDialog::WelcomeDialog(QString const& resourceDirectory, Mode mode, QWidge
     // ---- help ----
     QGroupBox* const helpBox = new QGroupBox(tr("Get Help"), openBox);
     helpBox->setObjectName(QStringLiteral("WelcomeHelp"));
+    helpBox->setFlat(true);  // (A rule, not a box in the box.)
     QVBoxLayout* const helpLayout = new QVBoxLayout(helpBox);
     QLabel* const question = new QLabel(tr("Learn how to make your first scene."), helpBox);
     question->setWordWrap(true);
@@ -263,6 +310,8 @@ WelcomeDialog::WelcomeDialog(QString const& resourceDirectory, Mode mode, QWidge
         videos->setWordWrap(true);
         helpLayout->addWidget(videos);
     }
+    if (m_recent->count() == 0)
+        openLayout->addStretch(1);
     openLayout->addWidget(helpBox);
 
     if (newSceneOnly) {
@@ -270,6 +319,7 @@ WelcomeDialog::WelcomeDialog(QString const& resourceDirectory, Mode mode, QWidge
         openBox->hide();
         auto* const form = new QVBoxLayout;
         form->setContentsMargins(12, 12, 12, 12);
+        createBox->setProperty("card", true);
         form->addWidget(createBox, 0, Qt::AlignTop);
         all->addLayout(form, 1);
     } else {

@@ -97,6 +97,15 @@ void EclipseStyle::drawPrimitive(PrimitiveElement element, QStyleOption const* o
     case PE_IndicatorItemViewItemCheck: checkMark(*painter, option, false); return;
     case PE_IndicatorRadioButton: checkMark(*painter, option, true); return;
     case PE_FrameGroupBox: {
+        if (widget && widget->property("card").toBool()) {
+            painter->save();
+            painter->setRenderHint(QPainter::Antialiasing);
+            painter->setBrush(Qt::NoBrush);
+            painter->setPen(option->palette.color(QPalette::Active, QPalette::Mid));
+            painter->drawRoundedRect(QRectF(option->rect).adjusted(0.5, 0.5, -0.5, -0.5), 5, 5);
+            painter->restore();
+            return;
+        }
         // A rule under the heading holds a group together; no box round it, and none without a heading.
         if (auto const* const group = qobject_cast<QGroupBox const*>(widget); group && group->isFlat() && group->title().isEmpty())
             return;

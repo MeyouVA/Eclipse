@@ -125,11 +125,11 @@ QMainWindow#BoardWindow::separator {
 
 #BoardWindow[boardDark="true"] #BoardCaptionEditor,
 #BoardWindow[boardDark="true"] #BoardDurationTimecode {
-    background-color: #1a1a1a;
-    border: 1px solid #4a4a4a;
+    background-color: #111216;
+    border: 1px solid #3d424e;
 }
 
 #BoardWindow[boardDark="true"] #BoardCaptionHeading,
 #BoardWindow[boardDark="true"] #BoardLayerHeading {
-    background-color: #323232;
+    background-color: #2a2d34;
 }

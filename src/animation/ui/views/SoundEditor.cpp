@@ -87,7 +87,7 @@ protected:
     void paintEvent(QPaintEvent*) override
     {
         QPainter p(this);
-        p.fillRect(rect(), QColor(31, 31, 31));
+        p.fillRect(rect(), QColor(27, 28, 34));
         Scene const& scene = m_document->scene();
         if (layer < 0 || layer >= scene.layers.size())
             return;

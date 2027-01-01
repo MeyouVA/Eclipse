@@ -178,7 +178,7 @@ QToolButton:checked {
 /* The tool in hand is a selection, not an option. */
 #DrawingToolToolbar QToolButton:checked:enabled, #BoardDrawingToolbar QToolButton:checked:enabled {
     background-color: $[accentSoft];
-    border-color: $[accentSoft];
+    border-color: $[accentEdge];
 }
 #DrawingToolToolbar QToolButton[aid="true"]:checked:enabled, #BoardDrawingToolbar QToolButton[aid="true"]:checked:enabled {
     background-color: $[on];
@@ -257,7 +257,7 @@ CollapseHandle QToolButton {
     padding: 0px;
 }
 CollapseHandle QToolButton:hover {
-    background-color: $[on];
+    background-color: $[hover];
     color: $[textStrong];
 }
 
@@ -330,8 +330,8 @@ CollapseHandle QToolButton:hover {
 #ViewTitleBar QToolButton#ViewTab:checked:hover, #CameraTitleBar QToolButton#ViewTab:checked:hover {
     background-color: $[window];
     color: $[textStrong];
-    border: 1px solid $[window];
-    border-top: 2px solid $[window];
+    border: 1px solid $[outline];
+    border-top: 2px solid qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 $[corona], stop:0.55 $[accent], stop:1 $[accent]);
     border-bottom-color: $[window];
     padding-top: 0;
 }
@@ -341,7 +341,7 @@ CollapseHandle QToolButton:hover {
     border-bottom-color: $[textStrong];
 }
 #ViewTitleBar QToolButton#ViewTab:checked:focus, #CameraTitleBar QToolButton#ViewTab:checked:focus {
-    border-top: 2px solid $[window];
+    border-top: 2px solid qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 $[corona], stop:0.55 $[accent], stop:1 $[accent]);
 }
 /* Animation already draws these tabs in its custom panel headers. */
 MainWindow > QTabBar {
@@ -366,7 +366,7 @@ QMainWindow::separator {
     height: 4px;
 }
 QMainWindow::separator:hover {
-    background-color: $[grip];
+    background-color: $[accent];
 }
 QTabBar::tab {
     background-color: $[umbra];
@@ -381,7 +381,7 @@ QTabBar::tab {
 QTabBar::tab:selected {
     background-color: $[window];
     color: $[textStrong];
-    border-top: 2px solid $[window];
+    border-top: 2px solid qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 $[corona], stop:0.55 $[accent], stop:1 $[accent]);
 }
 QTabBar::tab:hover:!selected {
     background-color: $[hover];
@@ -396,7 +396,7 @@ QMainWindow#BoardWindow > QTabBar::tab:bottom {
 }
 QMainWindow#BoardWindow > QTabBar::tab:bottom:selected {
     border-top: none;
-    border-bottom: 2px solid $[base];
+    border-bottom: 2px solid qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 $[corona], stop:0.55 $[accent], stop:1 $[accent]);
 }
 /* Keep Storyboard's existing accent edge in both tab directions.
    The selected face is distinct at rest; keyboard focus adds its own tint. */
@@ -451,17 +451,17 @@ QComboBox QAbstractItemView {
 }
 QPushButton {
     background-color: $[raised];
-    border: 1px solid $[raised];
+    border: 1px solid $[outline];
     border-radius: 2px;
     padding: 4px 12px;
 }
 QPushButton:hover {
-    background-color: $[on];
-    border-color: $[on];
+    background-color: $[raisedLight];
+    border-color: $[outline];
 }
 QPushButton:default:enabled {
     background-color: $[accentSoft];
-    border-color: $[accentSoft];
+    border-color: $[accentEdge];
     color: $[textStrong];
 }
 QPushButton:pressed, QPushButton:checked {
@@ -549,14 +549,14 @@ QSlider::groove:horizontal {
 QSlider::handle:horizontal {
     width: 8px;
     margin: -6px 0;
-    background-color: $[text];
+    background-color: $[accent];
     border-radius: 2px;
 }
 QSlider::handle:horizontal:hover {
     background-color: $[textStrong];
 }
 QSlider::sub-page:horizontal {
-    background-color: $[textDim];
+    background-color: $[accentEdge];
     border: 1px solid $[border];
     border-radius: 2px;
 }
@@ -600,4 +600,18 @@ QLabel#DrawingInputNotice {
     color: $[text];
     border: 1px solid $[border];
     border-radius: 2px;
+}
+
+/* ---- the welcome window: softer corners than the work windows ---- */
+#WelcomeDialog QPushButton {
+    border-radius: 4px;
+    padding: 5px 14px;
+}
+#WelcomeDialog QLineEdit, #WelcomeDialog QComboBox {
+    border-radius: 3px;
+}
+#WelcomeTabs QTabBar::tab {
+    border-top-left-radius: 5px;
+    border-top-right-radius: 5px;
+    padding: 5px 16px;
 }

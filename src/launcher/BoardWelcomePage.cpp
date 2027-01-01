@@ -113,6 +113,8 @@ BoardWelcomePage::BoardWelcomePage(QString const& resources, QWidget* parent) : 
     recentLayout->addWidget(open, 0, Qt::AlignLeft);
     recentLayout->addWidget(empty);
     recentLayout->addWidget(recent);
+    if (recent->count() == 0)
+        recentLayout->addStretch(1);
     connect(open, &QPushButton::clicked, this, [this] {
         openProject(QFileDialog::getOpenFileName(this, tr("Open Project"), m_directory->text(),
                                                 tr("Eclipse Storyboard (*.ecb *.ecbz)")));

@@ -750,7 +750,7 @@ NodeView::ConnectionDrop NodeView::paintGraphMode(QPainter& p)
     if (QRectF const map = visibleNavigatorRect(); !map.isEmpty()) {
         p.setFont(this->font());
         p.setPen(QPen(QColor(61, 66, 78), 1));
-        p.setBrush(QColor(31, 31, 31, 235));
+        p.setBrush(QColor(23, 24, 29, 235));
         p.drawRect(map);
         p.setClipRect(map.adjusted(1, 1, -1, -1));
         QRectF const all = graphLevelBounds().adjusted(-20, -20, 20, 20), inner = map.adjusted(5, 5, -5, -5);

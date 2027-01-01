@@ -80,27 +80,12 @@ bool apply(QApplication& app, QString const& resources, QString const& theme, QS
     return true;
 }
 
-// An icon has two greys: its outline and its details. Colour is left where it says something.
-static QByteArray toned(QByteArray svg, QString const& name)
+// Only the neutral outline follows the theme; the coloured details stay.
+static QByteArray toned(QByteArray svg)
 {
-    static QRegularExpression const spoken(QStringLiteral("key|onion|mark|colou?r|palette|gradient|dropper|record|rgb|swatch"), QRegularExpression::CaseInsensitiveOption);
     QPalette const palette = QApplication::palette();
-    bool const light = palette.window().color().lightness() > palette.windowText().color().lightness();
-    QByteArray const ink = palette.windowText().color().name().toLatin1();
-    bool const outlined = svg.contains("#d6d8dc");
-    svg.replace("#d6d8dc", ink);
-    if (spoken.match(name).hasMatch())
-        return svg;
-    QByteArray const soft = !outlined ? ink : light ? QByteArrayLiteral("#707070") : QByteArrayLiteral("#989898");
-    // (Greys, black and white are shading, not colour.)
-    static QRegularExpression const tint(QStringLiteral("#[0-9a-fA-F]{6}\\b"));
-    QString text = QString::fromUtf8(svg);
-    for (QRegularExpressionMatchIterator it = tint.globalMatch(text); it.hasNext();) {
-        QString const found = it.next().captured();
-        if (QColor(found).saturation() > 40 && QColor(found) != QColor(QString::fromLatin1(ink)))
-            svg.replace(found.toLatin1(), soft);
-    }
-    svg.replace("#8a8a8a", soft);
+    if (palette.window().color().lightness() > palette.windowText().color().lightness())
+        svg.replace("#d6d8dc", palette.windowText().color().name().toLatin1());
     return svg;
 }
 
@@ -110,7 +95,7 @@ QIcon icon(QString const& resources, QString const& name)
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
         return QIcon();
-    QByteArray const svg = toned(file.readAll(), name);
+    QByteArray const svg = toned(file.readAll());
     QSvgRenderer renderer(svg);
     if (!renderer.isValid())
         return QIcon();
