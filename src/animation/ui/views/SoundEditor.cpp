@@ -2,6 +2,7 @@
 #include "animation/ui/views/SoundEditor.h"
 #include "actions/widgets/ElidedLabel.h"
 
+#include "actions/theme/Theme.h"
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDoubleSpinBox>
@@ -294,10 +295,12 @@ SoundEditor::SoundEditor(Document* document, QWidget* parent)
     QToolButton* const zoomIn = new QToolButton(this);
     zoomIn->setObjectName(QStringLiteral("SoundZoomIn"));
     zoomIn->setText(QStringLiteral("+"));
+    Theme::face(*zoomIn, "misc/add", 14);
     zoomIn->setToolTip(tr("Zoom in/out Waveform"));
     QToolButton* const zoomOut = new QToolButton(this);
     zoomOut->setObjectName(QStringLiteral("SoundZoomOut"));
     zoomOut->setText(QStringLiteral("-"));
+    Theme::face(*zoomOut, "misc/remove", 14);
     zoomOut->setToolTip(tr("Zoom in/out Waveform"));
     connect(zoomIn, &QToolButton::clicked, this, [this] { setZoom(zoom() * 1.5); });
     connect(zoomOut, &QToolButton::clicked, this, [this] { setZoom(zoom() / 1.5); });

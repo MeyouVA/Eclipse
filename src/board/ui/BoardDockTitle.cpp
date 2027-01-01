@@ -84,14 +84,28 @@ BoardDockTitle::BoardDockTitle(QDockWidget* dock, std::function<void(QMenu*)> fi
     };
     connect(dock, &QDockWidget::windowTitleChanged, this, updateTitle);
     updateTitle(dock->windowTitle());
-    // Behind a tab the name is on the tab already.
-    auto nameOnce = [this] {
-        auto const* window = qobject_cast<QMainWindow const*>(m_dock->parentWidget());
-        m_label->setVisible(m_dock->isFloating() || !window || window->tabifiedDockWidgets(m_dock).isEmpty());
-    };
-    connect(dock, &QDockWidget::visibilityChanged, this, nameOnce);
-    connect(dock, &QDockWidget::topLevelChanged, this, nameOnce, Qt::QueuedConnection);
-    connect(dock, &QDockWidget::dockLocationChanged, this, nameOnce, Qt::QueuedConnection);
+    // Behind a tab the name is on the tab already; a neighbour opened or closed can change that.
+    connect(dock, &QDockWidget::visibilityChanged, this, &BoardDockTitle::nameOnce);
+    connect(dock, &QDockWidget::topLevelChanged, this, &BoardDockTitle::nameOnce, Qt::QueuedConnection);
+    if (dock->parentWidget())
+        dock->parentWidget()->installEventFilter(this);
+}
+
+void BoardDockTitle::nameOnce()
+{
+    auto const* const window = qobject_cast<QMainWindow const*>(m_dock->parentWidget());
+    bool tabbed = false;
+    if (window && !m_dock->isFloating())
+        for (QDockWidget const* other : window->tabifiedDockWidgets(m_dock))
+            tabbed = tabbed || !other->isHidden();
+    m_label->setVisible(!tabbed);
+}
+
+bool BoardDockTitle::eventFilter(QObject* watched, QEvent* event)
+{
+    if (event->type() == QEvent::LayoutRequest && watched == m_dock->parentWidget())
+        nameOnce();
+    return QWidget::eventFilter(watched, event);
 }
 
 BoardDockTitle::DockActions BoardDockTitle::addDockActions(QMenu& menu, QDockWidget const& dock)

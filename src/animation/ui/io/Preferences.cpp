@@ -19,6 +19,7 @@
 #include "animation/ui/panels/LayerPanel.h"
 #include <QTabBar>
 #include <QAbstractButton>
+#include <QKeyEvent>
 #include <QTabWidget>
 #include <QComboBox>
 #include <QDialog>
@@ -366,6 +367,32 @@ void MainWindow::placeCameraView()
         m_canvas->onActionResetZoom();
 }
 
+// Return in the search is not the dialog's OK.
+class PreferenceFind final : public QLineEdit {
+public:
+    using QLineEdit::QLineEdit;
+
+protected:
+    void keyPressEvent(QKeyEvent* event) override
+    {
+        QLineEdit::keyPressEvent(event);
+        if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)
+            event->accept();
+    }
+};
+
+static bool preferenceSays(QWidget const* widget, QString const& word)
+{
+    QString text;
+    if (auto const* label = qobject_cast<QLabel const*>(widget))
+        text = label->text();
+    else if (auto const* button = qobject_cast<QAbstractButton const*>(widget))
+        text = button->text();
+    else if (auto const* group = qobject_cast<QGroupBox const*>(widget))
+        text = group->title();
+    return text.remove(u'&').contains(word, Qt::CaseInsensitive);
+}
+
 static void fitPreferenceDialog(QDialog& dialog, QTabWidget& tabs, QScreen const* display)
 {
     if (!display)
@@ -567,35 +594,44 @@ void MainWindow::onActionPreferences()
             tabs->setCurrentIndex(row);
     });
     connect(tabs, &QTabWidget::currentChanged, kinds, [kinds](int index) { kinds->setCurrentRow(index); });
-    QLineEdit* const find = new QLineEdit(&dialog);
+    QLineEdit* const find = new PreferenceFind(&dialog);
     find->setObjectName(QStringLiteral("PreferencesFind"));
     find->setPlaceholderText(tr("Find a preference"));
     find->setAccessibleName(find->placeholderText());
     find->setClearButtonEnabled(true);
     find->setFixedWidth(kinds->width());
-    connect(find, &QLineEdit::textChanged, &dialog, [tabs, kinds](QString const& typed) {
+    auto firstOn = [tabs](int page, QString const& word) -> QWidget* {
+        for (QWidget* const w : tabs->widget(page)->findChildren<QWidget*>())
+            if (preferenceSays(w, word))
+                return w;
+        return nullptr;
+    };
+    auto showFound = [&dialog, tabs, find, firstOn] {
+        QString const word = find->text().trimmed();
+        auto* const scroll = tabs->currentWidget()->findChild<QScrollArea*>(QStringLiteral("PreferencesPageScroll"), Qt::FindDirectChildrenOnly);
+        QWidget* const found = word.isEmpty() ? nullptr : firstOn(tabs->currentIndex(), word);
+        if (scroll && found)
+            QTimer::singleShot(0, &dialog, [scroll, found] {
+                // A page shown for the first time has still to be laid out.
+                QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+                scroll->ensureWidgetVisible(found, 0, scroll->viewport()->height() / 3);
+            });
+    };
+    connect(find, &QLineEdit::textChanged, &dialog, [tabs, kinds, firstOn, showFound](QString const& typed) {
         QString const word = typed.trimmed();
-        auto has = [&word](QString const& text) { return QString(text).remove(u'&').contains(word, Qt::CaseInsensitive); };
         int first = -1;
         for (int i = 0; i < kinds->count(); ++i) {
-            bool found = word.isEmpty() || has(kinds->item(i)->text());
-            for (QWidget* const w : tabs->widget(i)->findChildren<QWidget*>()) {
-                if (found)
-                    break;
-                if (auto const* label = qobject_cast<QLabel*>(w))
-                    found = has(label->text());
-                else if (auto const* button = qobject_cast<QAbstractButton*>(w))
-                    found = has(button->text());
-                else if (auto const* group = qobject_cast<QGroupBox*>(w))
-                    found = has(group->title());
-            }
+            bool const found = word.isEmpty() || kinds->item(i)->text().contains(word, Qt::CaseInsensitive) || firstOn(i, word);
             kinds->item(i)->setHidden(!found);
             if (found && first < 0)
                 first = i;
         }
         if (!word.isEmpty() && first >= 0 && kinds->item(tabs->currentIndex())->isHidden())
             kinds->setCurrentRow(first);
+        showFound();
     });
+    connect(kinds, &QListWidget::currentRowChanged, &dialog, showFound);
+    connect(find, &QLineEdit::returnPressed, kinds, [kinds] { kinds->setFocus(Qt::OtherFocusReason); });
     QVBoxLayout* const side = new QVBoxLayout;
     side->addWidget(find);
     side->addWidget(kinds, 1);

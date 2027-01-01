@@ -1,6 +1,7 @@
 // Eclipse - the Layer Properties view: how a layer may be animated (separate or locked values, angle limits, pivots).
 #include "animation/ui/panels/LayerPanel.h"
 
+#include "actions/widgets/FormGroups.h"
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDoubleSpinBox>
@@ -82,7 +83,7 @@ void LayerPanel::buildTransformOptions()
     glue->addWidget(m_glueRadius, 1);
     glue->addWidget(m_glueAngle, 1);
     column->addLayout(glue);
-    m_form->insertRow(m_form->rowCount() - 1, tr("Transformation"), m_transformRow);
+    m_form->insertRow(FormGroups::rowOf(*m_form, m_headings[1]), tr("Transformation"), m_transformRow);
 
     auto flag = [this](QCheckBox* box, QString const& on, QString const& off, void (*set)(Layer&, bool)) {
         connect(box, &QCheckBox::toggled, this, [this, on, off, set](bool checked) {

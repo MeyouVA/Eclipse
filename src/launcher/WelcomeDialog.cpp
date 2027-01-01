@@ -4,6 +4,7 @@
 #include "actions/config/ConfigFile.h"
 #include "actions/theme/AppSettings.h"
 
+#include "actions/theme/Theme.h"
 #include <QCoreApplication>
 #include <QComboBox>
 #include <QDir>
@@ -144,6 +145,7 @@ WelcomeDialog::WelcomeDialog(QString const& resourceDirectory, Mode mode, QWidge
     QToolButton* const add = new QToolButton(createBox);
     add->setObjectName(QStringLiteral("AddResolution"));
     add->setText(QStringLiteral("+"));
+    Theme::face(*add, "misc/add", 14);
     add->setAutoRaise(true);
     add->setFocusPolicy(Qt::StrongFocus);
     add->setAccessibleName(tr("Add a custom camera size"));
@@ -151,6 +153,7 @@ WelcomeDialog::WelcomeDialog(QString const& resourceDirectory, Mode mode, QWidge
     m_remove = new QToolButton(createBox);
     m_remove->setObjectName(QStringLiteral("RemoveResolution"));
     m_remove->setText(QString(QChar(0x2212)));
+    Theme::face(*m_remove, "misc/remove", 14);
     m_remove->setAutoRaise(true);
     m_remove->setFocusPolicy(Qt::StrongFocus);
     m_remove->setAccessibleName(tr("Remove the selected custom camera size"));

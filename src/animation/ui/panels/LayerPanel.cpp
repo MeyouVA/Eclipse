@@ -1,6 +1,7 @@
 #include "animation/ui/panels/LayerPanel.h"
 #include "canvas/NumberScrub.h"
 
+#include "actions/widgets/FormGroups.h"
 #include <QApplication>
 #include <QKeyEvent>
 
@@ -342,7 +343,7 @@ LayerPanel::LayerPanel(Document* document, QWidget* parent) : QWidget(parent), m
         QLabel* const label = new QLabel(text, this);
         label->setObjectName(QStringLiteral("PanelHeading"));
         form->addRow(label);
-        return label;
+        m_headings << label;
     };
     form->addRow(tr("Name"), m_name);
     form->addRow(tr("Type"), m_kind);
@@ -373,12 +374,13 @@ LayerPanel::LayerPanel(Document* document, QWidget* parent) : QWidget(parent), m
     form->addRow(tr("Rides on"), m_bone);
     form->addRow(QString(), m_bend);
     form->addRow(tr("Joint Smoothness"), m_smooth);
-    form->addRow(tr("Attribute Controls"), m_drivers);
-    m_artHeading = heading(tr("Art"));
+    heading(tr("Art"));
     form->addRow(tr("Blend Mode"), m_blend);
     form->addRow(tr("Art Layers"), m_artRow);
     form->addRow(QString(), m_bitmap);
     form->addRow(tr("Drawings"), m_element);
+    heading(tr("Attributes"));
+    form->addRow(tr("Attribute Controls"), m_drivers);
     m_ikFold = new QToolButton(this);
     m_ikFold->setObjectName(QStringLiteral("IkFold"));
     m_ikFold->setText(tr("IK Limits"));
@@ -396,6 +398,9 @@ LayerPanel::LayerPanel(Document* document, QWidget* parent) : QWidget(parent), m
     buildTransformOptions();
     buildCameraOptions();
     buildAttributeSections();
+    // (The sections made elsewhere join the one they belong to; IK and the effects stay last.)
+    for (QObject const* row : std::initializer_list<QObject const*>{m_headings.last(), m_drivers, m_publishedBox, m_customBox, m_ikFold, m_ikRow, m_effects})
+        FormGroups::moveToEnd(*form, row);
 
     connect(m_fov, &QDoubleSpinBox::valueChanged, this, [this](double degrees) {
         if (!m_refreshing)
@@ -620,7 +625,6 @@ void LayerPanel::refresh()
     bool const ik = layer.kind == Layer::Bone || layer.kind == Layer::Peg || layer.kind == Layer::DrawingLayer;
     m_form->setRowVisible(m_ikFold, ik);
     m_form->setRowVisible(m_ikRow, ik && m_ikFold->isChecked());
-    m_form->setRowVisible(m_artHeading, layer.holdsDrawings());
     m_form->setRowVisible(m_artRow, layer.kind == Layer::DrawingLayer && !layer.showsSymbol());
     m_form->setRowVisible(m_bitmap, layer.kind == Layer::DrawingLayer && !layer.showsSymbol());
     m_bitmap->setChecked(layer.bitmap);
@@ -698,6 +702,7 @@ void LayerPanel::refresh()
     m_key->setText(layer.keys.isEmpty() ? (layer.followsLayers() ? tr("No keyframes: the layer moves only as others do.") : tr("No keyframes: the layer does not move."))
                    : layer.keyIndex(m_frame) >= 0 ? tr("Keyframe on this frame.") : tr("Between keyframes."));
     refreshAttributeSections(layer);
+    FormGroups::showHeadings(*m_form, m_headings);
     m_refreshing = false;
 }
 

@@ -4,6 +4,7 @@
 #include "animation/ui/panels/EffectsPanelEdit.h"
 #include "animation/ui/panels/EffectParamsEditor.h"
 
+#include "actions/theme/Theme.h"
 #include <QCoreApplication>
 
 #include <QCheckBox>
@@ -43,6 +44,7 @@ EffectsPanel::EffectsPanel(Document* document, QWidget* parent) : QWidget(parent
     m_list->setMaximumHeight(96);
     QToolButton* const addButton = new QToolButton(this);
     addButton->setText(QStringLiteral("+"));
+    Theme::face(*addButton, "misc/add", 14);
     addButton->setToolTip(tr("Add an effect to the layer"));
     addButton->setPopupMode(QToolButton::InstantPopup);
     QMenu* const menu = new QMenu(addButton);
@@ -96,6 +98,7 @@ EffectsPanel::EffectsPanel(Document* document, QWidget* parent) : QWidget(parent
     addButton->setMenu(menu);
     QToolButton* const removeButton = new QToolButton(this);
     removeButton->setText(QStringLiteral("-"));
+    Theme::face(*removeButton, "misc/remove", 14);
     removeButton->setToolTip(tr("Remove the selected effect"));
     connect(removeButton, &QToolButton::clicked, this, &EffectsPanel::removeCurrent);
 

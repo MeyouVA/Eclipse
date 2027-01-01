@@ -567,8 +567,12 @@ void ActionManager::populateToolbar(QToolBar* bar)
         if (!child)
             continue;
         if (child->type == Node::Item) {
-            if (QAction* const a = prepare(*child))
+            if (QAction* const a = prepare(*child)) {
                 bar->insertAction(before, a);
+                // An aid switched on beside the tools is not itself the tool in hand: the style tells them apart.
+                if (QWidget* const button = bar->widgetForAction(a))
+                    button->setProperty("aid", a->isCheckable() && !a->actionGroup());
+            }
             continue;
         }
         QList<QAction*> tools;

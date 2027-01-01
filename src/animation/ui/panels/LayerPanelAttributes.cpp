@@ -363,7 +363,7 @@ void LayerPanel::refreshAttributeSections(Layer const& layer)
     m_key->setStyleSheet(key < 0 ? QString() : QStringLiteral("color: %1;").arg(keyColour.name()));
 
     bool const drawing = layer.holdsDrawings();
-    m_drawingBox->setVisible(drawing || layer.kind == Layer::Peg);
+    m_form->setRowVisible(m_drawingBox, drawing || layer.kind == Layer::Peg);
     m_enable3d->setChecked(layer.enable3d);
     for (QWidget* w : std::initializer_list<QWidget*>{m_alignment, m_turnBefore, m_flipH, m_flipV, m_clipping, m_clipX, m_clipY, m_antialiasing,
                                                       m_antialiasExponent, m_textureFilter, m_lineMultiply, m_lineAdd, m_lineMin, m_lineMax, m_lineZoom,

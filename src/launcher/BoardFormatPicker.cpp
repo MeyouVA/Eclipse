@@ -2,6 +2,7 @@
 #include "actions/theme/AppSettings.h"
 #include "board/model/BoardProject.h"
 
+#include "actions/theme/Theme.h"
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -95,9 +96,11 @@ BoardFormatPicker::BoardFormatPicker(QString const& resources, QWidget* parent)
     m_presets->setMaxVisibleItems(10);
     m_add->setObjectName(QStringLiteral("AddBoardCameraSize"));
     m_add->setText(QStringLiteral("+"));
+    Theme::face(*m_add, "misc/add", 14);
     m_add->setToolTip(tr("Save the width, height and frame rate as a new camera size"));
     m_remove->setObjectName(QStringLiteral("RemoveBoardCameraSize"));
     m_remove->setText(QStringLiteral("−"));
+    Theme::face(*m_remove, "misc/remove", 14);
     m_remove->setToolTip(tr("Remove the selected custom camera size"));
     auto* row = new QHBoxLayout(m_presetRow);
     row->setContentsMargins(0, 0, 0, 0);

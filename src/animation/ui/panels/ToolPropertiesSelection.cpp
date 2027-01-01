@@ -71,6 +71,8 @@ void ToolProperties::addSelectionRows()
             column->addLayout(operations);
         }
         QGridLayout* const grid = new QGridLayout;
+        grid->setColumnStretch(1, 1);
+        grid->setColumnStretch(3, 1);
         char const* const names[4] = {"SelX", "SelY", "SelWidth", "SelHeight"};
         QString const labels[4] = {tr("X"), tr("Y"), tr("Width"), tr("Height")};
         QString const tips[4] = {tr("Type a distance to move what is selected across by it"), tr("Type a distance to move what is selected down by it"),
@@ -79,6 +81,7 @@ void ToolProperties::addSelectionRows()
         for (int i = 0; i < 4; ++i) {
             QDoubleSpinBox* const box = new QDoubleSpinBox(selection);
             box->setObjectName(QLatin1String(names[i]));
+            box->setMinimumWidth(58);
             box->setDecimals(i < 2 ? 2 : 1);
             box->setRange(i < 2 ? -100000.0 : 1.0, i < 2 ? 100000.0 : 10000.0);
             box->setValue(i < 2 ? 0.0 : 100.0);
@@ -95,6 +98,7 @@ void ToolProperties::addSelectionRows()
             QDoubleSpinBox* const angle = new QDoubleSpinBox(selection);
             angle->setObjectName(QStringLiteral("SelAngle"));
             angle->setDecimals(1);
+            angle->setMinimumWidth(58);
             angle->setRange(-360.0, 360.0);
             angle->setSuffix(QStringLiteral(" deg"));
             angle->setKeyboardTracking(false);

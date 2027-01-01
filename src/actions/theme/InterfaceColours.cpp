@@ -28,7 +28,7 @@ QList<Entry> const& entries()
         {"rotationControl2", "Camera", "Rotation Control 2", QColor(255, 200, 80)},
         {"scaleControl", "Camera", "Scale Control", QColor(90, 170, 250)},
         {"skewControl", "Camera", "Skew Control", QColor(170, 120, 240)},
-        {"cameraDrawingLabel", "Camera", "Drawing Tool Label", QColor(255, 128, 48)},
+        {"cameraDrawingLabel", "Camera", "Drawing Tool Label", QColor(232, 232, 232)},
         {"cameraWireframe", "Camera", "Deformation Mesh Wireframe", QColor(90, 220, 140)},
         {"cameraSpline", "Camera", "Spline", QColor(120, 200, 255)},
         {"cameraHighlight", "Camera", "Highlighting", QColor(235, 45, 180)},

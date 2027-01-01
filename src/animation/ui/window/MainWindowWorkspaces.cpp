@@ -510,7 +510,7 @@ void MainWindow::applyBuiltinWorkspace(QString const& name)
         place(timeline, Qt::BottomDockWidgetArea);
         tab(tool, layerProps);
         tool->raise();
-        resizeDocks({xsheet, tool}, {330, 250}, Qt::Horizontal);
+        resizeDocks({xsheet, tool}, {330, 300}, Qt::Horizontal);
         resizeDocks({timeline}, {150}, Qt::Vertical);
     } else if (name == QLatin1String("Compositing")) {
         QDockWidget* const nodeView = dockOf("NodeViewDock");

@@ -573,7 +573,7 @@ void MainWindow::addCameraContactSheet(QWidget& context, QHBoxLayout& row)
     auto* const button = new SheetButton(context, *m_canvas);
     button->setObjectName(QStringLiteral("CameraFrameContactSheet"));
     button->setProperty("viewUtility", true);
-    button->setText(tr("Sheet"));
+    button->setText(tr("Contact Sheet"));
     button->setToolTip(tr("Camera Frame Contact Sheet"));
     button->setAccessibleName(tr("Camera Frame Contact Sheet"));
     button->setAccessibleDescription(tr("Review a chosen set of rendered scene frames without moving the playhead."));

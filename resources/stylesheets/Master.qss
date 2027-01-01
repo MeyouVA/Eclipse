@@ -180,6 +180,10 @@ QToolButton:checked {
     background-color: $[accentSoft];
     border-color: $[accentSoft];
 }
+#DrawingToolToolbar QToolButton[aid="true"]:checked:enabled, #BoardDrawingToolbar QToolButton[aid="true"]:checked:enabled {
+    background-color: $[on];
+    border-color: $[on];
+}
 QToolButton:focus {
     border: 1px solid $[accent];
 }

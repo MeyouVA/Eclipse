@@ -31,11 +31,13 @@ signals:
     void keyboardDocked();
 
 protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
     void contextMenuEvent(QContextMenuEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
 
 private:
     void rebuildMenu();
+    void nameOnce();
     QDockWidget* m_dock;
     std::function<void(QMenu*)> m_fill;
     QLabel* m_label;

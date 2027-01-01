@@ -1061,20 +1061,23 @@ void MainWindow::createCameraView()
         take->setToolTip(tr("Take Snapshot: keep the current frame as it is rendered, to compare later work with."));
         QToolButton* const show = new QToolButton(status);
         show->setObjectName(QStringLiteral("ShowSnapshot"));
-        show->setText(tr("Show"));
+        show->setText(tr("Show Snapshot"));
         show->setAutoRaise(true);
         show->setCheckable(true);
         show->setEnabled(false);
+        show->hide();
         show->setToolTip(tr("Show Snapshot: the snapshot in place of the frame (again to hide it)."));
         connect(take, &QToolButton::clicked, m_canvas, [this, show] {
             m_canvas->takeSnapshot();
             show->setEnabled(true);
+            show->show();
             statusBar()->showMessage(tr("Snapshot taken of frame %1. Show it to compare.").arg(frame() + 1), 5000);
         });
         connect(show, &QToolButton::toggled, m_canvas, [this](bool on) { m_canvas->setShowSnapshot(on); });
         connect(m_canvas, &Canvas::snapshotChanged, show, [this, show] {
             QSignalBlocker const block(show);
             show->setEnabled(m_canvas->hasSnapshot());
+            show->setVisible(m_canvas->hasSnapshot());
             show->setChecked(m_canvas->showsSnapshot());
         });
         row->addWidget(take);
