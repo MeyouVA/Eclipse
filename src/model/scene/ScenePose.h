@@ -22,6 +22,18 @@ using Stage = void (*)(Asked const&, Pose&);
 
 Pose at(Scene const& scene, int layer, int frame, PoseOverride const* over = nullptr);
 
+// While one of these stands, poses that take many frames to work out are kept: for drawing a frame.  The scene must not change meanwhile.
+class Kept {
+public:
+    explicit Kept(Scene const& scene);
+    ~Kept();
+    Kept(Kept const&) = delete;
+    Kept& operator=(Kept const&) = delete;
+
+private:
+    void *m_mine = nullptr, *m_before = nullptr;
+};
+
 // What the layer's reactions add to its own pose on a frame (Reaction::added); nothing where there are none.
 Pose reactionChange(Scene const& scene, int layer, int frame, PoseOverride const* over = nullptr);
 // A pose of the layer's own, as it is shown once the layer reacts.

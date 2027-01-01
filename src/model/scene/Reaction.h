@@ -14,12 +14,29 @@ struct Reaction {
     };
     int source = 0;             // the id of the layer reacted to
     int value = 4;              // what of its pose (Driver::Value)
+    int bone = -1;              // or how far this bone of it is bent, in place of that value
     double rest = 0.0;          // where that value leaves this layer as it is
     QVector<Stop> stops;        // by `at`, none at rest
+    enum Ease { Straight, Smooth, EaseCount };
+    int ease = Straight;        // how it goes from one place to the next: in proportion, or gently through them all
+    // Follow-through: how many frames it takes to catch up, and how far it swings past before it settles (0.2: a fifth too far).
+    static constexpr int kMostLag = 24;
+    static constexpr double kMostSwing = 0.9;
+    int lag = 0;
+    double swing = 0.0;
 
     bool operator==(Reaction const&) const = default;
 
-    // The change for a value: in between two stops in proportion, past the last one as it is there.
+    // How much each frame back counts for, this one first; all of them together one whole.
+    static QVector<double> followThrough(int lag, double swing);
+    // The change for the values reacted to on this frame and those before it (each of them counting as its weight says).
+    Pose followed(QVector<double> const& values, QVector<double> const& weights) const;
+
+    // The value reacted to, in a pose of the other layer.
+    double read(Pose const& theirs) const;
+    bool sameLead(Reaction const& other) const { return source == other.source && value == other.value && bone == other.bone; }
+
+    // The change for a value: in between two stops as `ease` says, past the last one as it is there.
     Pose changeAt(double of) const;
     // A stop there, in place of one that was (nearly) there.
     void put(double at, Pose const& change);

@@ -46,6 +46,9 @@ void Document::setBones(int layer, QVector<QPointF> const& joints, QString const
         for (Layer& child : s.layers)
             if (child.parent == l.id && child.parentBone >= count)
                 child.parentBone = -1;
+        // What reacted to it has nothing to react to.
+        for (Layer& other : s.layers)
+            other.reactions.removeIf([&](Reaction const& r) { return r.source == l.id && r.bone >= count; });
     });
 }
 

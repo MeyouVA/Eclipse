@@ -1,6 +1,7 @@
 // Eclipse - the Camera view: painting a whole frame, the preview of what is being drawn, the node graph's frame.
 #include "canvas/Canvas.h"
 #include "model/scene/EffectKinds.h"
+#include "model/scene/ScenePose.h"
 #include "model/scene/StrokePrivate.h"
 
 #include <atomic>
@@ -135,6 +136,7 @@ bool Canvas::switchedOff(Effect::Type t)
 
 void Canvas::paintFrame(QPainter& painter, Scene const& scene, int frame)
 {
+    ScenePose::Kept const poses(scene);
     painter.fillRect(QRectF(0, 0, scene.width, scene.height), scene.background);
     // Wired by hand in the Node View: the graph says what the frame is.
     if (!scene.graph.isEmpty() && paintGraph(painter, scene, frame))

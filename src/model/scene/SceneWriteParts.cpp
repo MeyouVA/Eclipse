@@ -985,7 +985,16 @@ QJsonObject layerToJson(Layer const& layer, QString const& folder, QJsonObject& 
                 });
                 stops.append(one);
             }
-            reactions.append(QJsonObject{{"source", r.source}, {"value", r.value}, {"rest", r.rest}, {"stops", stops}});
+            QJsonObject one{{"source", r.source}, {"value", r.value}, {"rest", r.rest}, {"stops", stops}};
+            if (r.bone >= 0)
+                one["bone"] = r.bone;
+            if (r.ease == Reaction::Smooth)
+                one["ease"] = "smooth";
+            if (r.lag > 0)
+                one["lag"] = r.lag;
+            if (r.swing > 0.0)
+                one["swing"] = r.swing;
+            reactions.append(one);
         }
         layerObject["reactions"] = reactions;
     }

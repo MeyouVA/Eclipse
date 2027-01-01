@@ -14,7 +14,9 @@ class ElidedLabel;
 class QComboBox;
 class QLabel;
 class QPushButton;
+class QSpinBox;
 class QTreeWidget;
+class QTreeWidgetItem;
 class Timeline;
 
 class ECLIPSE_UI_API ReactionsView : public QWidget {
@@ -39,14 +41,20 @@ signals:
 private:
     struct Recording {
         Scene before;
-        int source = 0;         // the id of the layer reacted to
-        int value = 0;
-        double rest = 0.0;
+        Reaction lead;          // the layer reacted to, what of it, and where that was
         int undoIndex = 0;
     };
     void refresh();
     void refreshList();
     void refreshState();
+    // What can be reacted to, one entry for each bone the layer has.
+    void refreshValues(int layer);
+    // The reaction picked in the list (or one of its places), or nothing.
+    QTreeWidgetItem const* picked() const;
+    // How the picked one goes: read from it, and set on it.
+    void refreshTiming();
+    void setTiming();
+    void pickReaction(Reaction const& lead);
     // The recording let go of, the scene left as it is.
     void drop(QString const& why);
     void say(QString const& text);
@@ -63,6 +71,9 @@ private:
     QPushButton* m_cancel;
     QPushButton* m_remove;
     QTreeWidget* m_list;
+    QComboBox* m_ease;
+    QSpinBox* m_lag;
+    QSpinBox* m_swing;
     std::optional<Recording> m_recording;
     QString m_note;             // why the last recording came to nothing, until something else is done
     bool m_working = false;     // its own edits: nothing to check

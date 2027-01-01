@@ -6,13 +6,15 @@
 #include <algorithm>
 #include <cmath>
 
-QString Document::recordReaction(Scene const& before, int sourceId, int value, double rest, int frame)
+QString Document::recordReaction(Scene const& before, Reaction const& lead, int frame)
 {
     Scene const posed = m_scene;
-    int const source = posed.layerIndex(sourceId);
-    if (source < 0 || before.layerIndex(sourceId) < 0 || value < 0 || value >= Driver::ValueCount)
+    int const source = posed.layerIndex(lead.source);
+    if (source < 0 || before.layerIndex(lead.source) < 0 || lead.value < 0 || lead.value >= Driver::ValueCount)
         return tr("The layer to react to is not in the scene any more.");
-    double const at = Driver::read(posed.poseOf(source, frame), value);
+    if (lead.bone >= 0 && lead.bone + 1 >= posed.layers[source].bonesAt(frame).size())
+        return tr("%1 does not have that bone any more.").arg(posed.layers[source].name);
+    double const at = lead.read(posed.poseOf(source, frame));
     // The layers posed since: their own keyframes, or the columns their values come from, are not as they were.
     auto columnWas = [&](int id) { return before.function(id); };
     auto moved = [&](Layer const& now, Layer const& was) {
@@ -45,7 +47,7 @@ QString Document::recordReaction(Scene const& before, int sourceId, int value, d
         // What it is without this reaction, the source where it is now; the change is from there to what is seen.
         Scene without = posed;
         putBack(without, l, before.layers[old]);
-        without.layers[l].reactions.removeIf([&](Reaction const& r) { return r.source == sourceId && r.value == value; });
+        without.layers[l].reactions.removeIf([&](Reaction const& r) { return r.sameLead(lead); });
         Pose const from = without.poseOf(l, frame), to = posed.poseOf(l, frame);
         if (!Reaction::sameOtherwise(from, to))
             return tr("A reaction moves, turns, scales, leans, fades, bends and warps a layer. %1 also had points of its drawing moved, or its effects or view changed: undo that first.")
@@ -58,9 +60,9 @@ QString Document::recordReaction(Scene const& before, int sourceId, int value, d
         return tr("Nothing reacts yet: pose another layer as it should be while %1 is like this.").arg(posed.layers[source].name);
     auto const restOf = [&](Layer const& layer) {
         for (Reaction const& r : layer.reactions)
-            if (r.source == sourceId && r.value == value)
+            if (r.sameLead(lead))
                 return r.rest;
-        return rest;
+        return lead.rest;
     };
     for (auto const& [l, change] : std::as_const(changes))
         if (!Reaction::nothing(change) && std::abs(at - restOf(posed.layers[l])) < 1e-3)
@@ -70,15 +72,12 @@ QString Document::recordReaction(Scene const& before, int sourceId, int value, d
             putBack(s, l, before.layers[before.layerIndex(s.layers[l].id)]);
         for (auto const& [l, change] : std::as_const(changes)) {
             QVector<Reaction>& all = s.layers[l].reactions;
-            auto found = std::find_if(all.begin(), all.end(), [&](Reaction const& r) { return r.source == sourceId && r.value == value; });
+            auto found = std::find_if(all.begin(), all.end(), [&](Reaction const& r) { return r.sameLead(lead); });
             if (found == all.end()) {
                 if (Reaction::nothing(change))
                     continue;
-                Reaction made;
-                made.source = sourceId;
-                made.value = value;
-                made.rest = rest;
-                all.push_back(made);
+                all.push_back(lead);
+                all.last().stops.clear();
                 found = all.end() - 1;
             }
             found->put(at, change);
@@ -121,4 +120,17 @@ void Document::removeReaction(int layer, int reaction, int stop)
         if (stop < 0 || all[reaction].stops.isEmpty())
             all.removeAt(reaction);
     });
+}
+
+void Document::setReactionTiming(int layer, int reaction, int ease, int lag, double swing)
+{
+    if (layer < 0 || layer >= m_scene.layers.size() || reaction < 0 || reaction >= m_scene.layers[layer].reactions.size())
+        return;
+    Reaction to = m_scene.layers[layer].reactions[reaction];
+    to.ease = std::clamp(ease, 0, Reaction::EaseCount - 1);
+    to.lag = std::clamp(lag, 0, Reaction::kMostLag);
+    to.swing = std::clamp(swing, 0.0, Reaction::kMostSwing);
+    if (to == m_scene.layers[layer].reactions[reaction])
+        return;
+    apply(tr("Change Reaction"), [&](Scene& s) { s.layers[layer].reactions[reaction] = to; });
 }

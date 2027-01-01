@@ -628,7 +628,11 @@ Layer layerFromJson(QJsonObject const& lo, QString const& folder, QHash<QString,
         Reaction reaction;
         reaction.source = r["source"].toInt(0);
         reaction.value = r["value"].toInt(-1);
+        reaction.bone = std::clamp(r["bone"].toInt(-1), -1, 10000);
         reaction.rest = numberFrom(r["rest"]);
+        reaction.ease = r["ease"].toString() == QLatin1String("smooth") ? Reaction::Smooth : Reaction::Straight;
+        reaction.lag = std::clamp(r["lag"].toInt(0), 0, Reaction::kMostLag);
+        reaction.swing = std::clamp(r["swing"].toDouble(0.0), 0.0, Reaction::kMostSwing);
         for (QJsonValue const& sv : r["stops"].toArray()) {
             QJsonObject const one = sv.toObject();
             Pose change;

@@ -1,6 +1,11 @@
 // Eclipse - what a reaction comes to for a value of the layer it follows.
 #include "model/scene/Reaction.h"
 
+#include "model/scene/Layer.h"
+
+#include <QHash>
+#include <QVarLengthArray>
+
 #include <algorithm>
 #include <cmath>
 #include <type_traits>
@@ -43,33 +48,162 @@ void trim(Pose& pose)
     });
 }
 
+// The places a reaction goes through, rest among them.
+struct Place {
+    double at;
+    Pose const* change;
+};
+using Places = QVarLengthArray<Place, 8>;
+
+Places placesOf(Reaction const& r)
+{
+    static Pose const none;
+    Places places;
+    bool rested = false;
+    for (Reaction::Stop const& stop : r.stops) {
+        if (!rested && r.rest <= stop.at) {
+            if (r.rest < stop.at)
+                places.append({r.rest, &none});
+            rested = true;
+        }
+        places.append({stop.at, &stop.change});
+    }
+    if (!rested)
+        places.append({r.rest, &none});
+    return places;
+}
+
+// The last of them at or before a value; -1: it is before them all.
+int lastAt(Places const& places, double of)
+{
+    int k = int(places.size()) - 1;
+    while (k >= 0 && places[k].at > of)
+        --k;
+    return k;
+}
+
+// How steeply a smooth reaction goes through a place: level at the first and the last, and never so that it goes past one.
+Pose slopeAt(Places const& places, int k)
+{
+    if (k == 0 || k + 1 == places.size())
+        return combined(Pose(), [](bool, double) { return 0.0; }, *places[k].change);
+    double const h0 = places[k].at - places[k - 1].at, h1 = places[k + 1].at - places[k].at;
+    return combined(Pose(), [h0, h1](bool, double before, double here, double after) {
+        double const s0 = (here - before) / h0, s1 = (after - here) / h1;
+        return s0 * s1 <= 0.0 ? 0.0 : 3.0 * (h0 + h1) / ((2.0 * h1 + h0) / s0 + (h1 + 2.0 * h0) / s1);
+    }, *places[k - 1].change, *places[k].change, *places[k + 1].change);
+}
+
+}
+
+double Reaction::read(Pose const& theirs) const
+{
+    return bone >= 0 ? theirs.bend.value(bone) : Driver::read(theirs, value);
 }
 
 Pose Reaction::changeAt(double of) const
 {
-    Pose low, high;
-    double from = rest, to = rest;
-    bool below = rest <= of, above = rest >= of;
-    for (Stop const& stop : stops) {
-        if (stop.at <= of && (!below || stop.at >= from)) {
-            low = stop.change;
-            from = stop.at;
-            below = true;
-        }
-        if (stop.at >= of && (!above || stop.at <= to)) {
-            high = stop.change;
-            to = stop.at;
-            above = true;
-        }
-    }
-    if (!below)
-        return high;
-    if (!above || to <= from)
-        return low;
-    double const t = (of - from) / (to - from);
-    Pose out = combined(Pose(), [t](bool, double a, double b) { return a + (b - a) * t; }, low, high);
+    Places const places = placesOf(*this);
+    int const k = lastAt(places, of);
+    if (k < 0)
+        return *places.first().change;
+    if (k + 1 == places.size() || places[k].at == of)
+        return *places[k].change;
+    double const wide = places[k + 1].at - places[k].at, t = (of - places[k].at) / wide, u = 1.0 - t;
+    Pose out;
+    if (ease != Smooth)
+        out = combined(Pose(), [t](bool, double a, double b) { return a + (b - a) * t; }, *places[k].change, *places[k + 1].change);
+    else
+        out = combined(Pose(), [&](bool, double a, double b, double off, double on) {
+            return a + (b - a) * t * t * (3.0 - 2.0 * t) + wide * (off * t * u * u - on * t * t * u);
+        }, *places[k].change, *places[k + 1].change, slopeAt(places, k), slopeAt(places, k + 1));
     trim(out);
     return out;
+}
+
+QVector<double> Reaction::followThrough(int lag, double swing)
+{
+    if (lag <= 0)
+        return {1.0};
+    lag = std::min(lag, kMostLag);
+    swing = std::clamp(swing, 0.0, kMostSwing);
+    static thread_local QHash<QPair<int, double>, QVector<double>> made;
+    if (auto const found = made.constFind({lag, swing}); found != made.cend())
+        return *found;
+    // A weight on a spring that is pulled to a new place at once: how near it is after a time.
+    double const ln = swing < 0.005 ? 0.0 : std::log(swing), pi = 3.14159265358979323846;
+    double const damping = ln == 0.0 ? 1.0 : -ln / std::sqrt(pi * pi + ln * ln), turn = std::sqrt(1.0 - damping * damping);
+    auto left = [&](double t) {
+        return ln == 0.0 ? (1.0 + t) * std::exp(-t) : std::exp(-damping * t) * (std::cos(turn * t) + damping / turn * std::sin(turn * t));
+    };
+    // (Caught up: nine tenths of the way there.)
+    double arrives = 0.0;
+    while (left(arrives) > 0.1)
+        arrives += 0.01;
+    double const step = arrives / lag;
+    constexpr int kMostFrames = 120;
+    int frames = lag;
+    while (frames < kMostFrames && (ln == 0.0 ? left(frames * step) : std::exp(-damping * frames * step) / turn) > 0.002)
+        ++frames;
+    QVector<double> weights{0.0};
+    double was = 0.0;
+    for (int n = 1; n <= frames; ++n) {
+        // (Whatever is still left of it dies away by the last frame: it settles just where it should.)
+        double const u = double(n) / frames, calm = (1.0 - u * u * u * u) * (1.0 - u * u * u * u);
+        double const now = 1.0 - left(n * step) * calm;
+        weights.push_back(now - was);
+        was = now;
+    }
+    if (made.size() > 64)
+        made.clear();
+    return *made.insert({lag, swing}, weights);
+}
+
+Pose Reaction::followed(QVector<double> const& values, QVector<double> const& weights) const
+{
+    if (values.isEmpty() || std::all_of(values.cbegin(), values.cend(), [&](double v) { return v == values.first(); }))
+        return changeAt(values.isEmpty() ? rest : values.first());
+    // What each place, and the slope there, counts for in all; then the poses are added up once.
+    Places const places = placesOf(*this);
+    QVarLengthArray<double, 8> counts(places.size()), slopes(places.size());
+    std::fill(counts.begin(), counts.end(), 0.0);
+    std::fill(slopes.begin(), slopes.end(), 0.0);
+    for (int n = 0; n < values.size(); ++n) {
+        double const w = weights[n];
+        int const k = lastAt(places, values[n]);
+        if (k < 0 || k + 1 == places.size()) {
+            counts[std::max(0, k)] += w;
+            continue;
+        }
+        double const wide = places[k + 1].at - places[k].at, t = (values[n] - places[k].at) / wide, u = 1.0 - t;
+        double const on = ease == Smooth ? t * t * (3.0 - 2.0 * t) : t;
+        counts[k] += w * (1.0 - on);
+        counts[k + 1] += w * on;
+        if (ease == Smooth) {
+            slopes[k] += w * wide * t * u * u;
+            slopes[k + 1] -= w * wide * t * t * u;
+        }
+    }
+    // (From the first place on: what is the same at all of them stays just that.)
+    Pose const& base = *places.first().change;
+    Pose total = base;
+    bool turned = false;
+    for (int k = 0; k < places.size(); ++k) {
+        double const c = counts[k], d = slopes[k];
+        turned = turned || places[k].change->scaleX < 0.0 || places[k].change->scaleY < 0.0;
+        if (c != 0.0 && k > 0)
+            total = combined(Pose(), [c](bool, double sum, double here, double first) { return sum + c * (here - first); }, total, *places[k].change, base);
+        if (d != 0.0)
+            total = combined(Pose(), [d](bool, double sum, double slope) { return sum + d * slope; }, total, slopeAt(places, k));
+    }
+    // (Swinging past never turns a layer over.)
+    if (!turned) {
+        total.scaleX = std::max(0.0, total.scaleX);
+        total.scaleY = std::max(0.0, total.scaleY);
+    }
+    total.opacity = std::max(0.0, total.opacity);
+    trim(total);
+    return total;
 }
 
 void Reaction::put(double at, Pose const& change)

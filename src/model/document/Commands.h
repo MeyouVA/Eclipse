@@ -244,9 +244,11 @@ public:
     int applySkin(QVector<int> const& layers, QString const& set, int first, int last);
     int bakeDrivers(QVector<int> const& layers);
     // Reactions: the layers posed since `before` go back, and do on `frame` what they were posed to whenever the source's value is
-    // what it is now.  Returns why not, or nothing.  (CommandsReactions.cpp)
-    QString recordReaction(Scene const& before, int sourceId, int value, double rest, int frame);
+    // what it is now.  (What is reacted to, and where it rests, as `lead` says.)  Returns why not, or nothing.  (CommandsReactions.cpp)
+    QString recordReaction(Scene const& before, Reaction const& lead, int frame);
     void cancelReaction(Scene const& before);
+    // How a reaction goes between its places, and how it follows through.
+    void setReactionTiming(int layer, int reaction, int ease, int lag, double swing);
     // One stop of a reaction, or (below 0) all of it.
     void removeReaction(int layer, int reaction, int stop = -1);
     int moveLayerBeside(int layer, int target, bool behind);
