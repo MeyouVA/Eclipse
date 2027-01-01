@@ -670,7 +670,7 @@ void LayerPanel::refresh()
     m_opacity->setValue(pose.opacity * 100.0);
     m_pivotX->setValue(layer.pivot.x());
     m_pivotY->setValue(layer.pivot.y());
-    m_key->setText(layer.keys.isEmpty() ? tr("No keyframes: the layer does not move.")
+    m_key->setText(layer.keys.isEmpty() ? (layer.followsLayers() ? tr("No keyframes: the layer moves only as others do.") : tr("No keyframes: the layer does not move."))
                    : layer.keyIndex(m_frame) >= 0 ? tr("Keyframe on this frame.") : tr("Between keyframes."));
     refreshAttributeSections(layer);
     m_refreshing = false;

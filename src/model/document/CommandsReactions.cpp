@@ -46,7 +46,11 @@ QString Document::recordReaction(Scene const& before, int sourceId, int value, d
         Scene without = posed;
         putBack(without, l, before.layers[old]);
         without.layers[l].reactions.removeIf([&](Reaction const& r) { return r.source == sourceId && r.value == value; });
-        Pose const change = Reaction::between(without.poseOf(l, frame), posed.poseOf(l, frame));
+        Pose const from = without.poseOf(l, frame), to = posed.poseOf(l, frame);
+        if (!Reaction::sameOtherwise(from, to))
+            return tr("A reaction moves, turns, scales, leans and fades a layer. %1 was also bent or reshaped, or its effects or view changed: undo that first.")
+                .arg(posed.layers[l].name);
+        Pose const change = Reaction::between(from, to);
         changes.push_back({l, change});
     }
     bool const any = std::any_of(changes.cbegin(), changes.cend(), [](auto const& c) { return !Reaction::nothing(c.second); });

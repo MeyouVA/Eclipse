@@ -85,7 +85,7 @@ ReactionsView::ReactionsView(Document* document, Timeline* timeline, ActionManag
     m_record->setObjectName(QStringLiteral("ReactionRecord"));
     m_cancel = new QPushButton(tr("Cancel"), this);
     m_cancel->setObjectName(QStringLiteral("ReactionCancel"));
-    m_cancel->setToolTip(tr("Put every layer back and keep nothing"));
+    m_cancel->setToolTip(tr("Put the poses back and keep nothing"));
     m_remove = new QPushButton(tr("Remove"), this);
     m_remove->setObjectName(QStringLiteral("ReactionRemove"));
     m_remove->setToolTip(tr("Remove the reaction picked in the list"));

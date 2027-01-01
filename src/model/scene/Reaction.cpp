@@ -91,3 +91,22 @@ bool Reaction::nothing(Pose const& change)
             return false;
     return true;
 }
+
+bool Reaction::sameOtherwise(Pose const& a, Pose const& b)
+{
+    // (Values of nothing at the end of a list are as good as none.)
+    auto bare = [](Pose pose) {
+        eachValue([&](char const*, double Pose::* field) { pose.*field = 0.0; });
+        auto trim = [](auto& list, auto const& none) {
+            while (!list.isEmpty() && list.last() == none)
+                list.removeLast();
+        };
+        trim(pose.quad, QPointF());
+        trim(pose.bend, 0.0);
+        trim(pose.warp, QPointF());
+        trim(pose.handles, QPointF());
+        pose.points.removeIf([](PointMove const& p) { return p.by.isNull() && p.in.isNull() && p.out.isNull(); });
+        return pose;
+    };
+    return bare(a) == bare(b);
+}

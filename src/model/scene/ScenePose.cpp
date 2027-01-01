@@ -94,7 +94,7 @@ void reactions(Asked const& asked, Pose& pose)
 }
 
 // Each has the last word over those above it.
-constexpr Stage kStages[] = {flatten, columns, followers, reactions};
+constexpr Stage kStages[] = {columns, followers, reactions, flatten};
 
 Pose shownAt(Scene const& scene, int layer, int frame, PoseOverride const* over, bool reacting)
 {

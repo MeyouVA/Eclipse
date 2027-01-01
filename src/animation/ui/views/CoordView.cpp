@@ -426,7 +426,8 @@ void CoordView::rebuild()
         return;
     }
     Layer const& layer = scene.layers[m_layer];
-    m_title->setText(layer.keys.isEmpty() ? tr("%1 has no keyframes: it does not move.").arg(layer.name) : tr("%1: %n keyframe(s)", nullptr, int(layer.keys.size())).arg(layer.name));
+    m_title->setText(layer.keys.isEmpty() ? (layer.followsLayers() ? tr("%1 has no keyframes: it moves only as others do.") : tr("%1 has no keyframes: it does not move.")).arg(layer.name)
+                                          : tr("%1: %n keyframe(s)", nullptr, int(layer.keys.size())).arg(layer.name));
     m_table->setRowCount(int(layer.keys.size()));
     for (int row = 0; row < layer.keys.size(); ++row) {
         Keyframe const& key = layer.keys[row];

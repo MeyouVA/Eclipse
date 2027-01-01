@@ -47,4 +47,6 @@ struct Reaction {
     // The same step as from `from` to `to`, taken from `own`.
     static Pose stepped(Pose const& own, Pose const& from, Pose const& to);
     static bool nothing(Pose const& change);
+    // Whether two poses are the same in all that a reaction cannot change: bends, warps, moved points, effects ...
+    static bool sameOtherwise(Pose const& a, Pose const& b);
 };
