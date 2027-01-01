@@ -1,5 +1,7 @@
 // Eclipse - the Camera view: the pen pressed - what each tool starts.
 #include "canvas/Canvas.h"
+#include "canvas/tools/ToolHandler.h"
+#include "canvas/tools/ToolKinds.h"
 #include "canvas/CanvasShiftTraceShared.h"
 
 #include <algorithm>
@@ -10,7 +12,6 @@
 
 void Canvas::penDown(QPointF widgetPos, float pressure, bool panning, Qt::KeyboardModifiers modifiers)
 {
-    static QVector<Tool> const looking = {Hand, Zoom, RotateView, Transform, IK, Rigging, Dropper, Morphing, SplineOffset, Turn3D, Reposition, StaticCamera};
     Scene const& scene = m_document->scene();
     if (m_drawingPressGuard && !panning && !m_spaceDown && !m_bending
         && canEditDrawing() && scene.layers[m_layer].visible) {
@@ -21,7 +22,7 @@ void Canvas::penDown(QPointF widgetPos, float pressure, bool panning, Qt::Keyboa
         if ((tool == Text || tool == Paint || (artStroke && guideHandleAt(widgetPos) < 0)) && !m_drawingPressGuard(tool))
             return;
     }
-    if (!panning && !m_spaceDown && !m_playing && !m_morphMacro && !looking.contains(m_tool)
+    if (!panning && !m_spaceDown && !m_playing && !m_morphMacro && !ToolKind::of(m_tool).is(ToolKind::LeavesDrawing)
         && m_layer >= 0 && m_layer < scene.layers.size() && !scene.layers[m_layer].locked
         && scene.layers[m_layer].holdsDrawings() && scene.layers[m_layer].morphing(m_frame)
         // Do not bake a refused hidden-layer press. Keep the early Pivot, Trace and guide paths.
@@ -91,24 +92,9 @@ void Canvas::penDownTool(QPointF widgetPos, float pressure, bool panning, Qt::Ke
         }
         return;
     }
-    if (m_tool == StaticCamera) {
-        if (m_drawingView || m_document->scene().cameraIndex() < 0) {
-            emit message(tr("Static Camera Transform moves the camera the Camera view looks through: the scene has none."));
-            return;
-        }
-        m_drag = DragStaticCamera;
-        m_staticCameraDepth = modifiers & Qt::AltModifier;
-        m_splineFrom = m_splineNow = widgetPos;
-        return;
-    }
-    if (m_tool == SplineOffset) {
-        Scene const& scene = m_document->scene();
-        if (m_layer >= 0 && m_layer < scene.layers.size() && !scene.layers[m_layer].keys.isEmpty()) {
-            m_drag = DragSplineOffset;
-            m_splineFrom = m_splineNow = widgetPos;
-        } else {
-            emit message(tr("Spline Offset moves the motion path of a layer that has keyframes."));
-        }
+    if (ToolHandler* const own = handler()) {
+        if (own->press({widgetPos, pressure, modifiers}))
+            m_drag = DragByTool;
         return;
     }
     if (m_tool == RotateView) {

@@ -1,5 +1,6 @@
 // Eclipse - the Camera view painted: over the drawings - the frame's edge, grids, guides, each tool's aids, the selection, the marquee.
 #include "canvas/Canvas.h"
+#include "canvas/tools/ToolHandler.h"
 #include "actions/theme/InterfaceColours.h"
 
 #include <QElapsedTimer>
@@ -110,10 +111,8 @@ bool Canvas::paintViewAids(QPainter& painter, QRectF const& frameRect, QTransfor
         }
         paintMorphHints(painter);
         paintScanInfo(painter);
-    if (m_tool == StaticCamera && !m_playing && !m_drawingView) {
-        paintStaticCameraAid(painter);
+    if (ToolHandler const* const own = m_playing ? nullptr : handler(); own && own->paint(painter))
         return true;
-    }
     if (m_tool == DrawingPivot && !m_playing && !m_drawingView) {
         paintDrawingPivot(painter);
         return true;

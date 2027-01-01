@@ -1,5 +1,7 @@
 // Eclipse - the Camera view: made, tools, zoom, the current cell, cursors, art layers, bitmap area, overlay mask.
 #include "canvas/Canvas.h"
+#include "canvas/tools/ToolHandler.h"
+#include "canvas/tools/ToolKinds.h"
 
 #include <QPainter>
 #include <QPainterPath>
@@ -28,6 +30,9 @@ Canvas::Canvas(Document* document, QWidget* parent) : QWidget(parent), m_documen
         m_traceHidden.clear();
         setViewHidden({});
     });
+    for (ToolKind const& kind : ToolKind::all())
+        if (kind.make)
+            m_handlers.emplace(int(kind.tool), kind.make(*this));
     updateCursor();
 }
 

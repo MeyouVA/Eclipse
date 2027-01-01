@@ -1,5 +1,6 @@
 // Eclipse - the Camera view: the pen let go after the tools that finish at once, and after drawing a line or a shape.
 #include "canvas/Canvas.h"
+#include "canvas/tools/ToolHandler.h"
 #include "model/geometry/Deform.h"
 #include <QCheckBox>
 #include <QSpinBox>
@@ -18,21 +19,10 @@
 bool Canvas::penUpTool(Drag drag)
 {
     Q_UNUSED(drag);
-if (drag == DragStaticCamera) {
-    QPointF by;
-    double depth = 0.0;
-    staticCameraOffset(by, depth);
+if (drag == DragByTool) {
     m_drag = DragNone;
-    if (QLineF(m_splineFrom, m_splineNow).length() >= 1.0)
-        m_document->offsetCamera(m_document->scene().cameraIndex(), by, depth);
-    update();
-    return true;
-}
-if (drag == DragSplineOffset) {
-    QPointF const by = splineOffset();
-    m_drag = DragNone;
-    if (QLineF(m_splineFrom, m_splineNow).length() >= 1.0)
-        m_document->offsetPath(m_layer, by);
+    if (ToolHandler* const own = handler())
+        own->release();
     update();
     return true;
 }

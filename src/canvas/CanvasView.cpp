@@ -1,5 +1,6 @@
 // Eclipse - the Camera view: how the scene is looked at - zoom, turn, onion skin, from layer to view and back.
 #include "canvas/Canvas.h"
+#include "canvas/tools/ToolHandler.h"
 
 #include <cmath>
 #include <numeric>
@@ -240,14 +241,9 @@ PoseOverride Canvas::dragged() const
         over.frame = m_frame;
         over.pose = m_dragPose;
         over.others = posedOthers();
-    } else if (m_drag == DragSplineOffset) {
-        // The layer where its moved path has it on this frame.
-        over.layer = m_layer;
-        over.frame = m_frame;
-        over.pose = scene.layers[m_layer].poseAt(m_frame);
-        QPointF const by = splineOffset();
-        over.pose.x += by.x();
-        over.pose.y += by.y();
+    } else if (m_drag == DragByTool) {
+        if (ToolHandler const* const own = handler())
+            own->preview(over);
     } else if (m_drag == DragQuad) {
         Layer const& l = scene.layers[m_layer];
         over.layer = m_layer;
@@ -258,16 +254,10 @@ PoseOverride Canvas::dragged() const
     return over;
 }
 
-QPointF Canvas::splineOffset() const
+ToolHandler* Canvas::handler() const
 {
-    // The pen's move, seen in the space of what the layer hangs from (on this frame).
-    Scene const& scene = m_document->scene();
-    int const parent = m_layer >= 0 && m_layer < scene.layers.size() ? scene.parentIndex(m_layer) : -1;
-    QTransform const toView = (parent >= 0 ? scene.worldTransform(parent, m_frame) : QTransform()) * viewTransform();
-    if (!toView.isInvertible())
-        return QPointF();
-    QTransform const back = toView.inverted();
-    return back.map(m_splineNow) - back.map(m_splineFrom);
+    auto const found = m_handlers.find(int(m_tool));
+    return found != m_handlers.end() ? found->second.get() : nullptr;
 }
 
 QTransform Canvas::worldOf(int layer, int frame) const

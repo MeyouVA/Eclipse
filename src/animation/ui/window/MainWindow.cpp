@@ -1,5 +1,6 @@
 // Eclipse - the main window: how it is put together and how its parts are wired to each other.
 #include "animation/ui/window/MainWindow.h"
+#include "canvas/tools/ToolKinds.h"
 #include "animation/ui/window/ElidedLabel.h"
 #include "animation/ui/window/WorkAreaPopup.h"
 #include "model/geometry/Deform.h"
@@ -311,13 +312,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
         statusBar()->showMessage(tr("Colour: %1").arg(m_document->scene().findSwatch(id) ? m_document->scene().findSwatch(id)->name : colour.name()), 3000);
     });
     connect(m_canvas, &Canvas::toolChanged, this, [this](int tool) {
-        static char const* const ids[] = {"ToolSelect", "ToolTransform", "ToolBrush",  "ToolEraser",    "ToolPaint",  "ToolHand",
-                                          "ToolPencil", "ToolLine",      "ToolRectangle", "ToolEllipse", "ToolContourEditor",
-                                          "ToolRigging", "ToolIK", "ToolDropper", "ToolZoom", "ToolPolyline",
-                                          "ToolPaintUnpainted", "ToolRepaint", "ToolUnpaint", "ToolText", "ToolRotateView", "ToolCutter", "ToolStroke", "ToolCloseGap",
-                                          "ToolEditGradient", "ToolReposition", "ToolStamp", "ToolPencilEditor", "ToolPerspective", "ToolInk", "ToolSmoothEditor", "ToolEnvelope", "ToolMorphing", "ToolRepaintBrush", "ToolSplineOffset", "ToolTurn3D", "ToolPencilRetouch", "ToolShiftTrace", "ToolDrawingPivot", "ToolStaticCamera"};
-        m_actions->setChecked(QLatin1String(ids[tool]), true);
-        if (QAction* const a = m_actions->action(QLatin1String(ids[tool]))) {
+        QString const id = QLatin1String(ToolKind::of(tool).action);
+        m_actions->setChecked(id, true);
+        if (QAction* const a = m_actions->action(id)) {
             m_toolName = a->text().remove(QLatin1Char('&'));
             if (statusBar()->currentMessage().isEmpty())
                 m_messageLabel->setFullText(m_toolName);

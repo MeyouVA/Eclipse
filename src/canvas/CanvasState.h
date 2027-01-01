@@ -13,12 +13,15 @@
 #include <QVector>
 
 #include <functional>
+#include <map>
+#include <memory>
 
 #include "canvas/CanvasTypes.h"
 #include "model/scene/Scene.h"
 
 class Canvas;
 class TextEntry;
+class ToolHandler;
 
 class CanvasState : public CanvasTypes {
 protected:
@@ -324,9 +327,8 @@ protected:
     // The Repaint Brush: the drawing as it was, the way the pen has gone, and that way's colour put on it.
     Drawing m_repaintFrom;
     Stroke m_repaintPath;
-    // Spline Offset: where the pen went down and where it is (in the view), and that as a move of the path.
-    QPointF m_splineFrom, m_splineNow;
-    bool m_staticCameraDepth = false;   // the Static Camera Transform drag goes in depth (Alt)
+    // The tools that look after themselves, by tool (DragByTool: the one in hand has hold of the pen).
+    std::map<int, std::shared_ptr<ToolHandler>> m_handlers;
     bool m_deformationMesh = false;
     bool m_allDeformers = false;
     bool m_pencilTipToCamera = false, m_brushTipToCamera = false;

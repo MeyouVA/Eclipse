@@ -901,7 +901,7 @@
   <item id="ToolSmoothEditor" icon="tool/smootheditor" text="Smoot&amp;h Editor" shortcut="shortcut.toolSmoothEditor" checkable="true" group="tools" responder="window" slot="onActionChooseTool(QString)" itemParameter="smootheditor"/>
   <item id="ToolPencilEditor" icon="tool/pencileditor" text="Pencil &amp;Editor" shortcut="shortcut.toolPencilEditor" checkable="true" group="tools" responder="window" slot="onActionChooseTool(QString)" itemParameter="pencileditor"/>
   <item id="ToolPencilRetouch" icon="tool/pencilretouch" text="Pencil &amp;Retouch" shortcut="shortcut.toolPencilRetouch" checkable="true" group="tools" responder="window" slot="onActionChooseTool(QString)" itemParameter="pencilretouch"/>
-  <item id="ToolShiftTrace" text="S&amp;hift and Trace" shortcut="shortcut.toolShiftTrace" checkable="true" group="tools" responder="window" slot="onActionChooseTool(QString)" itemParameter="shifttrace"/>
+  <item id="ToolShiftTrace" icon="tool/shifttrace" text="S&amp;hift and Trace" shortcut="shortcut.toolShiftTrace" checkable="true" group="tools" responder="window" slot="onActionChooseTool(QString)" itemParameter="shifttrace"/>
   <item id="ToolBrush" icon="tool/brush" text="&amp;Brush" shortcut="shortcut.toolBrush" checkable="true" checked="true" group="tools" responder="window" slot="onActionChooseTool(QString)" itemParameter="brush"/>
   <item id="ToolStamp" icon="tool/stamp" text="Sta&amp;mp" shortcut="shortcut.toolStamp" checkable="true" group="tools" responder="window" slot="onActionChooseTool(QString)" itemParameter="stamp"/>
 <item id="ToolPencil" icon="tool/pencil" text="Pe&amp;ncil" shortcut="shortcut.toolPencil" checkable="true" group="tools" responder="window" slot="onActionChooseTool(QString)" itemParameter="pencil"/>

@@ -1,5 +1,6 @@
 // Eclipse - the main window: title and status, which commands are on, undo and redo, choosing a tool.
 #include "animation/ui/window/MainWindow.h"
+#include "canvas/tools/ToolKinds.h"
 #include "animation/ui/window/ElidedLabel.h"
 
 #include <QDataStream>
@@ -287,29 +288,15 @@ void MainWindow::stepColour(int direction)
 
 void MainWindow::onActionChooseTool(QString const& name)
 {
-    static QHash<QString, Canvas::Tool> const tools{
-        {QStringLiteral("select"), Canvas::Select}, {QStringLiteral("transform"), Canvas::Transform},
-        {QStringLiteral("brush"), Canvas::Brush},   {QStringLiteral("eraser"), Canvas::Eraser},
-        {QStringLiteral("paint"), Canvas::Paint},   {QStringLiteral("hand"), Canvas::Hand},
-        {QStringLiteral("pencil"), Canvas::Pencil}, {QStringLiteral("line"), Canvas::Line},
-        {QStringLiteral("rectangle"), Canvas::Rectangle}, {QStringLiteral("ellipse"), Canvas::Ellipse},
-        {QStringLiteral("contour"), Canvas::ContourEditor}, {QStringLiteral("rigging"), Canvas::Rigging},
-        {QStringLiteral("ik"), Canvas::IK}, {QStringLiteral("dropper"), Canvas::Dropper},
-        {QStringLiteral("zoom"), Canvas::Zoom}, {QStringLiteral("polyline"), Canvas::Polyline},
-        {QStringLiteral("paintunpainted"), Canvas::PaintUnpainted}, {QStringLiteral("repaint"), Canvas::Repaint},
-        {QStringLiteral("unpaint"), Canvas::Unpaint}, {QStringLiteral("text"), Canvas::Text},
-        {QStringLiteral("rotateview"), Canvas::RotateView}, {QStringLiteral("cutter"), Canvas::Cutter},
-        {QStringLiteral("stroke"), Canvas::StrokeTool}, {QStringLiteral("closegap"), Canvas::CloseGap},
-        {QStringLiteral("gradient"), Canvas::EditGradient}, {QStringLiteral("reposition"), Canvas::Reposition}, {QStringLiteral("stamp"), Canvas::Stamp}, {QStringLiteral("pencileditor"), Canvas::PencilEditor}, {QStringLiteral("perspective"), Canvas::Perspective}, {QStringLiteral("ink"), Canvas::Ink}, {QStringLiteral("pencilretouch"), Canvas::PencilRetouch}, {QStringLiteral("smootheditor"), Canvas::SmoothEditor}, {QStringLiteral("envelope"), Canvas::Envelope}, {QStringLiteral("morphing"), Canvas::Morphing}, {QStringLiteral("repaintbrush"), Canvas::RepaintBrush}, {QStringLiteral("splineoffset"), Canvas::SplineOffset}, {QStringLiteral("turn3d"), Canvas::Turn3D}, {QStringLiteral("shifttrace"), Canvas::ShiftTrace}, {QStringLiteral("drawingpivot"), Canvas::DrawingPivot}, {QStringLiteral("staticcamera"), Canvas::StaticCamera}};
     m_canvas->setRepositionCurrent(name == QLatin1String("repositiondrawing"));
     if (name == QLatin1String("repositiondrawing")) {
         m_canvas->setTool(Canvas::Reposition);
         statusBar()->showMessage(tr("Reposition Drawing: drag to move the whole of the current drawing within its layer."), 5000);
         return;
     }
-    if (tools.contains(name)) {
+    if (ToolKind const* const kind = ToolKind::chosen(name)) {
         m_canvas->setTransformMode(Canvas::TransformAll);       // the Transform tool itself does everything
-        m_canvas->setTool(tools.value(name));
+        m_canvas->setTool(kind->tool);
     }
 }
 

@@ -1,5 +1,6 @@
 // Eclipse - the Camera view painted: onion skin, snapshots and view modes, the layers of the frame.
 #include "canvas/Canvas.h"
+#include "canvas/tools/ToolKinds.h"
 #include "canvas/CanvasPaintPrivate.h"
 #include "canvas/CanvasPaintShared.h"
 #include "actions/theme/InterfaceColours.h"
@@ -160,8 +161,7 @@ void Canvas::paintEvent(QPaintEvent*)
     canvas_paint::PictureWash& wash = canvas_paint::pictureWashState();
     canvas_paint::PictureWash const previousWash = wash;
     auto const restoreWash = qScopeGuard([&] { wash = previousWash; });
-    bool const drawingTool = m_tool != Transform && m_tool != IK && m_tool != Rigging && m_tool != SplineOffset && m_tool != Turn3D
-                             && m_tool != Hand && m_tool != Zoom && m_tool != RotateView && m_tool != StaticCamera;
+    bool const drawingTool = !ToolKind::of(m_tool).is(ToolKind::ForScene);
     wash.percent = !m_playing && !m_drawingView && !m_planeView && m_viewMode == ViewNormal && !m_showSnapshot
                         && (drawingTool ? m_washDrawing : m_washCamera) ? m_washPercent : 0;
     wash.colour = m_washColour;

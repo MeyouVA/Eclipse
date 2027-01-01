@@ -278,7 +278,6 @@ public:
     // The selected lines' pencil texture: which one, how much shows, crisp or soft, and its ramp, in one window.
     Q_INVOKABLE void onActionAdjustLineTexture();
     // The Static Camera Transform tool's drag: how far the camera goes in what it hangs from, and in depth.
-    void staticCameraOffset(QPointF& by, double& depth) const;
     Q_INVOKABLE void onActionLockSelection(bool on);
     Q_INVOKABLE void onActionShowTransformControls(bool on);
     Q_INVOKABLE void onActionDisablePivotManipulator(bool on);
@@ -1034,7 +1033,6 @@ private:
     bool penUpLayerPick();
     void drawingPivotDown(QPointF widgetPos);
     void paintDrawingPivot(QPainter& painter);
-    void paintStaticCameraAid(QPainter& painter);
     void paintDrawingLabel(QPainter& painter);
     void paintDeformationMesh(QPainter& painter);
     // The line, rectangle or ellipse from where the drag began to `p`.
@@ -1245,7 +1243,8 @@ private:
     void thicknessPointDown(QPointF p, Qt::KeyboardModifiers modifiers);
     void thicknessDown(QPointF p, Qt::KeyboardModifiers modifiers = Qt::NoModifier);
     void inkAt(QPointF p);
-    QPointF splineOffset() const;
+    friend class ToolHandler;
+    ToolHandler* handler() const;       // of the tool in hand (null: the Camera view does it)
     void repaintTo(QPointF p, double tolerance);
     void smoothAt(QPointF p);
     void retouchAt(QPointF p, int mode);

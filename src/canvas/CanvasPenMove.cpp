@@ -1,5 +1,6 @@
 // Eclipse - the Camera view: the pen moved - what each drag does as it goes.
 #include "canvas/Canvas.h"
+#include "canvas/tools/ToolHandler.h"
 
 #include <cmath>
 #include <numeric>
@@ -27,8 +28,9 @@ void Canvas::penMove(QPointF widgetPos, float pressure, Qt::KeyboardModifiers mo
         update();
         return;
     }
-    if (m_drag == DragSplineOffset || m_drag == DragStaticCamera) {
-        m_splineNow = widgetPos;
+    if (m_drag == DragByTool) {
+        if (ToolHandler* const own = handler())
+            own->move({widgetPos, pressure, modifiers});
         update();
         return;
     }

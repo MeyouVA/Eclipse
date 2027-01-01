@@ -1,4 +1,5 @@
 #include "canvas/Canvas.h"
+#include "canvas/tools/ToolHandler.h"
 #include "model/document/Commands.h"
 
 bool Canvas::canEditDrawing() const
@@ -10,6 +11,8 @@ bool Canvas::canEditDrawing() const
 
 void Canvas::cancelInput()
 {
+    if (ToolHandler* const own = m_drag == DragByTool ? handler() : nullptr)
+        own->cancel();
     m_drag = DragNone;
     m_mouseButton = Qt::NoButton;
     m_tabletActive = false;
