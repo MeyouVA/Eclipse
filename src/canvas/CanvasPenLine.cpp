@@ -152,7 +152,9 @@ void Canvas::settlePenLine(Stroke& line) const
 double Canvas::penTolerance() const
 {
     // In pixels.  A quick line is followed less strictly, or each of its few samples shows as a bend.
-    return 0.2 + smoothingFor(meanPressure()) * (0.01 + 0.028 * penHaste());
+    // (Not with much Smoothing: that has evened the samples out already.)
+    int const smoothing = smoothingFor(meanPressure());
+    return 0.2 + smoothing * 0.01 + std::clamp(50 - smoothing, 0, std::min(smoothing, 25)) * 0.028 * penHaste();
 }
 
 double Canvas::penHaste() const
@@ -160,7 +162,9 @@ double Canvas::penHaste() const
     int const n = int(m_stroke.points.size());
     if (n < 3)
         return 0.0;
-    return std::clamp((distancesAlong(m_stroke.points).last() * m_zoom / (n - 1) - 6.0) / 12.0, 0.0, 1.0);
+    // (It fades out as a line gets long: that is too much to work out again at every move.)
+    double const fade = std::clamp((kQuickSamples - n) / 100.0, 0.0, 1.0);
+    return fade * std::clamp((distancesAlong(m_stroke.points).last() * m_zoom / (n - 1) - 6.0) / 12.0, 0.0, 1.0);
 }
 
 double Canvas::meanPressure() const
@@ -187,7 +191,7 @@ Stroke Canvas::penLineNow() const
         applyTaperAndSpeed(line, options, m_zoom);
     }
     int const count = int(line.points.size());
-    if (count <= 200 && smoothingFor(meanPressure()) >= kFitFrom && penHaste() > 0.0) {
+    if (smoothingFor(meanPressure()) >= kFitFrom && penHaste() > 0.0) {
         // A quick line: few samples, so the curve it will be kept as is worked out at once.
         QVector<StrokePoint> const drawn = evenlySampled(line.points, 2.0 / std::max(m_zoom, 1e-6));
         for (StrokePoint& point : line.points)

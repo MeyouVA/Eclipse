@@ -471,6 +471,7 @@ public:
     double penHaste() const;
     // From this much Smoothing on, a pen line is fitted between its marked corners.
     static constexpr int kFitFrom = 10;
+    static constexpr int kQuickSamples = 250;
     Stroke penLineNow() const;
     static QVector<StrokePoint> evenlySampled(QVector<StrokePoint> const& samples, double step);
     // The artwork of those layers on this frame, on the current layer (empty with none).
